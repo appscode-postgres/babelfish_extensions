@@ -159,6 +159,7 @@ static void call_prev_ProcessUtility(PlannedStmt *pstmt,
 						 QueryCompletion *qc);
 static void set_pgtype_byval(List *name, bool byval);
 static void pltsql_proc_get_oid_proname_proacl(AlterFunctionStmt *stmt, ParseState *pstate, Oid *oid, Acl **acl, bool *isSameFunc, bool is_proc);
+static bool pltsql_proc_name_exists(AlterFunctionStmt *stmt);
 static Acl *get_old_view_acl(Oid oldViewOid);
 static void pg_class_update_acl(Oid newViewOid, Acl *oldViewAcl);
 static List *get_old_view_column_acls(Oid oldViewOid);
@@ -3151,6 +3152,8 @@ bbf_ProcessUtility(PlannedStmt *pstmt,
 					ListCell 			*option;
 					int 				origname_location = -1;
 					bool 				with_recompile = false;
+					bool				or_alter = false;
+					bool				creating = false;	/* CREATE OR ALTER and nothing to alter */
 					Node                *tbltypStmt = NULL;
 					ListCell            *parameter;
 					HeapTuple 			proctup;
@@ -3214,6 +3217,13 @@ bbf_ProcessUtility(PlannedStmt *pstmt,
 							{
 								 tbltypStmt = defel->arg;
 							}
+							else if (strcmp(defel->defname, "or_alter") == 0)
+							{
+								/* CREATE OR ALTER PROCEDURE/FUNCTION */
+								or_alter = true;
+								stmt->actions = foreach_delete_current(stmt->actions, option);
+								pfree(defel);
+							}
 						}
 
 						/* make a CreateFunctionStmt to pass into CreateFunction() */
@@ -3231,27 +3241,47 @@ bbf_ProcessUtility(PlannedStmt *pstmt,
 							}
 						}
 
-						pltsql_proc_get_oid_proname_proacl(stmt, pstate, &oldoid, &proacl, &isSameProc, cfs->is_procedure);
+						/*
+						 * CREATE OR ALTER of something that does not exist is a
+						 * plain CREATE: there is no old object to look up, drop
+						 * or carry permissions over from.
+						 */
+						if (or_alter && !pltsql_proc_name_exists(stmt))
+						{
+							creating = true;
+							oldoid = InvalidOid;
+							proacl = NULL;
+							isSameProc = true;
+						}
+						else
+							pltsql_proc_get_oid_proname_proacl(stmt, pstate, &oldoid, &proacl, &isSameProc, cfs->is_procedure);
 						originalFunc.objectId = oldoid;
 						originalFunc.classId = ProcedureRelationId;
 						originalFunc.objectSubId = 0;
-						proctup = SearchSysCache1(PROCOID, ObjectIdGetDatum(oldoid));
-						if (!HeapTupleIsValid(proctup))
+						if (!creating)
 						{
-							ereport(ERROR,
-									(errcode(ERRCODE_UNDEFINED_OBJECT),
-										errmsg("cache lookup failed for procedure %u", oldoid)));
+							proctup = SearchSysCache1(PROCOID, ObjectIdGetDatum(oldoid));
+							if (!HeapTupleIsValid(proctup))
+							{
+								ereport(ERROR,
+										(errcode(ERRCODE_UNDEFINED_OBJECT),
+											errmsg("cache lookup failed for procedure %u", oldoid)));
+							}
+							if (get_bbf_function_tuple_from_proctuple(proctup) == NULL)
+							{
+								/* Detect PSQL functions and throw error */
+								ereport(ERROR,
+										(errcode(ERRCODE_INVALID_FUNCTION_DEFINITION),
+											errmsg("No existing TSQL procedure found with the name for ALTER PROCEDURE")));
+							}
+							ReleaseSysCache(proctup);
 						}
-						if (get_bbf_function_tuple_from_proctuple(proctup) == NULL)
-						{
-							/* Detect PSQL functions and throw error */
-							ereport(ERROR,
-									(errcode(ERRCODE_INVALID_FUNCTION_DEFINITION),
-										errmsg("No existing TSQL procedure found with the name for ALTER PROCEDURE")));
-						}
-						ReleaseSysCache(proctup);
 
-						if(!cfs->is_procedure)
+						if (creating)
+						{
+							/* nothing to drop */
+						}
+						else if(!cfs->is_procedure)
 						{
 							if (!(handle_bbf_view_binding_on_object_drop(&originalFunc, false)))
 							{
@@ -3346,12 +3376,41 @@ bbf_ProcessUtility(PlannedStmt *pstmt,
 							tbltyp.objectSubId = 0;
 							recordDependencyOn(&tbltyp, &address, DEPENDENCY_INTERNAL);
 						}
+						/*
+						 * A changed signature made a new function: the
+						 * permissions on the old one (GRANT EXECUTE) go with
+						 * the name, as they do in SQL Server.
+						 */
+						if (!creating && proacl != NULL && address.objectId != oldoid)
+						{
+							Relation	procrel = table_open(ProcedureRelationId, RowExclusiveLock);
+							HeapTuple	newtup = SearchSysCacheCopy1(PROCOID, ObjectIdGetDatum(address.objectId));
+
+							if (HeapTupleIsValid(newtup))
+							{
+								Datum		values[Natts_pg_proc];
+								bool		nulls[Natts_pg_proc];
+								bool		repl[Natts_pg_proc];
+								Oid			ownerid = ((Form_pg_proc) GETSTRUCT(newtup))->proowner;
+
+								memset(repl, false, sizeof(repl));
+								memset(nulls, false, sizeof(nulls));
+								values[Anum_pg_proc_proacl - 1] = PointerGetDatum(proacl);
+								repl[Anum_pg_proc_proacl - 1] = true;
+								newtup = heap_modify_tuple(newtup, RelationGetDescr(procrel), values, nulls, repl);
+								CatalogTupleUpdate(procrel, &newtup->t_self, newtup);
+								recordDependencyOnNewAcl(ProcedureRelationId, address.objectId, 0, ownerid, proacl);
+								heap_freetuple(newtup);
+							}
+							table_close(procrel, RowExclusiveLock);
+							CommandCounterIncrement();
+						}
 						/* Update function/procedure related metadata in babelfish catalog */
 						pltsql_store_func_default_positions(address, cfs->parameters, queryString, origname_location, with_recompile);
 						/* Increase counter after bbf_func_ext modified in pltsql_store_func_default_positions*/
 						CommandCounterIncrement();
 						/* Clean up table entries for the create function statement if applicable*/
-						if (address.objectId != oldoid)
+						if (!creating && address.objectId != oldoid)
 						{
 							/*
 							 * if this is the same procedure, it'll update the existing one,
@@ -5772,6 +5831,36 @@ pltsql_proc_get_oid_proname_proacl(AlterFunctionStmt *stmt, ParseState *pstate, 
 	funcOid = LookupFuncWithArgs(stmt->objtype, stmt->func, true);
 
 	*isSameFunc = OidIsValid(funcOid);
+}
+
+/*
+ * Is there a procedure or function of that name in the schema the statement
+ * names? Used by CREATE OR ALTER to choose between CREATE and ALTER.
+ */
+static bool
+pltsql_proc_name_exists(AlterFunctionStmt *stmt)
+{
+	int			spi_rc;
+	char	   *funcname,
+			   *query;
+	Oid			schemaOid;
+	bool		found;
+	MemoryContext oldMemoryContext = CurrentMemoryContext;
+
+	schemaOid = QualifiedNameGetCreationNamespace(stmt->func->objname, &funcname);
+
+	if ((spi_rc = SPI_connect()) != SPI_OK_CONNECT)
+		elog(ERROR, "SPI_connect() failed in pltsql_proc_name_exists with return code %d", spi_rc);
+
+	query = psprintf("SELECT 1 FROM pg_catalog.pg_proc WHERE proname = %s AND pronamespace = %u", quote_literal_cstr(funcname), schemaOid);
+	SPI_execute(query, true, 0);
+	found = (SPI_processed > 0);
+
+	MemoryContextSwitchTo(oldMemoryContext);
+	if ((spi_rc = SPI_finish()) != SPI_OK_FINISH)
+		elog(ERROR, "SPI_finish() failed in pltsql_proc_name_exists with return code %d", spi_rc);
+
+	return found;
 }
 
 /*
