@@ -1633,11 +1633,23 @@ run_exec_batch(PLtsql_execstate *estate, PLtsql_stmt *pstmt)
 		before_lxid = MyProc->vxid.lxid;
 		topEntry = simple_econtext_stack;
 
-		/* Pass the control the inline handler */
-		pltsql_inline_handler(fcinfo);
+		/*
+		 * Pass the control the inline handler.  Temporary tables the string
+		 * creates go away with it; the caller's remain visible.
+		 */
+		create_queryEnv2(CacheMemoryContext, false);
+		PG_TRY(2);
+		{
+			pltsql_inline_handler(fcinfo);
 
-		if (fcinfo->isnull)
-			elog(ERROR, "pltsql_inline_handler failed");
+			if (fcinfo->isnull)
+				elog(ERROR, "pltsql_inline_handler failed");
+		}
+		PG_FINALLY(2);
+		{
+			pltsql_remove_current_query_env();
+		}
+		PG_END_TRY(2);
 	}
 	PG_FINALLY();
 	{
