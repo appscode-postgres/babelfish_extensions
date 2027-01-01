@@ -117,7 +117,7 @@ SELECT @complexEmoji, LEN(@complexEmoji) AS 'Length', DATALENGTH(@complexEmoji) 
 GO
 ~~START~~
 nchar#!#int#!#int
-👋🏽👨‍💻👩‍🎨                #!#8#!#30
+👋🏽👨‍💻👩‍🎨                #!#8#!#52
 ~~END~~
 
 
@@ -1875,7 +1875,7 @@ Test 3: Special Characters
 
 ~~START~~
 varchar#!#nvarchar#!#char#!#nchar
-Special: àáâãäçèéêë#!#Special: 你好世界 😀😍🌟💖#!#Special: ñóôõö                                    #!#Special: ?????                                    
+Special: àáâãäçèéêë#!#Special: 你好世界 😀😍🌟💖#!#Special: ñóôõö                                    #!#Special: こんにちは                                    
 ~~END~~
 
 
@@ -2206,7 +2206,7 @@ EXEC babel_4803_proc1 N'TESTこんにちは🙂🙂世界'
 GO
 ~~START~~
 nchar
-TEST?????????                 
+TESTこんにちは🙂🙂世界               
 ~~END~~
 
 EXEC babel_4803_proc2 N'TESTこんにちは🙂🙂世界'
@@ -2234,7 +2234,7 @@ EXEC babel_4803_proc5 N'TESTこんにちは🙂🙂世界'
 GO
 ~~START~~
 nvarchar#!#varchar#!#char
-TEST?????????                 #!#TEST?????????                 #!#TEST?????????                           
+TESTこんにちは🙂🙂世界                 #!#TEST?????????                 #!#TEST?????????                           
 ~~END~~
 
 EXEC babel_4803_proc6 N'TESTこんにちは🙂🙂世界'
@@ -2271,7 +2271,7 @@ EXEC babel_4803_proc10 N'こん 世界',N'こん 世界',N'こん 世界',N'こ�
 GO
 ~~START~~
 varchar#!#char#!#nvarchar#!#nchar#!#varchar#!#char#!#nvarchar#!#nchar
-こん 世界#!#?? ??                         #!#こん 世界#!#?? ??                         #!#こん 世界#!#?? ??                         #!#こん 世界#!#?? ??                         
+こん 世界#!#?? ??                         #!#こん 世界#!#こん 世界                         #!#こん 世界#!#?? ??                         #!#こん 世界#!#こん 世界                         
 ~~END~~
 
 
@@ -2370,9 +2370,10 @@ SELECT
     @emoji_trunc_char ,LEN(@emoji_trunc_char) AS char_length,
     @emoji_trunc_varchar ,LEN(@emoji_trunc_varchar) AS varchar_length
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: value too long for type character(6) as UTF16 output)~~
+~~START~~
+nchar#!#int#!#nvarchar#!#int#!#char#!#int#!#varchar#!#int
+😀😁😂#!#3#!#😀😁😂#!#3#!#??????#!#6#!#??????#!#6
+~~END~~
 
 
 -- mixed
@@ -2387,9 +2388,10 @@ SELECT
     @mixed_basic_char,LEN(@mixed_basic_char) AS char_length,
     @mixed_basic_varchar,LEN(@mixed_basic_varchar) AS varchar_length
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: value too long for type character(8) as UTF16 output)~~
+~~START~~
+nchar#!#int#!#nvarchar#!#int#!#char#!#int#!#varchar#!#int
+你好こんに😀世#!#7#!#你好こんに😀世#!#7#!#????????#!#8#!#????????#!#8
+~~END~~
 
 
 ---------------------------------------------------------
