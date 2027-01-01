@@ -7112,6 +7112,7 @@ pltsql_inline_handler(PG_FUNCTION_ARGS)
 		}
 		ReleaseTupleDesc(rsinfo.expectedDesc);
 		ExecDropSingleTupleTableSlot(slot);
+		tuplestore_end(rsinfo.setResult);
 	}
 
 	/* Function should now have no remaining use-counts ... */

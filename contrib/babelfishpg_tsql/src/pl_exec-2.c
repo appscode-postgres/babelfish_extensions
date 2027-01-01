@@ -1323,6 +1323,7 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 
 			dest->rShutdown(dest);
 			dest->rDestroy(dest);
+			tuplestore_end(tss);
 		}
 	}
 	PG_FINALLY();

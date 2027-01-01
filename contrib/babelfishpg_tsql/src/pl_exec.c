@@ -5047,6 +5047,36 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 				 stmt->txn_data->stmt_kind == TRANS_STMT_ROLLBACK_TO))
 				restore_session_properties();
 		}
+		else if (stmt->insert_exec)
+		{
+			/*
+			 * The engine closes neither the tuplestores the rows pass through
+			 * nor its reference to the row type of the table.  Each one would
+			 * stay, with its temporary file, until the transaction ends, and
+			 * be reported then.  Give them an owner that goes away here.
+			 */
+			ResourceOwner oldowner = CurrentResourceOwner;
+			ResourceOwner owner = ResourceOwnerCreate(oldowner, "INSERT EXEC");
+
+			CurrentResourceOwner = owner;
+			PG_TRY(2);
+			{
+				rc = SPI_execute_plan_with_paramlist(expr->plan, paramLI,
+													 estate->readonly_func, tcount);
+			}
+			PG_FINALLY(2);
+			{
+				/* after an error, the abort releases it with its parent */
+				CurrentResourceOwner = oldowner;
+			}
+			PG_END_TRY(2);
+
+			/* not "commit", which complains; but the locks must be kept */
+			ResourceOwnerRelease(owner, RESOURCE_RELEASE_BEFORE_LOCKS, false, false);
+			ResourceOwnerRelease(owner, RESOURCE_RELEASE_LOCKS, true, false);
+			ResourceOwnerRelease(owner, RESOURCE_RELEASE_AFTER_LOCKS, false, false);
+			ResourceOwnerDelete(owner);
+		}
 		else
 			rc = SPI_execute_plan_with_paramlist(expr->plan, paramLI,
 												 estate->readonly_func, tcount);
