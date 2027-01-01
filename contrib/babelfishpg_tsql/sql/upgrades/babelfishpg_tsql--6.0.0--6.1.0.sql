@@ -5998,6 +5998,437 @@ CREATE OR REPLACE FUNCTION sys.babelfish_session_space(OUT session_id INT, OUT u
 AS 'babelfishpg_tsql', 'babelfish_session_space' LANGUAGE C VOLATILE STRICT PARALLEL RESTRICTED;
 GRANT EXECUTE ON FUNCTION sys.babelfish_session_space() TO PUBLIC;
 
+DO $$
+BEGIN
+    ALTER VIEW sys.database_files RENAME TO database_files_deprecated_in_6_1_0;
+EXCEPTION WHEN undefined_table THEN
+    NULL;
+END;
+$$;
+
+DO $$
+BEGIN
+    ALTER VIEW sys.master_files RENAME TO master_files_deprecated_in_6_1_0;
+EXCEPTION WHEN undefined_table THEN
+    NULL;
+END;
+$$;
+
+/*
+ * Files and space.
+ *
+ * Each database has a data file and a log file here.  Neither exists: the tables
+ * and indexes of all databases are files of their own in one directory, and there
+ * is one WAL for all.  The size of the data file is the sum of the tables and
+ * indexes of the database, that of the log file is the WAL.  The directory in
+ * physical_name is the real one, the file name only has the form that tools
+ * expect.  See babelfish_file_pages in server_stats.c for the used part.
+ */
+CREATE OR REPLACE VIEW sys.babelfish_files AS
+SELECT
+  CAST(d.database_id AS INT) AS database_id,
+  CAST(f.file_id AS INT) AS file_id,
+  CAST(CASE f.file_id
+    WHEN 1 THEN CASE d.name WHEN 'tempdb' THEN 'tempdev' WHEN 'msdb' THEN 'MSDBData' ELSE d.name END
+    ELSE CASE d.name WHEN 'master' THEN 'mastlog' WHEN 'tempdb' THEN 'templog' WHEN 'msdb' THEN 'MSDBLog' ELSE d.name || '_log' END
+  END AS sys.SYSNAME) AS name,
+  CAST(sys.babelfish_data_directory(f.file_id) || '/' || CASE f.file_id
+    WHEN 1 THEN CASE d.name WHEN 'msdb' THEN 'MSDBData' ELSE d.name END || '.mdf'
+    ELSE CASE d.name WHEN 'master' THEN 'mastlog' WHEN 'tempdb' THEN 'templog' WHEN 'msdb' THEN 'MSDBLog' ELSE d.name || '_log' END || '.ldf'
+  END AS sys.NVARCHAR(260)) AS physical_name,
+  CAST(CASE WHEN d.database_id > 4 THEN pg_catalog.md5('file:' || d.name || ':' || f.file_id) END AS sys.UNIQUEIDENTIFIER) AS file_guid,
+  /* NULL for the log if the login may not see it: PostgreSQL does not tell everybody either */
+  CAST(sys.babelfish_file_pages(d.database_id, f.file_id, 1) AS INT) AS size
+FROM (SELECT CAST(s.name AS TEXT) AS name, CAST(sys.db_id(s.name) AS INT) AS database_id FROM sys.babelfish_sysdatabases s) d
+CROSS JOIN (VALUES (1), (2)) f(file_id);
+GRANT SELECT ON sys.babelfish_files TO PUBLIC;
+
+CREATE OR REPLACE VIEW sys.database_files
+AS
+SELECT
+  f.file_id,
+  f.file_guid,
+  CAST(f.file_id - 1 AS sys.TINYINT) AS type,
+  CAST(CASE f.file_id WHEN 1 THEN 'ROWS' ELSE 'LOG' END AS sys.NVARCHAR(60)) AS type_desc,
+  CAST(CASE f.file_id WHEN 1 THEN 1 ELSE 0 END AS INT) AS data_space_id,
+  f.name,
+  f.physical_name,
+  CAST(0 AS sys.TINYINT) AS state,
+  CAST('ONLINE' AS sys.NVARCHAR(60)) AS state_desc,
+  f.size,
+  /* without a limit, in steps of 64 MB: what SQL Server does by default */
+  CAST(-1 AS INT) AS max_size,
+  CAST(8192 AS INT) AS growth,
+  CAST(0 AS sys.BIT) AS is_media_read_only,
+  CAST(0 AS sys.BIT) AS is_read_only,
+  CAST(0 AS sys.BIT) AS is_sparse,
+  CAST(0 AS sys.BIT) AS is_percent_growth,
+  CAST(0 AS sys.BIT) AS is_name_reserved,
+  CAST(0 AS sys.BIT) AS is_persistent_log_buffer,
+  CAST(NULL AS NUMERIC(25,0)) AS create_lsn,
+  CAST(NULL AS NUMERIC(25,0)) AS drop_lsn,
+  CAST(NULL AS NUMERIC(25,0)) AS read_only_lsn,
+  CAST(NULL AS NUMERIC(25,0)) AS read_write_lsn,
+  CAST(NULL AS NUMERIC(25,0)) AS differential_base_lsn,
+  CAST(NULL AS sys.UNIQUEIDENTIFIER) AS differential_base_guid,
+  CAST(NULL AS sys.DATETIME) AS differential_base_time,
+  CAST(NULL AS NUMERIC(25,0)) AS redo_start_lsn,
+  CAST(NULL AS sys.UNIQUEIDENTIFIER) AS redo_start_fork_guid,
+  CAST(NULL AS NUMERIC(25,0)) AS redo_target_lsn,
+  CAST(NULL AS sys.UNIQUEIDENTIFIER) AS redo_target_fork_guid,
+  CAST(NULL AS NUMERIC(25,0)) AS backup_lsn
+FROM sys.babelfish_files f
+WHERE f.database_id = sys.db_id();
+GRANT SELECT ON sys.database_files TO PUBLIC;
+
+/* a login without VIEW ANY DEFINITION sees no rows on SQL Server */
+CREATE OR REPLACE VIEW sys.master_files
+AS
+SELECT
+  f.database_id,
+  f.file_id,
+  f.file_guid,
+  CAST(f.file_id - 1 AS sys.TINYINT) AS type,
+  CAST(CASE f.file_id WHEN 1 THEN 'ROWS' ELSE 'LOG' END AS sys.NVARCHAR(60)) AS type_desc,
+  CAST(CASE f.file_id WHEN 1 THEN 1 ELSE 0 END AS INT) AS data_space_id,
+  f.name,
+  f.physical_name,
+  CAST(0 AS sys.TINYINT) AS state,
+  CAST('ONLINE' AS sys.NVARCHAR(60)) AS state_desc,
+  f.size,
+  CAST(-1 AS INT) AS max_size,
+  CAST(8192 AS INT) AS growth,
+  CAST(0 AS sys.BIT) AS is_media_read_only,
+  CAST(0 AS sys.BIT) AS is_read_only,
+  CAST(0 AS sys.BIT) AS is_sparse,
+  CAST(0 AS sys.BIT) AS is_percent_growth,
+  CAST(0 AS sys.BIT) AS is_name_reserved,
+  CAST(0 AS sys.BIT) AS is_persistent_log_buffer,
+  CAST(NULL AS NUMERIC(25,0)) AS create_lsn,
+  CAST(NULL AS NUMERIC(25,0)) AS drop_lsn,
+  CAST(NULL AS NUMERIC(25,0)) AS read_only_lsn,
+  CAST(NULL AS NUMERIC(25,0)) AS read_write_lsn,
+  CAST(NULL AS NUMERIC(25,0)) AS differential_base_lsn,
+  CAST(NULL AS sys.UNIQUEIDENTIFIER) AS differential_base_guid,
+  CAST(NULL AS sys.DATETIME) AS differential_base_time,
+  CAST(NULL AS NUMERIC(25,0)) AS redo_start_lsn,
+  CAST(NULL AS sys.UNIQUEIDENTIFIER) AS redo_start_fork_guid,
+  CAST(NULL AS NUMERIC(25,0)) AS redo_target_lsn,
+  CAST(NULL AS sys.UNIQUEIDENTIFIER) AS redo_target_fork_guid,
+  CAST(NULL AS NUMERIC(25,0)) AS backup_lsn,
+  CAST(NULL AS INT) AS credential_id
+FROM sys.babelfish_files f
+WHERE sys.babelfish_has_server_state();
+GRANT SELECT ON sys.master_files TO PUBLIC;
+
+CREATE OR REPLACE VIEW sys.sysfiles
+AS
+SELECT
+  CAST(f.file_id AS SMALLINT) AS fileid,
+  CAST(CASE f.file_id WHEN 1 THEN 1 ELSE 0 END AS SMALLINT) AS groupid,
+  f.size,
+  CAST(-1 AS INT) AS maxsize,
+  CAST(8192 AS INT) AS growth,
+  CAST(CASE f.file_id WHEN 1 THEN 2 ELSE 66 END AS INT) AS status,
+  CAST(0 AS INT) AS perf,
+  f.name,
+  f.physical_name AS filename
+FROM sys.babelfish_files f
+WHERE f.database_id = sys.db_id();
+GRANT SELECT ON sys.sysfiles TO PUBLIC;
+
+CREATE OR REPLACE VIEW sys.sysaltfiles
+AS
+SELECT
+  CAST(f.file_id AS SMALLINT) AS fileid,
+  CAST(CASE f.file_id WHEN 1 THEN 1 ELSE 0 END AS SMALLINT) AS groupid,
+  f.size,
+  CAST(-1 AS INT) AS maxsize,
+  CAST(8192 AS INT) AS growth,
+  CAST(CASE f.file_id WHEN 1 THEN 2 ELSE 66 END AS INT) AS status,
+  CAST(0 AS INT) AS perf,
+  CAST(f.database_id AS SMALLINT) AS dbid,
+  f.name,
+  f.physical_name AS filename
+FROM sys.babelfish_files f
+WHERE sys.babelfish_has_server_state();
+GRANT SELECT ON sys.sysaltfiles TO PUBLIC;
+
+/*
+ * There is no free space in the file: it is as large as what is in it, and grows
+ * by itself.  A 0 would be an alarm "tempdb is full", so it is NULL.
+ */
+CREATE OR REPLACE VIEW sys.dm_db_file_space_usage
+AS
+SELECT
+  CAST(f.database_id AS INT) AS database_id,
+  CAST(1 AS SMALLINT) AS file_id,
+  CAST(1 AS SMALLINT) AS filegroup_id,
+  CAST(sys.babelfish_file_pages(f.database_id, 1, 1) AS BIGINT) AS total_page_count,
+  CAST(sys.babelfish_file_pages(f.database_id, 1, 2) AS BIGINT) AS allocated_extent_page_count,
+  CAST(NULL AS BIGINT) AS unallocated_extent_page_count,
+  CAST(CASE WHEN f.database_id = 2 THEN 0 END AS BIGINT) AS version_store_reserved_page_count,
+  CAST(CASE WHEN f.database_id = 2 THEN sys.babelfish_file_pages(2, 1, 2) - sys.babelfish_file_pages(2, 1, 3) END AS BIGINT) AS user_object_reserved_page_count,
+  CAST(CASE WHEN f.database_id = 2 THEN sys.babelfish_file_pages(2, 1, 3) END AS BIGINT) AS internal_object_reserved_page_count,
+  CAST(0 AS BIGINT) AS mixed_extent_page_count,
+  CAST(0 AS BIGINT) AS modified_extent_page_count
+FROM (SELECT CAST(sys.db_id() AS INT) AS database_id) f
+WHERE sys.babelfish_require_server_state();
+GRANT SELECT ON sys.dm_db_file_space_usage TO PUBLIC;
+
+CREATE OR REPLACE VIEW sys.dm_db_log_space_usage
+AS
+SELECT
+  CAST(sys.db_id() AS INT) AS database_id,
+  CAST(l.size * 8192 AS BIGINT) AS total_log_size_in_bytes,
+  CAST(l.used * 8192 AS BIGINT) AS used_log_space_in_bytes,
+  CAST(CAST(l.used AS FLOAT8) * CAST(100 AS FLOAT8) / CAST(l.size AS FLOAT8) AS REAL) AS used_log_space_in_percent,
+  CAST(0 AS BIGINT) AS log_space_in_bytes_since_last_backup
+FROM (SELECT sys.babelfish_file_pages(1, 2, 1) AS size, sys.babelfish_file_pages(1, 2, 2) AS used
+      WHERE sys.babelfish_require_server_state()) l;
+GRANT SELECT ON sys.dm_db_log_space_usage TO PUBLIC;
+
+/*
+ * A read or write is one of 8 KB here.  The time is what the sessions waited for
+ * it; nothing is queued in the server.
+ */
+CREATE OR REPLACE FUNCTION sys.dm_io_virtual_file_stats(IN p_database_id INT, IN p_file_id INT)
+RETURNS TABLE (
+  database_id SMALLINT, file_id SMALLINT, sample_ms BIGINT,
+  num_of_reads BIGINT, num_of_bytes_read BIGINT, io_stall_read_ms BIGINT, io_stall_queued_read_ms BIGINT,
+  num_of_writes BIGINT, num_of_bytes_written BIGINT, io_stall_write_ms BIGINT, io_stall_queued_write_ms BIGINT,
+  io_stall BIGINT, size_on_disk_bytes BIGINT, file_handle sys.VARBINARY(8),
+  num_of_pushed_reads BIGINT, num_of_pushed_bytes_returned BIGINT)
+AS $$
+SELECT
+  CAST(f.database_id AS SMALLINT),
+  CAST(f.file_id AS SMALLINT),
+  CAST(EXTRACT(EPOCH FROM pg_catalog.clock_timestamp() - pg_catalog.pg_postmaster_start_time()) * 1000 AS BIGINT),
+  COALESCE(io.reads, 0),
+  COALESCE(io.read_bytes, 0),
+  COALESCE(io.read_ms, 0),
+  CAST(0 AS BIGINT),
+  COALESCE(io.writes, 0),
+  COALESCE(io.written_bytes, 0),
+  COALESCE(io.write_ms, 0),
+  CAST(0 AS BIGINT),
+  COALESCE(io.read_ms + io.write_ms, 0),
+  sys.babelfish_file_pages(f.database_id, f.file_id, 1) * 8192,
+  CAST(CAST(0 AS BIGINT) AS sys.VARBINARY(8)),
+  CAST(0 AS BIGINT),
+  CAST(0 AS BIGINT)
+FROM (SELECT CAST(sys.db_id(s.name) AS INT) AS database_id, v.file_id
+      FROM sys.babelfish_sysdatabases s CROSS JOIN (VALUES (1), (2)) v(file_id)) f
+LEFT JOIN sys.babelfish_file_io() io ON io.database_id = f.database_id AND io.file_id = f.file_id
+WHERE sys.babelfish_require_server_state()
+  AND (p_database_id IS NULL OR f.database_id = p_database_id) AND (p_file_id IS NULL OR f.file_id = p_file_id);
+$$ LANGUAGE SQL STABLE;
+GRANT EXECUTE ON FUNCTION sys.dm_io_virtual_file_stats(INT, INT) TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.dm_os_volume_stats(IN p_database_id INT, IN p_file_id INT)
+RETURNS TABLE (
+  database_id INT, file_id INT, volume_mount_point sys.NVARCHAR(256), volume_id sys.NVARCHAR(256),
+  logical_volume_name sys.NVARCHAR(256), file_system_type sys.NVARCHAR(256), total_bytes BIGINT, available_bytes BIGINT,
+  supports_compression sys.TINYINT, supports_alternate_streams sys.TINYINT, supports_sparse_files sys.TINYINT,
+  is_read_only sys.TINYINT, is_compressed sys.TINYINT, incurs_seek_penalty sys.TINYINT)
+AS $$
+SELECT
+  p_database_id, p_file_id,
+  CAST(v.mount_point AS sys.NVARCHAR(256)),
+  CAST(NULL AS sys.NVARCHAR(256)),
+  CAST(NULL AS sys.NVARCHAR(256)),
+  CAST(NULL AS sys.NVARCHAR(256)),
+  v.total_bytes,
+  v.available_bytes,
+  CAST(NULL AS sys.TINYINT),
+  CAST(NULL AS sys.TINYINT),
+  CAST(NULL AS sys.TINYINT),
+  CAST(NULL AS sys.TINYINT),
+  CAST(NULL AS sys.TINYINT),
+  CAST(NULL AS sys.TINYINT)
+FROM sys.babelfish_volume(p_file_id) v
+WHERE sys.babelfish_require_server_state() AND p_file_id IN (1, 2)
+  AND EXISTS (SELECT 1 FROM sys.babelfish_sysdatabases s WHERE sys.db_id(s.name) = p_database_id);
+$$ LANGUAGE SQL STABLE;
+GRANT EXECUTE ON FUNCTION sys.dm_os_volume_stats(INT, INT) TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.fileproperty(IN file_name sys.NVARCHAR(128), IN property sys.NVARCHAR(128))
+RETURNS INT
+AS $$
+SELECT CAST(CASE pg_catalog.lower(pg_catalog.rtrim(CAST(property AS TEXT)))
+    WHEN 'spaceused' THEN sys.babelfish_file_pages(f.database_id, f.file_id, 2)
+    WHEN 'isreadonly' THEN 0
+    WHEN 'isprimaryfile' THEN 2 - f.file_id
+    WHEN 'islogfile' THEN f.file_id - 1
+  END AS INT)
+FROM sys.babelfish_files f
+WHERE f.database_id = sys.db_id()
+  AND pg_catalog.lower(CAST(f.name AS TEXT)) = pg_catalog.lower(pg_catalog.rtrim(CAST(file_name AS TEXT)));
+$$ LANGUAGE SQL STABLE STRICT;
+GRANT EXECUTE ON FUNCTION sys.fileproperty(sys.NVARCHAR, sys.NVARCHAR) TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.file_idex(IN file_name sys.NVARCHAR(128))
+RETURNS INT
+AS $$
+SELECT f.file_id FROM sys.babelfish_files f
+WHERE f.database_id = sys.db_id()
+  AND pg_catalog.lower(CAST(f.name AS TEXT)) = pg_catalog.lower(pg_catalog.rtrim(CAST(file_name AS TEXT)));
+$$ LANGUAGE SQL STABLE STRICT;
+GRANT EXECUTE ON FUNCTION sys.file_idex(sys.NVARCHAR) TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.file_id(IN file_name sys.NVARCHAR(128))
+RETURNS SMALLINT
+AS $$
+SELECT CAST(sys.file_idex(file_name) AS SMALLINT);
+$$ LANGUAGE SQL STABLE STRICT;
+GRANT EXECUTE ON FUNCTION sys.file_id(sys.NVARCHAR) TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.file_name(IN file_id INT)
+RETURNS sys.NVARCHAR(128)
+AS $$
+SELECT CAST(f.name AS sys.NVARCHAR(128)) FROM sys.babelfish_files f
+WHERE f.database_id = sys.db_id() AND f.file_id = file_name.file_id;
+$$ LANGUAGE SQL STABLE STRICT;
+GRANT EXECUTE ON FUNCTION sys.file_name(INT) TO PUBLIC;
+
+CALL sys.babelfish_drop_deprecated_object('view', 'sys', 'database_files_deprecated_in_6_1_0');
+CALL sys.babelfish_drop_deprecated_object('view', 'sys', 'master_files_deprecated_in_6_1_0');
+
+/* the two columns that babelfish_helpdb leaves empty */
+CREATE OR REPLACE FUNCTION sys.babelfish_helpdb_size(IN database_id INT) RETURNS sys.nvarchar(13)
+AS $$
+SELECT CAST(pg_catalog.lpad(CAST(CAST(CAST(sys.babelfish_file_pages(database_id, 1, 1) AS FLOAT8) / CAST(128 AS FLOAT8) AS NUMERIC(15, 2)) AS TEXT) || ' MB', 13) AS sys.nvarchar(13));
+$$ LANGUAGE SQL STABLE STRICT;
+GRANT EXECUTE ON FUNCTION sys.babelfish_helpdb_size(INT) TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.babelfish_helpdb_status(IN database_id INT) RETURNS sys.nvarchar(600)
+AS $$
+SELECT CAST('Status=' || d.state_desc || ', Updateability=' || CASE WHEN d.is_in_standby = 1 THEN 'READ_ONLY' ELSE 'READ_WRITE' END ||
+  ', UserAccess=' || d.user_access_desc || ', Recovery=' || d.recovery_model_desc || ', Collation=' || d.collation_name ||
+  CASE WHEN d.is_auto_create_stats_on = 1 THEN ', IsAutoCreateStatistics' ELSE '' END ||
+  CASE WHEN d.is_auto_update_stats_on = 1 THEN ', IsAutoUpdateStatistics' ELSE '' END AS sys.nvarchar(600))
+FROM sys.databases d WHERE d.database_id = $1;
+$$ LANGUAGE SQL STABLE STRICT;
+GRANT EXECUTE ON FUNCTION sys.babelfish_helpdb_status(INT) TO PUBLIC;
+
+CREATE OR REPLACE PROCEDURE sys.sp_helpdb()
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+  SELECT
+  CAST(name AS sys.nvarchar(128)),
+  sys.babelfish_helpdb_size(dbid) AS db_size,
+  CAST(owner AS sys.nvarchar(128)),
+  CAST(dbid AS sys.int),
+  CAST(created AS sys.nvarchar(11)),
+  sys.babelfish_helpdb_status(dbid) AS status,
+  CAST(compatibility_level AS sys.tinyint)
+  FROM sys.babelfish_helpdb();
+
+  RETURN 0;
+END;
+$$;
+
+CREATE OR REPLACE PROCEDURE sys.sp_helpdb(IN "@dbname" VARCHAR(32))
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+  SELECT
+  CAST(name AS sys.nvarchar(128)),
+  sys.babelfish_helpdb_size(dbid) AS db_size,
+  CAST(owner AS sys.nvarchar(128)),
+  CAST(dbid AS sys.int),
+  CAST(created AS sys.nvarchar(11)),
+  sys.babelfish_helpdb_status(dbid) AS status,
+  CAST(compatibility_level AS sys.tinyint)
+  FROM sys.babelfish_helpdb(@dbname);
+
+  SELECT
+  CAST(f.name AS sys.nchar(128)) AS name,
+  CAST(f.file_id AS smallint) AS fileid,
+  CAST(f.physical_name AS sys.nchar(260)) AS filename,
+  CAST(CASE WHEN f.file_id = 1 THEN 'PRIMARY' END AS sys.nvarchar(128)) AS filegroup,
+  CAST(CAST(CAST(f.size AS bigint) * 8 AS sys.varchar(15)) + ' KB' AS sys.nvarchar(18)) AS size,
+  CAST('Unlimited' AS sys.nvarchar(18)) AS maxsize,
+  CAST('65536 KB' AS sys.nvarchar(18)) AS growth,
+  CAST(CASE WHEN f.file_id = 1 THEN 'data only' ELSE 'log only' END AS sys.varchar(9)) AS usage
+  FROM sys.babelfish_files f WHERE f.database_id = DB_ID(@dbname) ORDER BY f.file_id;
+
+  RETURN 0;
+END;
+$$;
+
+CREATE OR REPLACE PROCEDURE sys.sp_helpfile(IN "@filename" sys.sysname DEFAULT NULL)
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+  IF @filename IS NOT NULL AND sys.file_idex(@filename) IS NULL
+  BEGIN
+    DECLARE @error int;
+    SET @error = sys.babelfish_server_state_error(15325, CAST(@filename AS text));
+    RETURN 1;
+  END
+
+  /* with a name there is no column fileid */
+  IF @filename IS NULL
+    SELECT
+      CAST(f.name AS sys.nvarchar(128)) AS name,
+      CAST(f.file_id AS smallint) AS fileid,
+      CAST(f.physical_name AS sys.nchar(260)) AS filename,
+      CAST(CASE WHEN f.file_id = 1 THEN 'PRIMARY' END AS sys.nvarchar(128)) AS filegroup,
+      CAST(CAST(CAST(f.size AS bigint) * 8 AS sys.varchar(15)) + ' KB' AS sys.nvarchar(18)) AS size,
+      CAST('Unlimited' AS sys.nvarchar(18)) AS maxsize,
+      CAST('65536 KB' AS sys.nvarchar(18)) AS growth,
+      CAST(CASE WHEN f.file_id = 1 THEN 'data only' ELSE 'log only' END AS sys.varchar(9)) AS usage
+    FROM sys.babelfish_files f WHERE f.database_id = DB_ID() ORDER BY f.file_id;
+  ELSE
+    SELECT
+      CAST(f.name AS sys.nvarchar(128)) AS name,
+      CAST(f.physical_name AS sys.nchar(260)) AS filename,
+      CAST(CASE WHEN f.file_id = 1 THEN 'PRIMARY' END AS sys.nvarchar(128)) AS filegroup,
+      CAST(CAST(CAST(f.size AS bigint) * 8 AS sys.varchar(15)) + ' KB' AS sys.nvarchar(18)) AS size,
+      CAST('Unlimited' AS sys.nvarchar(18)) AS maxsize,
+      CAST('65536 KB' AS sys.nvarchar(18)) AS growth,
+      CAST(CASE WHEN f.file_id = 1 THEN 'data only' ELSE 'log only' END AS sys.varchar(9)) AS usage
+    FROM sys.babelfish_files f WHERE f.database_id = DB_ID() AND f.file_id = sys.file_idex(@filename);
+  RETURN 0;
+END;
+$$;
+GRANT EXECUTE ON PROCEDURE sys.sp_helpfile(sys.sysname) TO PUBLIC;
+
+/* DBCC SQLPERF(LOGSPACE), see tsqlIface.cpp */
+CREATE OR REPLACE PROCEDURE sys.sp_babelfish_logspace()
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+  IF sys.babelfish_has_server_state() = CAST(0 AS sys.bit)
+  BEGIN
+    DECLARE @error int;
+    SET @error = sys.babelfish_server_state_error(297, '');
+    RETURN 1;
+  END
+  SELECT
+    CAST(d.name AS sys.nvarchar(128)) AS "Database Name",
+    CAST(sys.babelfish_file_pages(1, 2, 1) / 128.0 AS real) AS "Log Size (MB)",
+    CAST(100.0 * sys.babelfish_file_pages(1, 2, 2) / sys.babelfish_file_pages(1, 2, 1) AS real) AS "Log Space Used (%)",
+    CAST(0 AS int) AS "Status"
+  FROM sys.databases d ORDER BY d.database_id;
+  RETURN 0;
+END;
+$$;
+GRANT EXECUTE ON PROCEDURE sys.sp_babelfish_logspace() TO PUBLIC;
+
+CREATE OR REPLACE PROCEDURE sys.sp_babelfish_logspace_with_message()
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+  EXEC sys.sp_babelfish_logspace;
+  PRINT 'DBCC execution completed. If DBCC printed error messages, contact your system administrator.';
+  RETURN 0;
+END;
+$$;
+GRANT EXECUTE ON PROCEDURE sys.sp_babelfish_logspace_with_message() TO PUBLIC;
+
 /* End of server state: functions, views and procedures */
 
 -- After upgrade, always run analyze for all babelfish catalogs.

@@ -1,0 +1,311 @@
+-- tsql
+CREATE LOGIN ssf_login WITH PASSWORD = '12345678'
+GO
+CREATE DATABASE ssf_db
+GO
+USE ssf_db
+GO
+CREATE USER ssf_user FOR LOGIN ssf_login
+GO
+CREATE TABLE ssf_t (i int PRIMARY KEY)
+INSERT ssf_t SELECT TOP 20000 ROW_NUMBER() OVER (ORDER BY (SELECT 1)) FROM sys.all_objects a CROSS JOIN sys.all_objects b
+GO
+~~ROW COUNT: 20000~~
+
+
+-- two files, 'without limit'; the extension is what tools look for
+SELECT file_id, type, type_desc, data_space_id, name, RIGHT(physical_name, 11) AS ends, state_desc, max_size, growth, is_percent_growth FROM sys.database_files ORDER BY file_id
+GO
+~~START~~
+int#!#tinyint#!#nvarchar#!#int#!#varchar#!#nvarchar#!#nvarchar#!#int#!#int#!#bit
+1#!#0#!#ROWS#!#1#!#ssf_db#!#/ssf_db.mdf#!#ONLINE#!#-1#!#8192#!#0
+2#!#1#!#LOG#!#0#!#ssf_db_log#!#_db_log.ldf#!#ONLINE#!#-1#!#8192#!#0
+~~END~~
+
+SELECT COUNT(*) FROM sys.database_files d JOIN sys.master_files m ON m.database_id = DB_ID() AND m.file_id = d.file_id AND m.size = d.size AND m.physical_name = d.physical_name
+GO
+~~START~~
+int
+2
+~~END~~
+
+SELECT fileid, groupid, maxsize, growth, name FROM sysfiles ORDER BY fileid
+SELECT fileid, groupid, maxsize, growth, name FROM master..sysaltfiles WHERE dbid = DB_ID('ssf_db') ORDER BY fileid
+GO
+~~START~~
+smallint#!#smallint#!#int#!#int#!#varchar
+1#!#1#!#-1#!#8192#!#ssf_db
+2#!#0#!#-1#!#8192#!#ssf_db_log
+~~END~~
+
+~~START~~
+smallint#!#smallint#!#int#!#int#!#varchar
+1#!#1#!#-1#!#8192#!#ssf_db
+2#!#0#!#-1#!#8192#!#ssf_db_log
+~~END~~
+
+
+-- a table and its index; the same pages in all places
+SELECT CASE WHEN size BETWEEN 130 AND 170 THEN 'about 150 pages' ELSE CAST(size AS varchar(20)) END AS size FROM sys.database_files WHERE file_id = 1
+GO
+~~START~~
+varchar
+about 150 pages
+~~END~~
+
+SELECT CASE WHEN FILEPROPERTY('ssf_db', 'SpaceUsed') BETWEEN 100 AND f.size THEN 1 ELSE 0 END AS used,
+  CASE WHEN u.total_page_count = f.size AND u.allocated_extent_page_count = FILEPROPERTY('ssf_db', 'SpaceUsed') THEN 1 ELSE 0 END AS same,
+  u.unallocated_extent_page_count
+FROM sys.database_files f CROSS JOIN sys.dm_db_file_space_usage u WHERE f.file_id = 1
+GO
+~~START~~
+int#!#int#!#bigint
+1#!#1#!#<NULL>
+~~END~~
+
+SELECT FILEPROPERTY('SSF_DB', 'isprimaryfile'), FILEPROPERTY('ssf_db_log', 'IsLogFile'), FILEPROPERTY('ssf_db', 'IsLogFile'), FILEPROPERTY('ssf_db', 'IsReadOnly'),
+  FILEPROPERTY('nosuch', 'SpaceUsed'), FILEPROPERTY('ssf_db', 'nosuch'), FILEPROPERTY(NULL, 'SpaceUsed')
+SELECT FILE_ID('ssf_db'), FILE_IDEX('ssf_db_log'), FILE_NAME(1), FILE_NAME(2), FILE_NAME(3)
+GO
+~~START~~
+int#!#int#!#int#!#int#!#int#!#int#!#int
+1#!#1#!#0#!#0#!#<NULL>#!#<NULL>#!#<NULL>
+~~END~~
+
+~~START~~
+smallint#!#int#!#nvarchar#!#nvarchar#!#nvarchar
+1#!#2#!#ssf_db#!#ssf_db_log#!#<NULL>
+~~END~~
+
+
+-- the log: most of it can be used again at any time
+SELECT database_id - DB_ID() AS db, CASE WHEN total_log_size_in_bytes > 0 THEN 1 ELSE 0 END AS size, CASE WHEN used_log_space_in_bytes BETWEEN 1 AND total_log_size_in_bytes THEN 1 ELSE 0 END AS used,
+  CASE WHEN used_log_space_in_percent BETWEEN 0 AND 100 THEN 1 ELSE 0 END AS pct FROM sys.dm_db_log_space_usage
+GO
+~~START~~
+int#!#int#!#int#!#int
+0#!#1#!#1#!#1
+~~END~~
+
+CREATE TABLE #log (name sys.sysname, mb real, pct real, status int)
+INSERT #log EXEC('DBCC SQLPERF(LOGSPACE) WITH NO_INFOMSGS')
+SELECT name, CASE WHEN mb > 0 THEN 1 ELSE 0 END AS mb, CASE WHEN pct BETWEEN 0 AND 100 THEN 1 ELSE 0 END AS pct, status FROM #log WHERE name IN ('master', 'ssf_db') ORDER BY name
+GO
+~~ROW COUNT: 4~~
+
+~~START~~
+varchar#!#int#!#int#!#int
+master#!#1#!#1#!#0
+ssf_db#!#1#!#1#!#0
+~~END~~
+
+
+-- I/O: a parameter can be NULL for all; no row for what does not exist
+SELECT COUNT(*) FROM sys.dm_io_virtual_file_stats(DB_ID(), NULL)
+SELECT COUNT(*) FROM sys.dm_io_virtual_file_stats(DB_ID(), 1)
+SELECT COUNT(*) FROM sys.dm_io_virtual_file_stats(DB_ID(), 77)
+SELECT COUNT(*) FROM sys.dm_io_virtual_file_stats(9999, 1)
+SELECT COUNT(*) - 2 * (SELECT COUNT(*) FROM sys.databases) AS all_files FROM sys.dm_io_virtual_file_stats(NULL, NULL)
+GO
+~~START~~
+int
+2
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+-- the counters grow, and a page that was written is written
+CREATE TABLE #io (w bigint, b bigint, ms bigint)
+INSERT #io SELECT num_of_writes, num_of_bytes_written, io_stall FROM sys.dm_io_virtual_file_stats(DB_ID(), 1)
+GO
+~~ROW COUNT: 1~~
+
+INSERT ssf_t SELECT i + 100000 FROM ssf_t
+GO
+~~ROW COUNT: 20000~~
+
+SELECT CASE WHEN s.num_of_writes >= i.w + 100 THEN 1 ELSE 0 END AS writes, CASE WHEN s.num_of_bytes_written = s.num_of_writes * 8192 THEN 1 ELSE 0 END AS bytes, CASE WHEN s.io_stall >= i.ms THEN 1 ELSE 0 END AS stall,
+  CASE WHEN s.io_stall = s.io_stall_read_ms + s.io_stall_write_ms THEN 1 ELSE 0 END AS total
+FROM sys.dm_io_virtual_file_stats(DB_ID(), 1) s CROSS JOIN #io i
+GO
+~~START~~
+int#!#int#!#int#!#int
+1#!#1#!#1#!#1
+~~END~~
+
+
+-- the volume
+SELECT f.name, CASE WHEN v.total_bytes > 0 THEN 1 ELSE 0 END AS total, CASE WHEN v.available_bytes BETWEEN 1 AND v.total_bytes THEN 1 ELSE 0 END AS free, LEFT(v.volume_mount_point, 1) AS mount
+FROM sys.master_files f CROSS APPLY sys.dm_os_volume_stats(f.database_id, f.file_id) v WHERE f.database_id = DB_ID() ORDER BY f.file_id
+SELECT COUNT(*) FROM sys.dm_os_volume_stats(DB_ID(), 77)
+GO
+~~START~~
+varchar#!#int#!#int#!#nvarchar
+ssf_db#!#1#!#1#!#/
+ssf_db_log#!#1#!#1#!#/
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+
+-- sp_helpfile with a name that does not exist
+EXEC sp_helpfile 'nosuch'
+GO
+~~ERROR (Code: 15325)~~
+
+~~ERROR (Message: The current database does not contain a file named 'nosuch'.)~~
+
+DROP TABLE ssf_t, #log, #io
+GO
+
+-- tsql user=ssf_login password=12345678 database=ssf_db
+-- a login that is not a sysadmin sees the names of the files, and no path, and not the files of others
+SELECT name, physical_name, CASE WHEN size > 0 THEN 1 ELSE size END AS size FROM sys.database_files ORDER BY file_id
+SELECT COUNT(*) FROM sys.master_files
+SELECT COUNT(*) FROM master..sysaltfiles
+GO
+~~START~~
+varchar#!#nvarchar#!#int
+ssf_db#!#./ssf_db.mdf#!#1
+ssf_db_log#!#./ssf_db_log.ldf#!#<NULL>
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+SELECT CASE WHEN FILEPROPERTY('ssf_db', 'SpaceUsed') >= 0 THEN 1 ELSE 0 END, FILEPROPERTY('ssf_db_log', 'SpaceUsed')
+GO
+~~START~~
+int#!#int
+1#!#<NULL>
+~~END~~
+
+SELECT * FROM sys.dm_io_virtual_file_stats(NULL, NULL)
+GO
+~~START~~
+smallint#!#smallint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#varbinary#!#bigint#!#bigint
+~~ERROR (Code: 300)~~
+
+~~ERROR (Message: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.)~~
+
+SELECT * FROM sys.dm_db_file_space_usage
+GO
+~~START~~
+int#!#smallint#!#smallint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint
+~~ERROR (Code: 300)~~
+
+~~ERROR (Message: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.)~~
+
+SELECT * FROM sys.dm_db_log_space_usage
+GO
+~~START~~
+int#!#bigint#!#bigint#!#real#!#bigint
+~~ERROR (Code: 300)~~
+
+~~ERROR (Message: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.)~~
+
+SELECT * FROM sys.dm_os_volume_stats(DB_ID(), 1)
+GO
+~~START~~
+int#!#int#!#nvarchar#!#nvarchar#!#nvarchar#!#nvarchar#!#bigint#!#bigint#!#tinyint#!#tinyint#!#tinyint#!#tinyint#!#tinyint#!#tinyint
+~~ERROR (Code: 300)~~
+
+~~ERROR (Message: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.)~~
+
+DBCC SQLPERF(LOGSPACE)
+GO
+~~ERROR (Code: 297)~~
+
+~~ERROR (Message: The user does not have permission to perform this action.)~~
+
+SELECT sys.babelfish_data_directory(1)
+GO
+~~START~~
+text
+.
+~~END~~
+
+SELECT * FROM sys.babelfish_volume(1)
+GO
+~~START~~
+text#!#bigint#!#bigint
+~~ERROR (Code: 300)~~
+
+~~ERROR (Message: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.)~~
+
+SELECT * FROM sys.babelfish_file_io()
+GO
+~~START~~
+int#!#int#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint
+~~ERROR (Code: 300)~~
+
+~~ERROR (Message: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.)~~
+
+
+-- psql user=ssf_login password=12345678
+-- the same on the port of PostgreSQL
+SELECT sys.babelfish_data_directory(2), sys.babelfish_file_pages(1, 2, 1)
+GO
+~~START~~
+text#!#int8
+.#!#<NULL>
+~~END~~
+
+SELECT * FROM sys.babelfish_volume(1)
+GO
+~~ERROR (Code: 0)~~
+
+~~ERROR (Message: ERROR: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.
+    Server SQLState: 42501)~~
+
+SELECT * FROM sys.babelfish_file_io()
+GO
+~~ERROR (Code: 0)~~
+
+~~ERROR (Message: ERROR: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.
+    Server SQLState: 42501)~~
+
+
+-- psql
+SELECT bool_and(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE usename = 'ssf_login'
+GO
+~~START~~
+bool
+t
+~~END~~
+
+-- tsql
+USE master
+GO
+DROP DATABASE ssf_db
+GO
+DROP LOGIN ssf_login
+GO
