@@ -1429,6 +1429,7 @@ typedef struct PLtsql_function
 
 	/* of a batch: its text and the hash of it, see exec_status.c */
 	char	   *source_text;
+	bool		source_secret;	/* may have a password in it */
 	int			source_shift;	/* bytes of UTF-16 before the batch in it */
 	uint64		source_hash[2];
 	int			stat_local;		/* see exec_stats.c */

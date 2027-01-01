@@ -1456,14 +1456,16 @@ select
   , cast(t.host_name as sys.nchar(128)) as hostname
   , cast(a.application_name as sys.nchar(128)) as program_name
   , t.client_pid::sys.nchar(10) as hostprocess
-  , cast(case when e.running then e.command when t.procid is not null then 'AWAITING COMMAND' else a.query end as sys.nchar(26)) as cmd
+  , cast(case when e.running then e.command when t.procid is not null then 'AWAITING COMMAND'
+      -- a session of the PostgreSQL port: not if it can have a password in it
+      when a.query ~* 'password|passphrase|secret|pwd|(en|de)cryption|sp_add(login|linked|approle)|sp_setapprole|openrowset|opendatasource' then '' else a.query end as sys.nchar(26)) as cmd
   , cast(case when l.type = 'U' then split_part(l.orig_loginname::text, chr(92), 1) else '' end as sys.nchar(128)) as nt_domain
   , cast(case when l.type = 'U' then split_part(l.orig_loginname::text, chr(92), 2) else '' end as sys.nchar(128)) as nt_username
   , cast('' as sys.nchar(12)) as net_address
   , cast('TCP/IP' as sys.nchar(12)) as net_library
   , cast(coalesce(l.orig_loginname::text, a.usename::text) as sys.nchar(128)) as loginame
   , cast(t.context_info as sys.binary(128)) as context_info
-  , cast(pg_catalog.substring(case when e.running then e.sql_handle else e.input_handle end, 1, 20) as sys.binary(20)) as sql_handle
+  , cast(coalesce(pg_catalog.substring(case when e.running then e.sql_handle else e.input_handle end, 1, 20), pg_catalog.decode('', 'hex')) as sys.binary(20)) as sql_handle
   , case when e.running then e.statement_start else 0 end as stmt_start
   , case when e.running then e.statement_end else 0 end as stmt_end
   , 0::int as request_id

@@ -13,6 +13,7 @@
  */
 #include "postgres.h"
 
+#include <ctype.h>
 #include <sys/resource.h>
 #include <unistd.h>
 
@@ -109,6 +110,97 @@ hash_text(const char *text, int len, uint64 *hash)
 	hash[1] = hash_bytes_extended((const unsigned char *) text, len, UINT64CONST(0x9E3779B97F4A7C15));
 	if (hash[0] == 0 && hash[1] == 0)
 		hash[1] = 1;
+}
+
+/* white space and comments */
+static const char *
+skip_blanks(const char *p)
+{
+	for (;;)
+	{
+		if (isspace((unsigned char) *p))
+			p++;
+		else if (p[0] == '-' && p[1] == '-')
+			p += strcspn(p, "\n");
+		else if (p[0] == '/' && p[1] == '*')
+		{
+			int			depth = 0;
+
+			do
+			{
+				if (p[0] == '/' && p[1] == '*')
+				{
+					depth++;
+					p += 2;
+				}
+				else if (p[0] == '*' && p[1] == '/')
+				{
+					depth--;
+					p += 2;
+				}
+				else if (*p)
+					p++;
+			} while (depth > 0 && *p);
+		}
+		else
+			return p;
+	}
+}
+
+/*
+ * Can the text have a password in it?  Such a text must never get into shared
+ * memory, where others read it, and neither may its hash, by which a password
+ * can be guessed.  SQL Server goes by the statement, but here the text has not
+ * been parsed yet.  So this looks for the words wherever they are, and hides a
+ * query on a column named password, too.
+ */
+static bool
+text_is_secret(const char *text)
+{
+	const char *p;
+
+	for (p = text; *p; p++)
+	{
+		switch (*p)
+		{
+			case 'p':
+			case 'P':
+				/* PWDCOMPARE, PWD= in a provider string, ENCRYPTBYPASSPHRASE */
+				if (pg_strncasecmp(p, "password", 8) == 0 || pg_strncasecmp(p, "pwd", 3) == 0 ||
+					pg_strncasecmp(p, "passphrase", 10) == 0)
+					return true;
+				break;
+			case 's':
+			case 'S':
+				if (p[1] == 'p' || p[1] == 'P')
+				{
+					if (pg_strncasecmp(p, "sp_addlogin", 11) == 0 ||
+						pg_strncasecmp(p, "sp_addlinked", 12) == 0 ||
+						pg_strncasecmp(p, "sp_addapprole", 13) == 0 ||
+						pg_strncasecmp(p, "sp_setapprole", 13) == 0)
+						return true;
+				}
+				else if (pg_strncasecmp(p, "secret", 6) == 0)
+					return true;
+				break;
+			case 'o':
+			case 'O':
+				if (pg_strncasecmp(p, "openrowset", 10) == 0 || pg_strncasecmp(p, "opendatasource", 14) == 0)
+					return true;
+				break;
+			case 'c':
+			case 'C':
+				/* ENCRYPTION BY, DECRYPTION BY */
+				if (p - text >= 2 && pg_strncasecmp(p, "cryption", 8) == 0 &&
+					(pg_strncasecmp(p - 2, "en", 2) == 0 || pg_strncasecmp(p - 2, "de", 2) == 0) &&
+					pg_strncasecmp(skip_blanks(p + 8), "by", 2) == 0)
+					return true;
+				break;
+			default:
+				break;
+		}
+	}
+	return false;
 }
 
 static int
@@ -364,12 +456,16 @@ bbf_exec_request_begin(int event, const char *text, const char *command)
 	input_is_set = false;
 	if (text)
 	{
-		int			len = strlen(text);
-
-		hash_text(text, len, id.hash);
-		id.dbid = get_cur_db_id();
 		unpin_text(input_text);
-		input_text = pin_text(id.hash, text, len);
+		input_text = -1;
+		if (!text_is_secret(text))
+		{
+			int			len = strlen(text);
+
+			hash_text(text, len, id.hash);
+			id.dbid = get_cur_db_id();
+			input_text = pin_text(id.hash, text, len);
+		}
 		input_is_set = true;
 	}
 	if (command)
@@ -462,7 +558,7 @@ bbf_exec_push(BbfExecFrame *frame, PLtsql_execstate *estate)
 			frame->id.is_trigger = true;
 		}
 	}
-	else if (func->source_text)
+	else if (func->source_text && !func->source_secret)
 	{
 		frame->id.hash[0] = func->source_hash[0];
 		frame->id.hash[1] = func->source_hash[1];
@@ -473,7 +569,7 @@ bbf_exec_push(BbfExecFrame *frame, PLtsql_execstate *estate)
 	bbf_stats_push(frame, func);
 
 	/* an RPC: what it runs is what the client has sent */
-	if (!input_is_set && BbfSqlIdIsValid(&frame->id))
+	if (!input_is_set && (BbfSqlIdIsValid(&frame->id) || func->source_secret))
 	{
 		unpin_text(input_text);
 		input_text = -1;
@@ -670,7 +766,9 @@ bbf_exec_set_source(PLtsql_function *func, const char *source, InlineCodeBlockAr
 	}
 	else
 		func->source_text = pstrdup(source);
-	hash_text(func->source_text, strlen(func->source_text), func->source_hash);
+	func->source_secret = text_is_secret(func->source_text);
+	if (!func->source_secret)
+		hash_text(func->source_text, strlen(func->source_text), func->source_hash);
 }
 
 /* ----------
