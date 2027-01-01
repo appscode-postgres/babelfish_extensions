@@ -8626,8 +8626,7 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 			merge_replace_tok(oc->INTO(), ") INSERT INTO");
 			merge_insert_at(oc->getStop()->getStopIndex() + 1, " SELECT * FROM bbf_merge_out", oc);
 		}
-		else if (!nested)
-			stmt->need_to_push_result = true;
+		/* OUTPUT to the client: RETURNING rows are sent by exec_run_dml_with_output, as for UPDATE ... OUTPUT */
 	}
 
 	if (ct)
