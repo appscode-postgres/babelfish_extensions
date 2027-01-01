@@ -40,6 +40,7 @@
 #include "guc.h"
 #include "rolecmds.h"
 #include "pltsql.h"
+#include "db_options.h"
 #include "extendedproperty.h"
 
 #define NOT_FOUND -1
@@ -716,7 +717,16 @@ create_bbf_db_internal(ParseState *pstate, const char *dbname, List *options, co
 	new_record[4] = NameGetDatum(&default_collation);
 	new_record[5] = CStringGetTextDatum(dbname);
 	new_record[6] = TimestampGetDatum(GetSQLLocalTimestamp(0));
-	new_record[7] = CStringGetTextDatum("{}");
+	/*
+	 * The level is stored, not derived, so that a database keeps the level it
+	 * was created with if the server's reported version changes later.
+	 */
+	{
+		int			level = bbf_server_compatibility_level();
+
+		new_record[7] = CStringGetTextDatum(level > 0 ?
+											psprintf("{\"compatibility_level\": %d}", level) : "{}");
+	}
 
 	tuple = heap_form_tuple(RelationGetDescr(sysdatabase_rel),
 							new_record, new_record_nulls);
