@@ -20,6 +20,12 @@ SELECT fileid, groupid, maxsize, growth, name FROM sysfiles ORDER BY fileid
 SELECT fileid, groupid, maxsize, growth, name FROM master..sysaltfiles WHERE dbid = DB_ID('ssf_db') ORDER BY fileid
 GO
 
+-- the names of SQL Server 2000, in dbo
+SELECT COUNT(*) FROM dbo.sysfiles
+SELECT COUNT(*) FROM ssf_db.dbo.sysfiles
+SELECT COUNT(*) FROM master.dbo.sysaltfiles WHERE dbid = DB_ID('ssf_db')
+SELECT COUNT(*) FROM master.dbo.sysperfinfo WHERE counter_name = 'Batch Requests/sec'
+GO
 -- a table and its index; the same pages in all places
 SELECT CASE WHEN size BETWEEN 130 AND 170 THEN 'about 150 pages' ELSE CAST(size AS varchar(20)) END AS size FROM sys.database_files WHERE file_id = 1
 GO

@@ -17,21 +17,19 @@ INSERT INTO list_of_view_should_be_present_in_dbo_table values
     ('sysdepends'),
     ('sysdevices'),
     ('sysfilegroups'),
-    ('sysfiles'),
     ('sysfulltextcatalogs'),
     ('sysindexkeys'),
     ('syslockinfo'),
     ('sysmembers'),
     ('sysmessages'),
     ('sysoledbusers'),
-    ('sysperfinfo'),
     ('syspermissions'),
     ('sysprotects'),
     ('sysreferences'),
     ('sysremotelogins'),
     ('sysservers');
 go
-~~ROW COUNT: 19~~
+~~ROW COUNT: 17~~
 
 
 CREATE FUNCTION test_list_of_sys_catalog_present_in_dbo_func()

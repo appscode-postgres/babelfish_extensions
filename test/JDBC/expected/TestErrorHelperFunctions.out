@@ -307,6 +307,13 @@ P0001#!#%s#!#Conversion failed when converting date and/or time from character s
 22023#!#The handle that was passed to %s was invalid.#!##!#569
 3D000#!#Could not find database '%s'. The database either does not exist, or was dropped before a statement tried to use it. Verify if the database exists by querying the sys.databases catalog view.#!##!#2520
 42501#!#User '%s' does not have permission to run DBCC %s for database '%s'.#!##!#7983
+42501#!#VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.#!##!#300
+42501#!#The user does not have permission to perform this action.#!##!#297
+3D000#!#Could not find database ID %s. The database ID either does not exist, or the database was dropped before a statement tried to use it. Verify if the database ID exists by querying the sys.databases catalog view.#!##!#2521
+22023#!#Parameter %s is incorrect for this statement.#!##!#2561
+42704#!#Could not find table or object ID %s. Check system catalog.#!##!#2573
+42704#!#Cannot find a row in the system catalog with the index ID %s.#!##!#2591
+42704#!#The current database does not contain a file named '%s'.#!##!#15325
 ~~END~~
 
 
