@@ -218,6 +218,14 @@ XX000#!#The table-valued parameter "%s" must be declared with the READONLY optio
 42501#!#You do not have permission to run the RECONFIGURE statement.#!##!#5812
 25001#!#CONFIG statement cannot be used inside a user transaction.#!##!#574
 25001#!#The procedure 'sys.sp_configure' cannot be executed within a transaction.#!##!#15002
+21000#!#The MERGE statement attempted to UPDATE or DELETE the same row more than once. This happens when a target row matches more than one source row. A MERGE statement cannot UPDATE/DELETE the same row of the target table multiple times. Refine the ON clause to ensure a target row matches at most one source row, or use the GROUP BY clause to group the source rows.#!##!#8672
+42601#!#A MERGE statement must be terminated by a semi-colon (;).#!##!#10713
+42601#!#A nested INSERT, UPDATE, DELETE, or MERGE statement is not allowed in a SELECT statement that is not the immediate source of rows for an INSERT statement.#!##!#10729
+0A000#!#The target table of the INSERT statement cannot have any enabled triggers if the statement contains a nested INSERT, UPDATE, DELETE, or MERGE statement.#!##!#355
+42601#!#A nested INSERT, UPDATE, DELETE, or MERGE statement is not allowed on either side of a JOIN or APPLY operator.#!##!#10727
+0A000#!#Cannot update the view or function because it contains aggregates, or a DISTINCT or GROUP BY clause, or PIVOT or UNPIVOT operator.#!##!#4403
+0A000#!#View or function is not updatable because the modification affects multiple base tables.#!##!#4405
+0A000#!#Update or insert of view or function failed because it contains a derived or constant field.#!##!#4406
 ~~END~~
 
 

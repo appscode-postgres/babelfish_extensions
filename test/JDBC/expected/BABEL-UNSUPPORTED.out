@@ -1651,16 +1651,8 @@ CREATE TABLE t_unsupported_cac1(a int, b int);
 GO
 ALTER TABLE t_unsupported_cac1 WITH CHECK ADD constraint chk1 check (a > 0)
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: 'ALTER TABLE WITH [NO]CHECK ADD' is not currently supported in Babelfish. please use babelfishpg_tsql.escape_hatch_nocheck_add_constraint to ignore)~~
-
 ALTER TABLE t_unsupported_cac1 WITH NOCHECK ADD constraint chk2 check (b < 0)
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: 'ALTER TABLE WITH [NO]CHECK ADD' is not currently supported in Babelfish. please use babelfishpg_tsql.escape_hatch_nocheck_add_constraint to ignore)~~
-
 DROP TABLE t_unsupported_cac1
 GO
 
@@ -1766,10 +1758,6 @@ GO
 
 ALTER TABLE t_unsupported_cec1 CHECK constraint chk1
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: 'ALTER TABLE [NO]CHECK' is not currently supported in Babelfish. please use babelfishpg_tsql.escape_hatch_nocheck_existing_constraint to ignore)~~
-
 DROP TABLE t_unsupported_cec1
 GO
 

@@ -425,9 +425,10 @@ SELECT
          ELSE 'FAIL: Time measurement issue' 
     END AS PrecisionTest;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: 'WAITFOR' is not currently supported in Babelfish)~~
+~~START~~
+varchar
+PASS: Time measurement is accurate
+~~END~~
 
 
 -- Test 15: Comparing with other system date functions
@@ -915,9 +916,10 @@ SELECT
          ELSE 'FAIL: Time measurement issue' 
     END AS PrecisionTest;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: 'WAITFOR' is not currently supported in Babelfish)~~
+~~START~~
+varchar
+PASS: Time measurement is accurate
+~~END~~
 
 
 -- Test 16: Comparing with other system date functions
@@ -1408,9 +1410,10 @@ SELECT
          ELSE 'FAIL: Time measurement issue' 
     END AS PrecisionTest;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: 'WAITFOR' is not currently supported in Babelfish)~~
+~~START~~
+varchar
+PASS: Time measurement is accurate
+~~END~~
 
 
 -- Test 15: Testing comparison with local time
@@ -1492,9 +1495,10 @@ BEGIN TRANSACTION;
         END AS TransactionTimeTest;
 COMMIT TRANSACTION;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: 'WAITFOR' is not currently supported in Babelfish)~~
+~~START~~
+varchar
+PASS: Time advances during transaction
+~~END~~
 
 
 -- Test 20: Testing function determinism in views and computed columns
@@ -1923,9 +1927,10 @@ BEGIN TRANSACTION;
         END AS TransactionTimeTest;
 COMMIT TRANSACTION;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: 'WAITFOR' is not currently supported in Babelfish)~~
+~~START~~
+varchar
+PASS: Time advances during transaction
+~~END~~
 
 
 -- Test 15: Testing function determinism in views and computed columns
@@ -2343,9 +2348,10 @@ BEGIN TRANSACTION;
         END AS TransactionTimeTest;
 COMMIT TRANSACTION;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: 'WAITFOR' is not currently supported in Babelfish)~~
+~~START~~
+varchar
+PASS: Time advances during transaction
+~~END~~
 
 
 -- Test 15: Testing function determinism in views and computed columns
@@ -2773,9 +2779,10 @@ BEGIN TRANSACTION;
         END AS TransactionTimeTest;
 COMMIT TRANSACTION;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: 'WAITFOR' is not currently supported in Babelfish)~~
+~~START~~
+varchar
+PASS: Time advances during transaction
+~~END~~
 
 
 -- Test 16: Testing function determinism in views and computed columns
