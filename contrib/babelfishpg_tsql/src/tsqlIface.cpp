@@ -7824,6 +7824,12 @@ merge_insert_at(size_t pos, const std::string &text, ParserRuleContext *ctx)
 		have->second.second += text;
 		return;
 	}
+	/* in front of a token that is replaced or removed */
+	if (have != rewritten_query_fragment.end())
+	{
+		have->second.second = text + have->second.second;
+		return;
+	}
 	if (!rewritten_query_fragment.emplace(std::make_pair(pos, std::make_pair(std::string(""), text))).second)
 		throw PGErrorWrapperException(ERROR, ERRCODE_INTERNAL_ERROR, "can't rewrite the MERGE statement: overlapping rewrites", getLineAndPos(ctx));
 }
@@ -9092,6 +9098,35 @@ process_execsql_cte_dml(ParserRuleContext *dml, PLtsql_stmt_execsql *stmt, Parse
 		merge_cte_limit_base(*ct, baseCtx);
 }
 
+/*
+ * MERGE TOP (n) PERCENT: n percent of the rows for which the statement has an
+ * action, rounded up. This is the query that counts them, in the text of the
+ * conditions as they are before the MERGE is rewritten.
+ */
+static std::string
+merge_percent_count(TSqlParser::Merge_statementContext *mctx)
+{
+	std::string target = merge_render_sql(mctx->ddl_object()) + (mctx->as_table_alias() ? " " + merge_render_sql(mctx->as_table_alias()) : std::string());
+	std::string source = merge_render_sql(mctx->table_sources());
+	std::string on = merge_render_sql(mctx->search_condition());
+	std::string matched, by_target, by_source;
+	std::string count;
+
+	for (auto wm : mctx->when_matches())
+	{
+		std::string &conds = wm->merge_not_matched() ? by_target : wm->NOT() ? by_source : matched;
+
+		conds += (conds.empty() ? "(" : " OR (") + (wm->search_condition() ? merge_render_sql(wm->search_condition()) : std::string("1=1")) + ")";
+	}
+	if (!matched.empty())
+		count += " + (SELECT COUNT_BIG(*) FROM " + target + " INNER JOIN " + source + " ON " + on + " WHERE " + matched + ")";
+	if (!by_target.empty())
+		count += " + (SELECT COUNT_BIG(*) FROM " + source + " WHERE NOT EXISTS (SELECT 1 FROM " + target + " WHERE " + on + ") AND (" + by_target + "))";
+	if (!by_source.empty())
+		count += " + (SELECT COUNT_BIG(*) FROM " + target + " WHERE NOT EXISTS (SELECT 1 FROM " + source + " WHERE " + on + ") AND (" + by_source + "))";
+	return count.substr(3);
+}
+
 static void
 process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_execsql *stmt, ParserRuleContext *baseCtx, bool nested)
 {
@@ -9103,13 +9138,12 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 	TSqlParser::Output_clauseContext *oc = mctx->output_clause();
 	std::unique_ptr<MergeCteTarget> ct_owner;
 	MergeCteTarget *ct = nullptr;	/* the target is a common table expression */
+	std::string percent_count;		/* TOP (n) PERCENT: the query that counts the rows */
 
 	/* Error 10713: a MERGE must end with a semicolon (a bracket inside INSERT ... SELECT FROM (MERGE ...)) */
 	if (!mctx->final_char && !nested)
 		throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "A MERGE statement must be terminated by a semi-colon (;).", getLineAndPos(mctx));
 
-	if (mctx->PERCENT())
-		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "MERGE TOP (n) PERCENT is not supported in Babelfish.", getLineAndPos(mctx->PERCENT()));
 
 	/* the target */
 	{
@@ -9183,6 +9217,16 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 			throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "Incorrect syntax near ','. A MERGE statement takes exactly one table source in USING.", getLineAndPos(items[1]));
 		for (auto tctx : items)
 			post_process_table_source(tctx, sqlstmt, baseCtx);
+	}
+
+	/* before it is rewritten */
+	std::string on_text = merge_render_sql(mctx->search_condition());
+
+	if (mctx->PERCENT())
+	{
+		if (ct || nested)
+			throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "MERGE TOP (n) PERCENT into a common table expression or in the FROM clause of an INSERT is not supported in Babelfish.", getLineAndPos(mctx->PERCENT()));
+		percent_count = merge_percent_count(mctx);
 	}
 
 	/* the conditions of the FULL JOIN that WHEN NOT MATCHED BY SOURCE needs */
@@ -9415,7 +9459,7 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 		 */
 		std::string with = mctx->with_expression() ? merge_render_sql(mctx->with_expression()) : std::string();
 		std::string from = merge_render_sql(mctx->ddl_object()) + (mctx->as_table_alias() ? " " + merge_render_sql(mctx->as_table_alias()) : std::string()) +
-			" WHERE EXISTS (SELECT 1 FROM " + merge_render_sql(mctx->table_sources()) + " WHERE " + merge_render_sql(mctx->search_condition()) + ")";
+			" WHERE EXISTS (SELECT 1 FROM " + merge_render_sql(mctx->table_sources()) + " WHERE " + on_text + ")";
 		stmt->lock_expr = makeTsqlExpr(with + " SELECT " + target_qualifier + ".ctid FROM " + from + " ORDER BY " + target_qualifier + ".ctid FOR UPDATE OF " + target_qualifier, false);
 		stmt->count_expr = makeTsqlExpr(with + " SELECT " + target_qualifier + ".ctid FROM " + from, false);
 		stmt->lock_volatile = merge_has_volatile(mctx->with_expression()) || merge_has_volatile(mctx->table_sources()) || merge_has_volatile(mctx->search_condition());
@@ -9446,14 +9490,20 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 			if (!close || nested)
 				throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "MERGE TOP (n) is not supported in this place in Babelfish.", getLineAndPos(mctx->TOP()));
 			merge_replace_tok(mctx->TOP(), "");
-			head = std::string(mctx->with_expression() ? ", " : "WITH ") + "bbf_top AS MATERIALIZED ( SELECT sys.bbf_merge_top_begin";
+			head = std::string(mctx->with_expression() ? ", " : "WITH ") + "bbf_top AS MATERIALIZED ( SELECT sys.bbf_merge_top_begin" + (mctx->PERCENT() ? "_percent" : "");
 			/* the text up to the closing bracket is the argument list; what follows is the MERGE itself */
 			merge_replace_tok(mctx->MERGE(), head);
 			std::string rest = output_to_table ? " , bbf_merge_out AS ( MERGE" : " MERGE";
 
 			if (!mctx->INTO())
 				rest += " INTO";
-			merge_insert_at(dynamic_cast<TerminalNode *>(close)->getSymbol()->getStopIndex() + 1, " AS t )" + rest, baseCtx);
+			if (mctx->PERCENT())
+			{
+				merge_insert_at(dynamic_cast<TerminalNode *>(close)->getSymbol()->getStartIndex(), ", " + percent_count, baseCtx);
+				merge_replace_tok(mctx->PERCENT(), " AS t )" + rest);
+			}
+			else
+				merge_insert_at(dynamic_cast<TerminalNode *>(close)->getSymbol()->getStopIndex() + 1, " AS t )" + rest, baseCtx);
 		}
 		else if (head != "MERGE")
 			merge_replace_tok(mctx->MERGE(), head);

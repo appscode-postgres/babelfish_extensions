@@ -5314,6 +5314,10 @@ AS 'babelfishpg_tsql', 'bbf_merge_source_only' LANGUAGE C VOLATILE PARALLEL UNSA
 CREATE OR REPLACE FUNCTION sys.bbf_merge_top_begin(bigint)
 RETURNS bigint
 AS 'babelfishpg_tsql', 'bbf_merge_top_begin' LANGUAGE C VOLATILE PARALLEL UNSAFE;
+CREATE OR REPLACE FUNCTION sys.bbf_merge_top_begin_percent(pg_catalog.float8, bigint)
+RETURNS bigint
+AS 'babelfishpg_tsql', 'bbf_merge_top_begin_percent' LANGUAGE C VOLATILE PARALLEL UNSAFE;
+
 
 CREATE OR REPLACE FUNCTION sys.bbf_merge_top_take(bigint)
 RETURNS boolean

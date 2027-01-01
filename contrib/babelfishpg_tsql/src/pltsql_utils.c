@@ -1,4 +1,6 @@
 #include "postgres.h"
+
+#include <math.h>
 #include "storage/itemptr.h"
 #include "varatt.h"
 
@@ -3594,23 +3596,46 @@ static struct
 static int64 bbf_merge_top_last_token = 0;
 
 PG_FUNCTION_INFO_V1(bbf_merge_top_begin);
+PG_FUNCTION_INFO_V1(bbf_merge_top_begin_percent);
 PG_FUNCTION_INFO_V1(bbf_merge_top_take);
 
-Datum
-bbf_merge_top_begin(PG_FUNCTION_ARGS)
+static int64
+merge_top_start(int64 limit)
 {
-	int64		limit = PG_GETARG_INT64(0);
 	int			slot = (int) (++bbf_merge_top_last_token % BBF_MERGE_TOP_SLOTS);
-
-	if (PG_ARGISNULL(0) || limit < 0)
-		ereport(ERROR,
-				(errcode(ERRCODE_INVALID_PARAMETER_VALUE),
-				 errmsg("A TOP or FETCH clause contains an invalid value.")));
 
 	bbf_merge_top_state[slot].token = bbf_merge_top_last_token;
 	bbf_merge_top_state[slot].limit = limit;
 	bbf_merge_top_state[slot].taken = 0;
-	PG_RETURN_INT64(bbf_merge_top_last_token);
+	return bbf_merge_top_last_token;
+}
+
+Datum
+bbf_merge_top_begin(PG_FUNCTION_ARGS)
+{
+	if (PG_ARGISNULL(0) || PG_GETARG_INT64(0) < 0)
+		ereport(ERROR,
+				(errcode(ERRCODE_INVALID_PARAMETER_VALUE),
+				 errmsg("A TOP or FETCH clause contains an invalid value.")));
+	PG_RETURN_INT64(merge_top_start(PG_GETARG_INT64(0)));
+}
+
+/* TOP (n) PERCENT: n percent of the rows that have an action, rounded up */
+Datum
+bbf_merge_top_begin_percent(PG_FUNCTION_ARGS)
+{
+	double		percent;
+
+	if (PG_ARGISNULL(0))
+		ereport(ERROR,
+				(errcode(ERRCODE_INVALID_PARAMETER_VALUE),
+				 errmsg("A TOP or FETCH clause contains an invalid value.")));
+	percent = PG_GETARG_FLOAT8(0);
+	if (!(percent >= 0 && percent <= 100))
+		ereport(ERROR,
+				(errcode(ERRCODE_INVALID_PARAMETER_VALUE),
+				 errmsg("Percent values must be between 0 and 100.")));
+	PG_RETURN_INT64(merge_top_start((int64) ceil(percent * (double) PG_GETARG_INT64(1) / 100.0)));
 }
 
 Datum

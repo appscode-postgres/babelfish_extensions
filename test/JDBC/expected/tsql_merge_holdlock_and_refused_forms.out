@@ -92,12 +92,6 @@ int
 ~~END~~
 
 -- refused forms
-MERGE TOP (50) PERCENT mh_t AS t USING (VALUES (1, 'a')) AS s (id, v) ON t.id = s.id WHEN MATCHED THEN DELETE;
-GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: MERGE TOP (n) PERCENT is not supported in Babelfish.)~~
-
 MERGE mh_t AS t USING (VALUES (1, 'a')) AS s (id, v) ON t.id = s.id WHEN MATCHED THEN DELETE
 GO
 ~~ERROR (Code: 10713)~~

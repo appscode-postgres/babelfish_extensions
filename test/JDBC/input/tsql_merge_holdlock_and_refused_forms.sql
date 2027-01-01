@@ -42,8 +42,6 @@ END CATCH
 SELECT COUNT(*) FROM mh_t
 GO
 -- refused forms
-MERGE TOP (50) PERCENT mh_t AS t USING (VALUES (1, 'a')) AS s (id, v) ON t.id = s.id WHEN MATCHED THEN DELETE;
-GO
 MERGE mh_t AS t USING (VALUES (1, 'a')) AS s (id, v) ON t.id = s.id WHEN MATCHED THEN DELETE
 GO
 MERGE mh_t AS t USING (VALUES (1, 'a')) AS s (id, v) ON t.id = s.id WHEN MATCHED THEN UPDATE SET v = 'x' WHEN MATCHED THEN DELETE;
