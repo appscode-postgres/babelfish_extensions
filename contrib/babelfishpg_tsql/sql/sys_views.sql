@@ -3051,21 +3051,29 @@ GRANT SELECT ON sys.master_files TO PUBLIC;
 
 CREATE OR REPLACE VIEW sys.stats
 AS
-SELECT 
-   CAST(0 as INT) AS object_id,
-   CAST('' as SYSNAME) AS name,
-   CAST(0 as INT) AS stats_id,
+/*
+ * Every index has a statistics object of the same name and id on SQL Server
+ * (the JDBC driver joins sys.indexes to sys.stats on the name, so an empty view
+ * hides every index from DatabaseMetaData.getIndexInfo and from Liquibase).
+ * Only the statistics that belong to indexes exist here: auto-created and
+ * user-created statistics are not emulated.
+ */
+SELECT
+   CAST(i.object_id as INT) AS object_id,
+   CAST(i.name as SYSNAME) AS name,
+   CAST(i.index_id as INT) AS stats_id,
    CAST(0 as sys.BIT) AS auto_created,
    CAST(0 as sys.BIT) AS user_created,
    CAST(0 as sys.BIT) AS no_recompute,
-   CAST(0 as sys.BIT) AS has_filter,
-   CAST('' as sys.NVARCHAR) AS filter_definition,
+   CAST(i.has_filter as sys.BIT) AS has_filter,
+   CAST(i.filter_definition as sys.NVARCHAR) AS filter_definition,
    CAST(0 as sys.BIT) AS is_temporary,
    CAST(0 as sys.BIT) AS is_incremental,
    CAST(0 as sys.BIT) AS has_persisted_sample,
    CAST(0 as INT) AS stats_generation_method,
-   CAST('' as sys.VARCHAR(255)) AS stats_generation_method_desc
-WHERE FALSE;
+   CAST('SQL Server' as sys.VARCHAR(255)) AS stats_generation_method_desc
+FROM sys.indexes i
+WHERE i.name IS NOT NULL;
 GRANT SELECT ON sys.stats TO PUBLIC;
 
 
