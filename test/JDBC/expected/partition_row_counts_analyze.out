@@ -1,0 +1,152 @@
+-- tsql
+-- An ANALYZE between the commit of a large change and the moment when its session
+-- sends its counters (at most once per second): the change is counted twice. All
+-- tables here are larger than the 32 pages up to which a table is simply counted.
+CREATE TABLE prc_src (i int)
+CREATE TABLE prc_load (i int, c char(20))
+CREATE TABLE prc_mixed (i int, c char(20))
+CREATE TABLE prc_open (i int, c char(20))
+CREATE TABLE prc_queue (i int, c char(20))
+INSERT prc_src SELECT TOP 20000 ROW_NUMBER() OVER (ORDER BY (SELECT 1)) FROM sys.all_columns a CROSS JOIN sys.all_columns b
+INSERT prc_mixed SELECT i, 'x' FROM prc_src
+DELETE prc_mixed WHERE i % 4 <> 0
+INSERT prc_open SELECT i, 'x' FROM prc_src WHERE i <= 10000
+GO
+~~ROW COUNT: 20000~~
+
+~~ROW COUNT: 20000~~
+
+~~ROW COUNT: 15000~~
+
+~~ROW COUNT: 10000~~
+
+WAITFOR DELAY '00:00:01.200'
+GO
+-- the first load of a table, and one into a table that had rows deleted
+INSERT prc_load SELECT i, 'x' FROM prc_src
+INSERT prc_mixed SELECT i, 'x' FROM prc_src
+GO
+~~ROW COUNT: 20000~~
+
+~~ROW COUNT: 20000~~
+
+
+-- psql
+ANALYZE master_dbo.prc_load, master_dbo.prc_mixed;
+GO
+
+-- tsql
+WAITFOR DELAY '00:00:01.200'
+GO
+SELECT 'load', rows, (SELECT COUNT(*) FROM prc_load) FROM sys.partitions WHERE object_id = OBJECT_ID('prc_load')
+SELECT 'mixed', rows, (SELECT COUNT(*) FROM prc_mixed) FROM sys.partitions WHERE object_id = OBJECT_ID('prc_mixed')
+GO
+~~START~~
+varchar#!#bigint#!#int
+load#!#20000#!#20000
+~~END~~
+
+~~START~~
+varchar#!#bigint#!#int
+mixed#!#25000#!#25000
+~~END~~
+
+-- rows of this session on top of that
+BEGIN TRANSACTION
+INSERT prc_load VALUES (1, 'x'), (2, 'x')
+SELECT 'load', rows, (SELECT COUNT(*) FROM prc_load) FROM sys.partitions WHERE object_id = OBJECT_ID('prc_load')
+ROLLBACK
+GO
+~~ROW COUNT: 2~~
+
+~~START~~
+varchar#!#bigint#!#int
+load#!#20002#!#20002
+~~END~~
+
+-- a large DELETE
+WAITFOR DELAY '00:00:01.200'
+GO
+DELETE prc_load WHERE i % 5 < 2
+GO
+~~ROW COUNT: 8000~~
+
+
+-- psql
+ANALYZE master_dbo.prc_load;
+GO
+
+-- tsql
+WAITFOR DELAY '00:00:01.200'
+GO
+SELECT 'deleted', rows, (SELECT COUNT(*) FROM prc_load) FROM sys.partitions WHERE object_id = OBJECT_ID('prc_load')
+GO
+~~START~~
+varchar#!#bigint#!#int
+deleted#!#12000#!#12000
+~~END~~
+
+-- the other order: the ANALYZE comes before the commit and does not see the load
+BEGIN TRANSACTION
+INSERT prc_open SELECT i, 'x' FROM prc_src
+GO
+~~ROW COUNT: 20000~~
+
+
+-- psql
+ANALYZE master_dbo.prc_open;
+GO
+
+-- tsql
+COMMIT
+GO
+WAITFOR DELAY '00:00:01.200'
+GO
+SELECT 'open', rows, (SELECT COUNT(*) FROM prc_open) FROM sys.partitions WHERE object_id = OBJECT_ID('prc_open')
+GO
+~~START~~
+varchar#!#bigint#!#int
+open#!#30000#!#30000
+~~END~~
+
+-- without ANALYZE: another session deletes all rows and sends that first
+INSERT prc_queue SELECT i, 'x' FROM prc_src
+GO
+~~ROW COUNT: 20000~~
+
+
+-- psql
+DELETE FROM master_dbo.prc_queue;
+GO
+~~ROW COUNT: 20000~~
+
+SELECT pg_sleep(1.2);
+GO
+~~START~~
+void
+
+~~END~~
+
+
+-- tsql
+WAITFOR DELAY '00:00:01.200'
+GO
+SELECT 'queue', rows, (SELECT COUNT(*) FROM prc_queue) FROM sys.partitions WHERE object_id = OBJECT_ID('prc_queue')
+GO
+~~START~~
+varchar#!#bigint#!#int
+queue#!#0#!#0
+~~END~~
+
+INSERT prc_queue VALUES (1, 'x')
+SELECT 'queue', rows, (SELECT COUNT(*) FROM prc_queue) FROM sys.partitions WHERE object_id = OBJECT_ID('prc_queue')
+GO
+~~ROW COUNT: 1~~
+
+~~START~~
+varchar#!#bigint#!#int
+queue#!#1#!#1
+~~END~~
+
+DROP TABLE prc_src, prc_load, prc_mixed, prc_open, prc_queue
+GO
