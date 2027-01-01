@@ -1,0 +1,52 @@
+-- ALTER COLUMN on a column that views read: the views are rebuilt with the new type, keep their
+-- grants, owner and extended properties, a view on a view works, and a refused statement changes nothing.
+-- tsql
+CREATE TABLE acv_t (id int PRIMARY KEY, name varchar(10) NOT NULL, note varchar(10) NULL)
+INSERT acv_t VALUES (1, 'one', 'n1'), (2, 'two', NULL)
+GO
+CREATE VIEW acv_v1 AS SELECT id, name FROM acv_t
+GO
+CREATE VIEW acv_v2 AS SELECT id, name, 'x' AS tag FROM acv_v1
+GO
+GRANT SELECT ON acv_v1 TO PUBLIC
+GRANT SELECT, INSERT ON acv_t TO PUBLIC
+GO
+EXEC sp_addextendedproperty N'MS_Description', N'the first view', N'SCHEMA', N'dbo', N'VIEW', N'acv_v1'
+GO
+SELECT c.name, TYPE_NAME(c.user_type_id) AS type_name, c.max_length FROM sys.columns c WHERE c.object_id = OBJECT_ID(N'acv_v2') ORDER BY c.column_id
+GO
+-- psql
+SELECT relname, pg_get_userbyid(relowner), (SELECT string_agg(x::text, ',' ORDER BY x::text COLLATE "C") FROM unnest(relacl) x) AS relacl FROM pg_class WHERE relnamespace = 'master_dbo'::regnamespace AND relname IN ('acv_v1', 'acv_v2') ORDER BY relname
+GO
+-- tsql
+ALTER TABLE acv_t ALTER COLUMN name varchar(50) NOT NULL
+GO
+SELECT c.name, TYPE_NAME(c.user_type_id) AS type_name, c.max_length FROM sys.columns c WHERE c.object_id = OBJECT_ID(N'acv_v2') ORDER BY c.column_id
+GO
+SELECT id, name, tag FROM acv_v2 ORDER BY id
+GO
+-- psql
+SELECT relname, pg_get_userbyid(relowner), (SELECT string_agg(x::text, ',' ORDER BY x::text COLLATE "C") FROM unnest(relacl) x) AS relacl FROM pg_class WHERE relnamespace = 'master_dbo'::regnamespace AND relname IN ('acv_v1', 'acv_v2') ORDER BY relname
+GO
+-- tsql
+SELECT value FROM sys.extended_properties WHERE major_id = OBJECT_ID(N'acv_v1') AND name = N'MS_Description'
+GO
+-- a column the views do not read
+ALTER TABLE acv_t ALTER COLUMN note varchar(40) NULL
+GO
+-- a view with an INSTEAD OF trigger cannot be rebuilt without losing the trigger: the statement is refused, nothing changes
+CREATE TABLE acv_log (msg varchar(20))
+GO
+CREATE TRIGGER acv_v1_trg ON acv_v1 INSTEAD OF INSERT AS INSERT acv_log SELECT 'via view'
+GO
+ALTER TABLE acv_t ALTER COLUMN name varchar(60) NOT NULL
+GO
+SELECT c.max_length FROM sys.columns c WHERE c.object_id = OBJECT_ID(N'acv_t') AND c.name = N'name'
+GO
+DROP TRIGGER acv_v1_trg
+GO
+DROP VIEW acv_v2
+DROP VIEW acv_v1
+DROP TABLE acv_log
+DROP TABLE acv_t
+GO
