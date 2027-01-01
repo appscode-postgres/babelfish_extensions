@@ -3504,6 +3504,13 @@ AS 'babelfishpg_tsql', 'babelfish_table_rows'
 LANGUAGE C STABLE STRICT PARALLEL RESTRICTED;
 GRANT EXECUTE ON FUNCTION sys.babelfish_table_rows(pg_catalog.oid) TO PUBLIC;
 
+-- Pages of a row of sys.partitions. kind: 1 in row data, 2 in row used, 3 in row reserved, 4 LOB used, 5 LOB reserved.
+CREATE OR REPLACE FUNCTION sys.babelfish_partition_pages(IN partition_id pg_catalog.int8, IN index_id pg_catalog.int4, IN kind pg_catalog.int4)
+RETURNS pg_catalog.int8
+AS 'babelfishpg_tsql', 'babelfish_partition_pages'
+LANGUAGE C STABLE STRICT PARALLEL RESTRICTED;
+GRANT EXECUTE ON FUNCTION sys.babelfish_partition_pages(pg_catalog.int8, pg_catalog.int4, pg_catalog.int4) TO PUBLIC;
+
 -- Note that: sys.partitions also list the entries for non-partitioned
 -- tables/indexes apart from partitioned tables/indexes
 CREATE OR REPLACE VIEW sys.partitions AS
@@ -3602,6 +3609,34 @@ AND ctbl.relnamespace = ANY (ARRAY(SELECT schema_id FROM sys.schemas))
 /* an array, because that filter goes into the map: only the indexes of these tables are numbered */
 AND pidx.indrelid = ANY (ARRAY(SELECT partrelid FROM pg_catalog.pg_partitioned_table));
 GRANT SELECT ON sys.partitions TO PUBLIC;
+
+/*
+ * One row for each row of sys.partitions, with the same ids. A page count looks at
+ * the files of the table, so each column is computed on its own, and not at all if
+ * nobody asks for it. PostgreSQL has no row overflow pages: a value that does not fit
+ * into the row is in the TOAST table, which is counted as LOB.
+ */
+CREATE OR REPLACE VIEW sys.dm_db_partition_stats AS
+SELECT
+  CAST(p.partition_id AS sys.BIGINT) AS partition_id,
+  CAST(p.object_id AS INT) AS object_id,
+  CAST(p.index_id AS INT) AS index_id,
+  CAST(p.partition_number AS INT) AS partition_number,
+  CAST(sys.babelfish_partition_pages(p.partition_id, p.index_id, 1) AS sys.BIGINT) AS in_row_data_page_count,
+  CAST(sys.babelfish_partition_pages(p.partition_id, p.index_id, 2) AS sys.BIGINT) AS in_row_used_page_count,
+  CAST(sys.babelfish_partition_pages(p.partition_id, p.index_id, 3) AS sys.BIGINT) AS in_row_reserved_page_count,
+  CAST(sys.babelfish_partition_pages(p.partition_id, p.index_id, 4) AS sys.BIGINT) AS lob_used_page_count,
+  CAST(sys.babelfish_partition_pages(p.partition_id, p.index_id, 5) AS sys.BIGINT) AS lob_reserved_page_count,
+  CAST(0 AS sys.BIGINT) AS row_overflow_used_page_count,
+  CAST(0 AS sys.BIGINT) AS row_overflow_reserved_page_count,
+  CAST(sys.babelfish_partition_pages(p.partition_id, p.index_id, 2) + sys.babelfish_partition_pages(p.partition_id, p.index_id, 4) AS sys.BIGINT) AS used_page_count,
+  CAST(sys.babelfish_partition_pages(p.partition_id, p.index_id, 3) + sys.babelfish_partition_pages(p.partition_id, p.index_id, 5) AS sys.BIGINT) AS reserved_page_count,
+  CAST(p.rows AS sys.BIGINT) AS row_count
+FROM sys.partitions p
+-- SQL Server refuses the view to a user without VIEW DATABASE STATE. That cannot be granted here, so
+-- each user sees the tables they have a right on.
+WHERE has_table_privilege(CAST(p.object_id AS oid), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER');
+GRANT SELECT ON sys.dm_db_partition_stats TO PUBLIC;
 
 CREATE OR REPLACE VIEW sys.servers
 AS
