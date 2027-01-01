@@ -7662,6 +7662,29 @@ refuse_at_run_time(PLtsql_stmt_execsql *stmt, const char *message)
 		stmt->refused = pstrdup(message);
 }
 
+/* does an expression, without blanks, have a CAST? One that is only a string has not, whatever the string is. */
+static bool
+has_own_cast(const std::string &expr)
+{
+	std::string lower = expr;
+	size_t		start = lower.find_first_not_of('(');
+
+	std::transform(lower.begin(), lower.end(), lower.begin(), [] (unsigned char c) { return std::tolower(c); });
+	if (start != std::string::npos && lower[start] == 'n' && start + 1 < lower.size() && lower[start + 1] == '\'')
+		++start;
+	if (start != std::string::npos && (lower[start] == '\'' || lower[start] == '"'))
+	{
+		size_t		end = start + 1;
+
+		/* the end of the string: a doubled quote is part of it */
+		while (end < lower.size() && (lower[end] != lower[start] || (end + 1 < lower.size() && lower[end + 1] == lower[start])))
+			end += lower[end] == lower[start] ? 2 : 1;
+		if (end >= lower.size() || lower.find_first_not_of(')', end + 1) == std::string::npos)
+			return false;
+	}
+	return lower.find("cast") != std::string::npos || lower.find("convert") != std::string::npos || lower.find("parse") != std::string::npos;
+}
+
 /*
  * The SET clause of an UPDATE with variables or compound assignments:
  *
@@ -7710,8 +7733,6 @@ rewrite_update_set(TSqlParser::Update_statementContext *uctx, PLtsql_stmt_execsq
 	}
 	if (nvars == 0 && !compound && !prepare)
 		return;
-	if (nvars == elems.size() && std::none_of(elems.begin(), elems.end(), [] (TSqlParser::Update_elemContext *e) { return e->full_column_name(); }))
-		throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "UPDATE statement with variables without table update is not yet supported", getLineAndPos(uctx));
 	if (nvars > 0)
 		target = create_select_target_row("(select target)", nvars, getLineNo(uctx->SET()));
 	if (prepare)
@@ -7759,14 +7780,28 @@ rewrite_update_set(TSqlParser::Update_statementContext *uctx, PLtsql_stmt_execsq
 			throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, format_errmsg("\"%s\" is not a known variable", name.c_str()), getLineAndPos(elem));
 		if (!col && aop)
 			text = "\"" + name + "\" " + rewrite_assign_operator(aop) + " (" + text + ")";
+
+		PLtsql_var *var = (PLtsql_var *) pltsql_Datums[target->varnos[nret]];
+		std::string type = variable_type_text(var);
+
+		/*
+		 * A string that is too long is an error here, and is not cut: see
+		 * strict_length. A CAST in the expression must not be taken for ours.
+		 */
+		if (var->datatype->atttypmod >= 0 && (type.find("char") != std::string::npos || type.find("binary") != std::string::npos) &&
+			has_own_cast(ex->getText()))
+			text = "sys.bbf_assigned_value(" + text + ")";
 		returning += (nret ? ", " : "") + std::string("sys.pltsql_assign_var(") + std::to_string(target->varnos[nret]) +
-			", cast((" + text + ") as " + variable_type_text((PLtsql_var *) pltsql_Datums[target->varnos[nret]]) + "))";
+			", cast((" + text + ") as " + type + "))";
 		++nret;
 	}
 
 	for (auto &item : set_items)
 		if (!item.empty())
 			set_list += (set_list.empty() ? "" : ", ") + item;
+	/* only variables: see tsql_set_list */
+	if (set_list.empty())
+		set_list = "bbf_no_column = 0";
 	merge_replace(elems.front()->getStart()->getStartIndex(), elems.back()->getStop()->getStopIndex(), elems.front()->getStart(), set_list);
 
 	stmt->sets_variables = target != nullptr;

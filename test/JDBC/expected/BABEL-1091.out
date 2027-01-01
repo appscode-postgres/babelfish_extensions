@@ -259,9 +259,24 @@ SELECT * FROM t ORDER BY k
 SELECT @a
 DELETE FROM t
 GO
-~~ERROR (Code: 33557097)~~
+~~ROW COUNT: 1~~
 
-~~ERROR (Message: UPDATE statement with variables without table update is not yet supported)~~
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~START~~
+int#!#int
+1#!#10
+2#!#20
+~~END~~
+
+~~START~~
+int
+10
+~~END~~
+
+~~ROW COUNT: 2~~
 
 
 
