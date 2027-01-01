@@ -76,7 +76,7 @@ INSERT babel_ier_chk EXEC babel_ier_rows
 GO
 SELECT (SELECT COUNT(*) FROM babel_ier_chk), (SELECT COUNT(*) FROM babel_ier_log)
 GO
--- BEGIN and COMMIT inside are fine, SAVE TRANSACTION is refused (it broke the connection)
+-- BEGIN and COMMIT inside are fine, and SAVE TRANSACTION is too (it broke the connection)
 BEGIN TRAN; INSERT babel_ier_chk EXEC babel_ier_tran; SELECT @@TRANCOUNT; COMMIT
 GO
 SELECT (SELECT COUNT(*) FROM babel_ier_chk), (SELECT COUNT(*) FROM babel_ier_log)

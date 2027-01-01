@@ -239,7 +239,7 @@ int#!#int
 0#!#1
 ~~END~~
 
--- BEGIN and COMMIT inside are fine, SAVE TRANSACTION is refused (it broke the connection)
+-- BEGIN and COMMIT inside are fine, and SAVE TRANSACTION is too (it broke the connection)
 BEGIN TRAN; INSERT babel_ier_chk EXEC babel_ier_tran; SELECT @@TRANCOUNT; COMMIT
 GO
 ~~ROW COUNT: 1~~
@@ -258,15 +258,13 @@ int#!#int
 
 BEGIN TRAN; INSERT babel_ier_chk EXEC babel_ier_save
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: SAVE TRANSACTION within an INSERT-EXEC statement is not supported)~~
+~~ROW COUNT: 1~~
 
 SELECT @@TRANCOUNT
 GO
 ~~START~~
 int
-0
+1
 ~~END~~
 
 DROP PROCEDURE babel_ier_rows, babel_ier_tran, babel_ier_save

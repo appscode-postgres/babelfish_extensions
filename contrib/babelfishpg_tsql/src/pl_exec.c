@@ -4456,14 +4456,27 @@ exec_eval_cleanup(PLtsql_execstate *estate)
 static int
 execute_txn_command(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt)
 {
-	if (stmt->txn_data->stmt_kind == TRANS_STMT_COMMIT)
-		return exec_stmt_commit(estate, NULL);
-	else if (stmt->txn_data->stmt_kind == TRANS_STMT_ROLLBACK && NestedTranCount == 0)
-		return exec_stmt_rollback(estate, NULL);
-	else if (estate->insert_exec && stmt->txn_data->stmt_kind == TRANS_STMT_ROLLBACK)
+	if (estate->insert_exec &&
+		(stmt->txn_data->stmt_kind == TRANS_STMT_ROLLBACK ||
+		 stmt->txn_data->stmt_kind == TRANS_STMT_ROLLBACK_TO))
 		ereport(ERROR,
 				(errcode(ERRCODE_INVALID_TRANSACTION_TERMINATION),
 				 errmsg("Cannot use the ROLLBACK statement within an INSERT-EXEC statement.")));
+	else if (stmt->txn_data->stmt_kind == TRANS_STMT_SAVEPOINT)
+	{
+		CachedPlanSource *source = (CachedPlanSource *) linitial(SPI_plan_get_plan_sources(stmt->sqlstmt->plan));
+		TransactionStmt *txn = (TransactionStmt *) linitial_node(Query, source->query_list)->utilityStmt;
+
+		if (pltsql_savepoint_in_insert_exec(txn->savepoint_name))
+			return PLTSQL_RC_OK;
+		ereport(ERROR,
+				(errcode(ERRCODE_INVALID_TRANSACTION_TERMINATION),
+				 errmsg("invalid transaction command")));
+	}
+	else if (stmt->txn_data->stmt_kind == TRANS_STMT_COMMIT)
+		return exec_stmt_commit(estate, NULL);
+	else if (stmt->txn_data->stmt_kind == TRANS_STMT_ROLLBACK && NestedTranCount == 0)
+		return exec_stmt_rollback(estate, NULL);
 	else
 		ereport(ERROR,
 				(errcode(ERRCODE_INVALID_TRANSACTION_TERMINATION),
@@ -10319,6 +10332,7 @@ pltsql_xact_cb(XactEvent event, void *arg)
 	if (event == XACT_EVENT_COMMIT || event == XACT_EVENT_ABORT)
 	{
 		ResetTopTransactionName();
+		pltsql_forget_savepoints();
 	}
 
 	/*
@@ -10366,6 +10380,8 @@ pltsql_subxact_cb(SubXactEvent event, SubTransactionId mySubid,
 
 	if (event == SUBXACT_EVENT_COMMIT_SUB || event == SUBXACT_EVENT_ABORT_SUB)
 	{
+		pltsql_forget_savepoint(mySubid);
+
 		while (simple_econtext_stack != NULL &&
 			   simple_econtext_stack->xact_subxid == mySubid)
 		{
