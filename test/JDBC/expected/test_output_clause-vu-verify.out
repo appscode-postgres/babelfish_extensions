@@ -47,6 +47,8 @@ int#!#nvarchar#!#int
 4#!#NewTest#!#400
 ~~END~~
 
+~~ROW COUNT: 1~~
+
 
 -- Test Case 2: UPDATE with OUTPUT
 UPDATE OutputTest 
@@ -59,6 +61,8 @@ nvarchar#!#int#!#int
 Test1#!#100#!#150
 ~~END~~
 
+~~ROW COUNT: 1~~
+
 
 -- Test Case 3: DELETE with OUTPUT
 DELETE FROM OutputTest
@@ -69,6 +73,8 @@ GO
 int#!#nvarchar#!#int
 2#!#Test2#!#200
 ~~END~~
+
+~~ROW COUNT: 1~~
 
 
 -- Test Case 4: INSERT with OUTPUT INTO
@@ -115,6 +121,8 @@ int#!#int#!#int
 3#!#300#!#600
 ~~END~~
 
+~~ROW COUNT: 3~~
+
 
 -- Test Case 8: OUTPUT with computed columns
 INSERT INTO OutputTest (ID, Name, Value)
@@ -126,6 +134,8 @@ int#!#nvarchar#!#int#!#int
 6#!#Computed#!#250#!#500
 ~~END~~
 
+~~ROW COUNT: 1~~
+
 
 -- Test Case 9: OUTPUT with dependent object (view)
 INSERT INTO OutputTest (ID, Name, Value, Status)
@@ -136,6 +146,8 @@ GO
 int#!#nvarchar#!#nvarchar
 7#!#ViewTest#!#Active
 ~~END~~
+
+~~ROW COUNT: 1~~
 
 
 -- Test Case 10: UPDATE base table with OUTPUT (view test)
@@ -149,6 +161,8 @@ nvarchar#!#int#!#int
 ViewTest#!#600#!#999
 ~~END~~
 
+~~ROW COUNT: 1~~
+
 
 -- Test Case 11: INSERT with OUTPUT and trigger interaction
 INSERT INTO OutputTest (ID, Name, Value)
@@ -159,6 +173,8 @@ GO
 int#!#nvarchar#!#varchar
 8#!#TriggerTest1#!#TRIGGER_TEST
 ~~END~~
+
+~~ROW COUNT: 1~~
 
 
 -- Test Case 12: UPDATE with OUTPUT and trigger interaction
@@ -172,6 +188,8 @@ nvarchar#!#nvarchar#!#int
 Active#!#Modified#!#8
 ~~END~~
 
+~~ROW COUNT: 1~~
+
 
 -- Test Case 13: DELETE with OUTPUT and trigger interaction
 DELETE FROM OutputTest
@@ -182,6 +200,8 @@ GO
 int#!#nvarchar#!#varchar
 8#!#TriggerTest1#!#DELETED_BY_TRIGGER_TEST
 ~~END~~
+
+~~ROW COUNT: 1~~
 
 
 -- Test Case 14: Multiple operations with triggers and OUTPUT INTO
@@ -214,6 +234,8 @@ int#!#nvarchar#!#varchar
 11#!#OrderTest#!#OrderTest_Time
 ~~END~~
 
+~~ROW COUNT: 1~~
+
 
 -- Test Case 16: Same Row UPDATE - Trigger updates the SAME ROW with OUTPUT clause
 -- This tests the most complex EPQ scenario: both original and trigger UPDATE the same row
@@ -237,6 +259,8 @@ GO
 int#!#int#!#nvarchar#!#nvarchar
 1100#!#1200#!#Active#!#Active
 ~~END~~
+
+~~ROW COUNT: 1~~
 
 
 -- Verify the final state shows both updates occurred
@@ -356,6 +380,8 @@ int#!#nvarchar#!#int#!#int#!#int#!#int
 1#!#Row1#!#100#!#1#!#500#!#1
 ~~END~~
 
+~~ROW COUNT: 1~~
+
 
 UPDATE EPQTest_Update_Update
 SET Value = 999
@@ -444,6 +470,8 @@ int#!#nvarchar#!#int
 2#!#Row2#!#200
 ~~END~~
 
+~~ROW COUNT: 1~~
+
 
 -- Final state check
 SELECT * FROM EPQTest_Delete_Delete ORDER BY ID;
@@ -470,6 +498,8 @@ GO
 int#!#nvarchar#!#int
 2#!#Row2#!#200
 ~~END~~
+
+~~ROW COUNT: 1~~
 
 
 -- Final state check

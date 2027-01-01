@@ -768,6 +768,8 @@ int#!#varchar#!#int
 21#!#Amanda#!#2000
 ~~END~~
 
+~~ROW COUNT: 1~~
+
 
 select * from t1;
 go
@@ -794,6 +796,8 @@ go
 varchar#!#varchar
 Amanda#!#Lucy
 ~~END~~
+
+~~ROW COUNT: 1~~
 
 
 select * from t1;
@@ -823,6 +827,8 @@ go
 int
 2000
 ~~END~~
+
+~~ROW COUNT: 1~~
 
 
 select * from t1;

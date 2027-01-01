@@ -841,6 +841,13 @@ exec_run_dml_with_output(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt
 	exec_eval_cleanup(estate);
 	SPI_cursor_close(portal);
 
+	/*
+	 * The caller sets @@ROWCOUNT and the count of the DONE token from
+	 * SPI_processed after the statement. A portal run does not set it, so the
+	 * count of the rows sent was lost (0 for a DML with OUTPUT).
+	 */
+	SPI_processed = processed;
+
 	return rc;
 }
 
@@ -917,6 +924,7 @@ exec_merge_holdlock(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt,
 					estate->eval_processed = processed;
 					exec_set_rowcount(processed);
 					exec_set_found(estate, processed != 0);
+					SPI_processed = processed;
 					if (cmd == CMD_INSERT)
 						rc = SPI_OK_INSERT_RETURNING;
 					else if (cmd == CMD_DELETE)
