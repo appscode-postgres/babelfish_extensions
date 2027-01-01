@@ -848,15 +848,31 @@ select
 			from unnest(I.reloptions) as option),
 			I.relname)
 		AS sys.sysname) AS name
-  , cast(case when X.indisclustered then 1 else 2 end as sys.tinyint) as type
-  , cast(case when X.indisclustered then 'CLUSTERED' else 'NONCLUSTERED' end as sys.nvarchar(60)) as type_desc
+  -- emulated columnstore indexes are marked with the bbf_columnstore reloption
+  , cast(case
+      when 'bbf_columnstore=clustered' = any(I.reloptions) then 5
+      when 'bbf_columnstore=nonclustered' = any(I.reloptions) then 6
+      when X.indisclustered then 1
+      else 2
+    end as sys.tinyint) as type
+  , cast(case
+      when 'bbf_columnstore=clustered' = any(I.reloptions) then 'CLUSTERED COLUMNSTORE'
+      when 'bbf_columnstore=nonclustered' = any(I.reloptions) then 'NONCLUSTERED COLUMNSTORE'
+      when X.indisclustered then 'CLUSTERED'
+      else 'NONCLUSTERED'
+    end as sys.nvarchar(60)) as type_desc
   , cast(X.indisunique as sys.bit) as is_unique
   , cast(case when ps.scheme_id is null then 1 else ps.scheme_id end as int) as data_space_id
   , cast(0 as sys.bit) as ignore_dup_key
   , cast(X.indisprimary as sys.bit) as is_primary_key
   , cast(case when const.oid is null then 0 else 1 end as sys.bit) as is_unique_constraint
   , cast(0 as sys.tinyint) as fill_factor
-  , cast(case when X.indpred is null then 0 else 1 end as sys.bit) as is_padded
+  , cast(case
+      when X.indpred is null then 0
+      when 'bbf_columnstore=clustered' = any(I.reloptions) then 0
+      when 'bbf_columnstore=nonclustered' = any(I.reloptions) then 0
+      else 1
+    end as sys.bit) as is_padded
   , cast(case when X.indisready then 0 else 1 end as sys.bit) as is_disabled
   , cast(0 as sys.bit) as is_hypothetical
   , cast(1 as sys.bit) as allow_row_locks
@@ -864,7 +880,7 @@ select
   , cast(0 as sys.bit) as has_filter
   , cast(null as sys.nvarchar) as filter_definition
   , cast(0 as sys.bit) as auto_created
-  , cast(imap.index_id as int) as index_id
+  , cast(case when 'bbf_columnstore=clustered' = any(I.reloptions) then 1 else imap.index_id end as int) as index_id
 from pg_index X 
 inner join index_id_map imap on imap.indexrelid = X.indexrelid
 inner join pg_class I on I.oid = X.indexrelid
@@ -917,6 +933,12 @@ and t.relispartition = false
 -- filter to get all the objects that belong to sys or babelfish schemas
 and (nsp.nspname = 'sys' or ext.nspname is not null)
 and has_table_privilege(t.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
+-- a table with a clustered columnstore index is not a heap
+and not exists (
+  select 1 from pg_index ci
+  inner join pg_class cc on cc.oid = ci.indexrelid
+  where ci.indrelid = t.oid and 'bbf_columnstore=clustered' = any(cc.reloptions)
+)
 order by object_id, type_desc;
 GRANT SELECT ON sys.indexes TO PUBLIC;
 
@@ -2197,7 +2219,12 @@ FROM
 WHERE
     has_table_privilege(c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER') AND
     (nsp.nspname = 'sys' OR ext.nspname is not null) AND
-    i.indislive
+    i.indislive AND
+    -- emulated columnstore indexes have no real key columns
+    NOT EXISTS (
+        SELECT 1 FROM pg_class ic WHERE ic.oid = i.indexrelid AND
+        ic.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_columnstore=nonclustered']
+    )
 UNION ALL
 -- entries for index of partitioned table
 SELECT
@@ -2220,12 +2247,21 @@ FROM
     LEFT JOIN unnest(ppt.partattrs) WITH ORDINALITY AS a(attnum, ordinal_position) ON true
 WHERE
     has_table_privilege(tbl.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER') AND
-    i.indislive
+    i.indislive AND
+    -- emulated columnstore indexes have no real key columns
+    NOT EXISTS (
+        SELECT 1 FROM pg_class ic WHERE ic.oid = i.indexrelid AND
+        ic.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_columnstore=nonclustered']
+    )
 UNION ALL
 -- Heap entries for partitioned table
 SELECT
   CAST(t.oid as int) as object_id,
-  CAST(0 AS INT) AS index_id,
+  -- a table with a clustered columnstore index is not a heap
+  CAST(CASE WHEN EXISTS (
+    SELECT 1 FROM pg_index ci INNER JOIN pg_class cc ON cc.oid = ci.indexrelid
+    WHERE ci.indrelid = t.oid AND 'bbf_columnstore=clustered' = ANY(cc.reloptions)
+  ) THEN 1 ELSE 0 END AS INT) AS index_id,
   CAST(a.ordinal_position AS INT) AS index_column_id,
   CAST(a.attnum AS INT) AS column_id,
   CAST(0 AS SYS.TINYINT) AS key_ordinal,

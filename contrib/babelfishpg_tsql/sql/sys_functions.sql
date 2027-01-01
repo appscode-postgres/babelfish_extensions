@@ -4611,7 +4611,7 @@ BEGIN
         THEN CAST(0 AS int)
 
         WHEN property = 'isclustered' COLLATE sys.database_default
-        THEN (SELECT CAST(CASE WHEN type = 1 THEN 1 ELSE 0 END AS int) FROM sys.indexes i WHERE i.object_id = $1 AND i.name = $2 COLLATE sys.database_default)
+        THEN (SELECT CAST(CASE WHEN type IN (1, 5) THEN 1 ELSE 0 END AS int) FROM sys.indexes i WHERE i.object_id = $1 AND i.name = $2 COLLATE sys.database_default)
         
         WHEN property = 'isdisabled' COLLATE sys.database_default
         THEN (SELECT CAST(is_disabled AS int) FROM sys.indexes i WHERE i.object_id = $1 AND i.name = $2 COLLATE sys.database_default)
@@ -4638,7 +4638,7 @@ BEGIN
         THEN (SELECT CAST(is_unique AS int) FROM sys.indexes i WHERE i.object_id = $1 AND i.name = $2 COLLATE sys.database_default)
         
         WHEN property = 'iscolumnstore' COLLATE sys.database_default
-        THEN CAST(0 AS int)
+        THEN (SELECT CAST(CASE WHEN type IN (5, 6) THEN 1 ELSE 0 END AS int) FROM sys.indexes i WHERE i.object_id = $1 AND i.name = $2 COLLATE sys.database_default)
         
         WHEN property = 'isoptimizedforsequentialkey' COLLATE sys.database_default
         THEN CAST(0 AS int)

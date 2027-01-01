@@ -65,6 +65,9 @@ declare_escape_hatch(escape_hatch_checkpoint);
 declare_escape_hatch(escape_hatch_inline_function_option);
 
 extern std::string getFullText(antlr4::ParserRuleContext *context);
+extern bool is_emulated_columnstore(TSqlParser::Inline_indexContext *ctx);
+extern bool is_emulated_columnstore_alter_index(TSqlParser::Alter_indexContext *ctx);
+static bool is_in_create_table(antlr4::ParserRuleContext *ctx);
 extern std::string stripQuoteFromId(TSqlParser::IdContext *context);
 extern TSqlParser::Query_specificationContext *get_query_specification(TSqlParser::Select_statementContext *ctx);
 
@@ -571,8 +574,11 @@ antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitInline_index(TSqlParser::I
 		handle_storage_partition(ctx->storage_partition_clause()[idx]);
 	}
 
-	if (ctx->clustered() && ctx->clustered()->CLUSTERED())
+	if (ctx->clustered() && ctx->clustered()->CLUSTERED() && !is_emulated_columnstore(ctx))
 		handle(INSTR_UNSUPPORTED_TSQL_COLUMN_OPTION_CLUSTERED, ctx->clustered()->CLUSTERED(), &st_escape_hatch_index_clustering);
+
+	if (is_emulated_columnstore(ctx) && ctx->UNIQUE())
+		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "a columnstore index cannot be unique", getLineAndPos(ctx->UNIQUE()));
 
 	return visitChildren(ctx);
 }
@@ -619,7 +625,8 @@ antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitColumn_definition(TSqlPars
 	if (ctx->ROWGUIDCOL())
 		handle(INSTR_UNSUPPORTED_TSQL_COLUMN_OPTION_ROWGUIDCOL, ctx->ROWGUIDCOL(), &st_escape_hatch_rowguidcol_column);
 
-	if (ctx->inline_index())
+	/* inline columnstore indexes are only implemented for CREATE TABLE */
+	if (ctx->inline_index() && !(is_emulated_columnstore(ctx->inline_index()) && is_in_create_table(ctx)))
 		handle(INSTR_UNSUPPORTED_TSQL_INLINE_INDEX, "INLINE INDEX", getLineAndPos(ctx->inline_index()));
 
 	return visitChildren(ctx);
@@ -665,6 +672,10 @@ antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitIndex_option(TSqlParser::I
 			handle(INSTR_UNSUPPORTED_TSQL_INDEX_OPTION_MISC, "OPTIMIZE_FOR_SEQUENTIAL_KEY", &st_escape_hatch_storage_options, getLineAndPos(ctx->id()[0]));
 		else if (pg_strcasecmp(id_str.c_str(), "maxdop") == 0)
 			handle(INSTR_UNSUPPORTED_TSQL_INDEX_OPTION_MISC, "MAXDOP", &st_escape_hatch_storage_options, getLineAndPos(ctx->id()[0]));
+		else if (escape_hatch_index_columnstore == EH_IGNORE &&
+				 (pg_strcasecmp(id_str.c_str(), "compression_delay") == 0 ||
+				  pg_strcasecmp(id_str.c_str(), "compress_all_row_groups") == 0))
+			return visitChildren(ctx);
 		else if (pg_strcasecmp(id_str.c_str(), "data_compression") == 0)
 			handle(INSTR_UNSUPPORTED_TSQL_INDEX_OPTION_MISC, "DATA_COMPRESSION", &st_escape_hatch_storage_options, getLineAndPos(ctx->id()[0]));
 		else
@@ -731,8 +742,11 @@ antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitCreate_table(TSqlParser::C
 
 	// ctx->column_definition() will be handled by visitColumn_definition(). do nothing here.
 
-	if (!ctx->inline_index().empty())
-		handle(INSTR_UNSUPPORTED_TSQL_INLINE_INDEX, "INLINE INDEX", getLineAndPos(ctx->inline_index()[0]));
+	for (auto ictx : ctx->inline_index())
+	{
+		if (!is_emulated_columnstore(ictx))
+			handle(INSTR_UNSUPPORTED_TSQL_INLINE_INDEX, "INLINE INDEX", getLineAndPos(ictx));
+	}
 
 	for (auto ictx : ctx->table_constraint())
 	{
@@ -794,11 +808,16 @@ antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitCreate_index(TSqlParser::C
 	if (ctx->storage_partition_clause() && ctx->storage_partition_clause()->id().size() < 2)
 		handle_storage_partition(ctx->storage_partition_clause());
 
-	if (ctx->clustered() && ctx->clustered()->CLUSTERED())
+	/* an emulated columnstore index has nothing to do with btree clustering */
+	if (ctx->clustered() && ctx->clustered()->CLUSTERED() && !(ctx->COLUMNSTORE() && escape_hatch_index_columnstore == EH_IGNORE))
 		handle(INSTR_UNSUPPORTED_TSQL_COLUMN_OPTION_CLUSTERED, ctx->clustered()->CLUSTERED(), &st_escape_hatch_index_clustering);
 
 	if (ctx->COLUMNSTORE())
+	{
 		handle(INSTR_UNSUPPORTED_TSQL_INDEX_OPTION_COLUMNSTORE, ctx->COLUMNSTORE(), &st_escape_hatch_index_columnstore);
+		if (ctx->UNIQUE())
+			throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "a columnstore index cannot be unique", getLineAndPos(ctx->UNIQUE()));
+	}
 
 	if (ctx->with_index_options() && ctx->with_index_options()->index_option_list())
 	{
@@ -832,7 +851,13 @@ antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitCreate_index(TSqlParser::C
 
 antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitAlter_index(TSqlParser::Alter_indexContext *ctx)
 {
-	handle(INSTR_UNSUPPORTED_TSQL_ALTER_INDEX, "ALTER INDEX", getLineAndPos(ctx));
+	/*
+	 * With the columnstore escape hatch, REBUILD and REORGANIZE are accepted
+	 * here and checked at execution time, when we know whether the index is a
+	 * columnstore index.
+	 */
+	if (!is_emulated_columnstore_alter_index(ctx))
+		handle(INSTR_UNSUPPORTED_TSQL_ALTER_INDEX, "ALTER INDEX", getLineAndPos(ctx));
 	return visitChildren(ctx);
 }
 
@@ -1915,4 +1940,30 @@ antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitTable_type_definition(TSql
 	}
 
 	return visitChildren(ctx);
+}
+
+bool is_emulated_columnstore(TSqlParser::Inline_indexContext *ctx)
+{
+	return ctx->COLUMNSTORE() && escape_hatch_index_columnstore == EH_IGNORE;
+}
+
+bool is_emulated_columnstore_alter_index(TSqlParser::Alter_indexContext *ctx)
+{
+	auto options = ctx->alter_index_options();
+
+	return escape_hatch_index_columnstore == EH_IGNORE &&
+		(options->REBUILD() || options->REORGANIZE());
+}
+
+static bool is_in_create_table(antlr4::ParserRuleContext *ctx)
+{
+	for (auto node = ctx->parent; node != nullptr; node = node->parent)
+	{
+		if (dynamic_cast<TSqlParser::Create_tableContext *>(node))
+			return true;
+		if (dynamic_cast<TSqlParser::Alter_tableContext *>(node) ||
+			dynamic_cast<TSqlParser::Table_type_definitionContext *>(node))
+			return false;
+	}
+	return false;
 }

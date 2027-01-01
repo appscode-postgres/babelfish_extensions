@@ -823,6 +823,288 @@ WHERE t1.is_ms_shipped = 0
 SELECT * FROM sql_modules_cte;
 GRANT SELECT ON sys.sql_modules TO PUBLIC;
 
+-- columnstore index emulation: report index types 5 and 6
+create or replace view sys.indexes as
+-- Get all indexes from all system and user tables
+with index_id_map as MATERIALIZED(
+  select
+    indexrelid,
+    case
+      when indisclustered then 1
+      else 1+row_number() over(partition by indrelid order by indexrelid)
+    end as index_id
+  from pg_index
+)
+select
+  cast(X.indrelid as int) as object_id
+  , cast(
+		coalesce(
+			(select pg_catalog.string_agg(
+				case
+					when option like 'bbf_original_rel_name=%' then substring(option, 23 /* prefix length */)
+					else null
+				end, ',')
+			from unnest(I.reloptions) as option),
+			I.relname)
+		AS sys.sysname) AS name
+  -- emulated columnstore indexes are marked with the bbf_columnstore reloption
+  , cast(case
+      when 'bbf_columnstore=clustered' = any(I.reloptions) then 5
+      when 'bbf_columnstore=nonclustered' = any(I.reloptions) then 6
+      when X.indisclustered then 1
+      else 2
+    end as sys.tinyint) as type
+  , cast(case
+      when 'bbf_columnstore=clustered' = any(I.reloptions) then 'CLUSTERED COLUMNSTORE'
+      when 'bbf_columnstore=nonclustered' = any(I.reloptions) then 'NONCLUSTERED COLUMNSTORE'
+      when X.indisclustered then 'CLUSTERED'
+      else 'NONCLUSTERED'
+    end as sys.nvarchar(60)) as type_desc
+  , cast(X.indisunique as sys.bit) as is_unique
+  , cast(case when ps.scheme_id is null then 1 else ps.scheme_id end as int) as data_space_id
+  , cast(0 as sys.bit) as ignore_dup_key
+  , cast(X.indisprimary as sys.bit) as is_primary_key
+  , cast(case when const.oid is null then 0 else 1 end as sys.bit) as is_unique_constraint
+  , cast(0 as sys.tinyint) as fill_factor
+  , cast(case
+      when X.indpred is null then 0
+      when 'bbf_columnstore=clustered' = any(I.reloptions) then 0
+      when 'bbf_columnstore=nonclustered' = any(I.reloptions) then 0
+      else 1
+    end as sys.bit) as is_padded
+  , cast(case when X.indisready then 0 else 1 end as sys.bit) as is_disabled
+  , cast(0 as sys.bit) as is_hypothetical
+  , cast(1 as sys.bit) as allow_row_locks
+  , cast(1 as sys.bit) as allow_page_locks
+  , cast(0 as sys.bit) as has_filter
+  , cast(null as sys.nvarchar) as filter_definition
+  , cast(0 as sys.bit) as auto_created
+  , cast(case when 'bbf_columnstore=clustered' = any(I.reloptions) then 1 else imap.index_id end as int) as index_id
+from pg_index X 
+inner join index_id_map imap on imap.indexrelid = X.indexrelid
+inner join pg_class I on I.oid = X.indexrelid
+inner join pg_class ptbl on ptbl.oid = X.indrelid and ptbl.relispartition = false
+inner join pg_namespace nsp on nsp.oid = I.relnamespace
+left join sys.babelfish_namespace_ext ext on (nsp.nspname = ext.nspname and ext.dbid = sys.db_id())
+left join sys.babelfish_partition_depend pd on
+  (ext.orig_name  = pd.schema_name COLLATE sys.database_default
+   and CAST(ptbl.relname AS sys.nvarchar(128)) = pd.table_name COLLATE sys.database_default and pd.dbid = sys.db_id() and ptbl.relkind = 'p')
+left join sys.babelfish_partition_scheme ps on (ps.partition_scheme_name = pd.partition_scheme_name and ps.dbid = sys.db_id())
+-- check if index is a unique constraint
+left join pg_constraint const on const.conindid = I.oid and const.contype = 'u'
+where 
+-- index is active
+X.indislive 
+-- filter to get all the objects that belong to sys or babelfish schemas
+and (nsp.nspname = 'sys' or ext.nspname is not null)
+
+union all 
+-- Create HEAP entries for each system and user table
+select
+  cast(t.oid as int) as object_id
+  , cast(null as sys.sysname) as name
+  , cast(0 as sys.tinyint) as type
+  , cast('HEAP' as sys.nvarchar(60)) as type_desc
+  , cast(0 as sys.bit) as is_unique
+  , cast(case when ps.scheme_id is null then 1 else ps.scheme_id end as int) as data_space_id
+  , cast(0 as sys.bit) as ignore_dup_key
+  , cast(0 as sys.bit) as is_primary_key
+  , cast(0 as sys.bit) as is_unique_constraint
+  , cast(0 as sys.tinyint) as fill_factor
+  , cast(0 as sys.bit) as is_padded
+  , cast(0 as sys.bit) as is_disabled
+  , cast(0 as sys.bit) as is_hypothetical
+  , cast(1 as sys.bit) as allow_row_locks
+  , cast(1 as sys.bit) as allow_page_locks
+  , cast(0 as sys.bit) as has_filter
+  , cast(null as sys.nvarchar) as filter_definition
+  , cast(0 as sys.bit) as auto_created
+  , cast(0 as int) as index_id
+from pg_class t
+inner join pg_namespace nsp on nsp.oid = t.relnamespace
+left join sys.babelfish_namespace_ext ext on (nsp.nspname = ext.nspname and ext.dbid = sys.db_id())
+left join sys.babelfish_partition_depend pd on
+  (ext.orig_name = pd.schema_name COLLATE sys.database_default
+   and CAST(t.relname AS sys.nvarchar(128)) = pd.table_name COLLATE sys.database_default and pd.dbid = sys.db_id())
+left join sys.babelfish_partition_scheme ps on (ps.partition_scheme_name = pd.partition_scheme_name and ps.dbid = sys.db_id())
+where (t.relkind = 'r' or t.relkind = 'p')
+and t.relispartition = false
+-- filter to get all the objects that belong to sys or babelfish schemas
+and (nsp.nspname = 'sys' or ext.nspname is not null)
+and has_table_privilege(t.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
+-- a table with a clustered columnstore index is not a heap
+and not exists (
+  select 1 from pg_index ci
+  inner join pg_class cc on cc.oid = ci.indexrelid
+  where ci.indrelid = t.oid and 'bbf_columnstore=clustered' = any(cc.reloptions)
+)
+order by object_id, type_desc;
+GRANT SELECT ON sys.indexes TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.INDEXPROPERTY(IN object_id INT, IN index_or_statistics_name sys.nvarchar(128), IN property sys.varchar(128))
+RETURNS INT AS
+$BODY$
+DECLARE
+ret_val INT;
+BEGIN
+	index_or_statistics_name = LOWER(PG_CATALOG.btrim(index_or_statistics_name)) COLLATE sys.database_default;
+	property = LOWER(PG_CATALOG.btrim(property)) COLLATE sys.database_default;
+    SELECT INTO ret_val
+    CASE
+       
+        WHEN (SELECT CAST(type AS int) FROM sys.indexes i WHERE i.object_id = $1 AND i.name = $2 COLLATE sys.database_default) = 3 -- is XML index
+        THEN CAST(NULL AS int)
+	    
+        WHEN property = 'indexdepth' COLLATE sys.database_default
+        THEN CAST(0 AS int)
+
+        WHEN property = 'indexfillfactor' COLLATE sys.database_default
+        THEN (SELECT CAST(fill_factor AS int) FROM sys.indexes i WHERE i.object_id = $1 AND i.name = $2 COLLATE sys.database_default)
+
+        WHEN property = 'indexid' COLLATE sys.database_default
+        THEN (SELECT CAST(index_id AS int) FROM sys.indexes i WHERE i.object_id = $1 AND i.name = $2 COLLATE sys.database_default)
+
+        WHEN property = 'isautostatistics' COLLATE sys.database_default
+        THEN CAST(0 AS int)
+
+        WHEN property = 'isclustered' COLLATE sys.database_default
+        THEN (SELECT CAST(CASE WHEN type IN (1, 5) THEN 1 ELSE 0 END AS int) FROM sys.indexes i WHERE i.object_id = $1 AND i.name = $2 COLLATE sys.database_default)
+        
+        WHEN property = 'isdisabled' COLLATE sys.database_default
+        THEN (SELECT CAST(is_disabled AS int) FROM sys.indexes i WHERE i.object_id = $1 AND i.name = $2 COLLATE sys.database_default)
+        
+        WHEN property = 'isfulltextkey' COLLATE sys.database_default
+        THEN CAST(0 AS int)
+        
+        WHEN property = 'ishypothetical' COLLATE sys.database_default
+        THEN (SELECT CAST(is_hypothetical AS int) FROM sys.indexes i WHERE i.object_id = $1 AND i.name = $2 COLLATE sys.database_default)
+        
+        WHEN property = 'ispadindex' COLLATE sys.database_default
+        THEN (SELECT CAST(is_padded AS int) FROM sys.indexes i WHERE i.object_id = $1 AND i.name = $2 COLLATE sys.database_default)
+        
+        WHEN property = 'ispagelockdisallowed' COLLATE sys.database_default
+        THEN (SELECT CAST(CASE WHEN allow_page_locks = 1 THEN 0 ELSE 1 END AS int) FROM sys.indexes i WHERE i.object_id = $1 AND i.name = $2 COLLATE sys.database_default)
+        
+        WHEN property = 'isrowlockdisallowed' COLLATE sys.database_default
+        THEN (SELECT CAST(CASE WHEN allow_row_locks = 1 THEN 0 ELSE 1 END AS int) FROM sys.indexes i WHERE i.object_id=$1 AND i.name = $2 COLLATE sys.database_default)
+        
+        WHEN property = 'isstatistics' COLLATE sys.database_default
+        THEN CAST(0 AS int)
+        
+        WHEN property = 'isunique' COLLATE sys.database_default
+        THEN (SELECT CAST(is_unique AS int) FROM sys.indexes i WHERE i.object_id = $1 AND i.name = $2 COLLATE sys.database_default)
+        
+        WHEN property = 'iscolumnstore' COLLATE sys.database_default
+        THEN (SELECT CAST(CASE WHEN type IN (5, 6) THEN 1 ELSE 0 END AS int) FROM sys.indexes i WHERE i.object_id = $1 AND i.name = $2 COLLATE sys.database_default)
+        
+        WHEN property = 'isoptimizedforsequentialkey' COLLATE sys.database_default
+        THEN CAST(0 AS int)
+    ELSE
+        CAST(NULL AS int)
+    END;
+RETURN ret_val;
+END;
+$BODY$
+LANGUAGE plpgsql STABLE;
+GRANT EXECUTE ON FUNCTION sys.INDEXPROPERTY(IN object_id INT, IN index_or_statistics_name sys.nvarchar(128),  IN property sys.varchar(128)) TO PUBLIC;
+
+CREATE OR REPLACE VIEW sys.index_columns
+AS
+WITH index_id_map AS MATERIALIZED (
+  SELECT
+    indexrelid,
+    CASE
+      WHEN indisclustered THEN 1
+      ELSE 1+row_number() OVER(PARTITION BY indrelid ORDER BY indexrelid)
+    END AS index_id
+  FROM pg_index
+)
+SELECT
+    CAST(i.indrelid AS INT) AS object_id,
+    -- should match index_id of sys.indexes 
+    CAST(imap.index_id AS INT) AS index_id,
+    CAST(a.index_column_id AS INT) AS index_column_id,
+    CAST(a.attnum AS INT) AS column_id,
+    CAST(CASE
+            WHEN a.index_column_id <= i.indnkeyatts THEN a.index_column_id
+            ELSE 0
+         END AS SYS.TINYINT) AS key_ordinal,
+    CAST(0 AS SYS.TINYINT) AS partition_ordinal,
+    CAST(CASE
+            WHEN i.indoption[a.index_column_id-1] & 1 = 1 THEN 1
+            ELSE 0 
+        END AS SYS.BIT) AS is_descending_key,
+    CAST((a.index_column_id > i.indnkeyatts) AS SYS.BIT) AS is_included_column
+FROM
+    pg_index i
+    INNER JOIN index_id_map imap ON imap.indexrelid = i.indexrelid
+    INNER JOIN pg_class c ON i.indrelid = c.oid and c.relispartition = false
+    INNER JOIN pg_namespace nsp ON nsp.oid = c.relnamespace
+    LEFT JOIN sys.babelfish_namespace_ext ext ON (nsp.nspname = ext.nspname AND ext.dbid = sys.db_id())
+    LEFT JOIN unnest(i.indkey) WITH ORDINALITY AS a(attnum, index_column_id) ON true
+WHERE
+    has_table_privilege(c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER') AND
+    (nsp.nspname = 'sys' OR ext.nspname is not null) AND
+    i.indislive AND
+    -- emulated columnstore indexes have no real key columns
+    NOT EXISTS (
+        SELECT 1 FROM pg_class ic WHERE ic.oid = i.indexrelid AND
+        ic.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_columnstore=nonclustered']
+    )
+UNION ALL
+-- entries for index of partitioned table
+SELECT
+    CAST(i.indrelid AS INT) AS object_id,
+    -- should match index_id of sys.indexes
+    CAST(imap.index_id AS INT) AS index_id,
+    CAST(ARRAY_LENGTH(i.indkey, 1) + 1 AS INT) AS index_column_id,
+    CAST(a.attnum AS INT) AS column_id, 
+    CAST(0 AS SYS.TINYINT) AS key_ordinal,
+    CAST(a.ordinal_position AS SYS.TINYINT) AS partition_ordinal,
+    CAST(0 AS SYS.BIT) AS is_descending_key,
+    CAST(0 AS SYS.BIT) AS is_included_column
+FROM
+    pg_index i
+    INNER JOIN index_id_map imap ON imap.indexrelid = i.indexrelid
+    INNER JOIN pg_class tbl on tbl.oid = i.indrelid and tbl.relkind = 'p'
+    INNER JOIN pg_namespace nsp on tbl.relnamespace = nsp.oid
+    INNER JOIN sys.babelfish_namespace_ext ext on (nsp.nspname = ext.nspname and ext.dbid = sys.db_id())
+    INNER JOIN pg_partitioned_table ppt ON ppt.partrelid = tbl.oid
+    LEFT JOIN unnest(ppt.partattrs) WITH ORDINALITY AS a(attnum, ordinal_position) ON true
+WHERE
+    has_table_privilege(tbl.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER') AND
+    i.indislive AND
+    -- emulated columnstore indexes have no real key columns
+    NOT EXISTS (
+        SELECT 1 FROM pg_class ic WHERE ic.oid = i.indexrelid AND
+        ic.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_columnstore=nonclustered']
+    )
+UNION ALL
+-- Heap entries for partitioned table
+SELECT
+  CAST(t.oid as int) as object_id,
+  -- a table with a clustered columnstore index is not a heap
+  CAST(CASE WHEN EXISTS (
+    SELECT 1 FROM pg_index ci INNER JOIN pg_class cc ON cc.oid = ci.indexrelid
+    WHERE ci.indrelid = t.oid AND 'bbf_columnstore=clustered' = ANY(cc.reloptions)
+  ) THEN 1 ELSE 0 END AS INT) AS index_id,
+  CAST(a.ordinal_position AS INT) AS index_column_id,
+  CAST(a.attnum AS INT) AS column_id,
+  CAST(0 AS SYS.TINYINT) AS key_ordinal,
+  CAST(a.ordinal_position AS SYS.TINYINT) AS partition_ordinal,
+  CAST(0 AS SYS.BIT) AS is_descending_key,
+  CAST(0 AS SYS.BIT) AS is_included_column
+FROM 
+    pg_class t
+    INNER JOIN pg_namespace nsp on t.relnamespace = nsp.oid
+    INNER JOIN sys.babelfish_namespace_ext ext on (nsp.nspname = ext.nspname and ext.dbid = sys.db_id())
+    INNER JOIN pg_partitioned_table ppt ON ppt.partrelid = t.oid
+    LEFT JOIN unnest(ppt.partattrs) WITH ORDINALITY AS a(attnum, ordinal_position) ON true
+WHERE
+    t.relkind = 'p'
+    AND has_table_privilege(t.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER');
+GRANT SELECT ON sys.index_columns TO PUBLIC;
+
 -- Drops the temporary procedure used by the upgrade script.
 -- Please have this be one of the last statements executed in this upgrade script.
 DROP PROCEDURE sys.babelfish_drop_deprecated_object(varchar, varchar, varchar, varchar);

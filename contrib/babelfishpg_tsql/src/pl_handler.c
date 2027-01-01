@@ -85,6 +85,7 @@
 
 #include "analyzer.h"
 #include "catalog.h"
+#include "columnstore.h"
 #include "codegen.h"
 #include "collation.h"
 #include "dbcmds.h"
@@ -2837,6 +2838,56 @@ bbf_ProcessUtility(PlannedStmt *pstmt,
 		}
 
 		return;                                 /* Don't execute anything */
+	}
+
+	/*
+	 * Emulated columnstore indexes, see columnstore.c.  Both cases only arise
+	 * from the T-SQL grammar.  Work on a copy: the tree may be a cached plan.
+	 */
+	if (sql_dialect == SQL_DIALECT_TSQL)
+	{
+		if (IsA(parsetree, CreateStmt))
+		{
+			ListCell   *lc;
+			bool		has_inline_index = false;
+
+			foreach(lc, ((CreateStmt *) parsetree)->tableElts)
+				has_inline_index |= IsA(lfirst(lc), IndexStmt);
+
+			if (has_inline_index)
+			{
+				List	   *indexes;
+
+				pstmt = copyObject(pstmt);
+				indexes = bbf_extract_inline_indexes((CreateStmt *) pstmt->utilityStmt);
+				/* read only: we and bbf_create_partition_tables still need it */
+				ProcessUtility(pstmt, queryString, true, context, params, queryEnv, dest, qc);
+
+				foreach(lc, indexes)
+				{
+					PlannedStmt *wrapper = makeNode(PlannedStmt);
+
+					wrapper->commandType = CMD_UTILITY;
+					wrapper->canSetTag = false;
+					wrapper->utilityStmt = (Node *) lfirst(lc);
+					wrapper->stmt_location = pstmt->stmt_location;
+					wrapper->stmt_len = pstmt->stmt_len;
+
+					/* make sure the table is visible */
+					CommandCounterIncrement();
+					ProcessUtility(wrapper, queryString, true, PROCESS_UTILITY_SUBCOMMAND,
+								   params, queryEnv, None_Receiver, NULL);
+				}
+				CommandCounterIncrement();
+				return;
+			}
+		}
+		else if (IsA(parsetree, IndexStmt) && bbf_is_columnstore_request((IndexStmt *) parsetree))
+		{
+			pstmt = copyObject(pstmt);
+			parsetree = pstmt->utilityStmt;
+			bbf_prepare_columnstore_index((IndexStmt *) parsetree);
+		}
 	}
 
 	/*

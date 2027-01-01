@@ -854,6 +854,15 @@ dispatch_stmt(PLtsql_execstate *estate, PLtsql_stmt *stmt)
 			}
 			exec_stmt_fulltextindex(estate, (PLtsql_stmt_fulltextindex *) stmt);
 			break;
+		case PLTSQL_STMT_ALTERINDEX:
+			if (pltsql_explain_only)
+			{
+				ereport(ERROR,
+						(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+						 errmsg("Showing Estimated Execution Plan for ALTER INDEX statement is not yet supported")));
+			}
+			exec_stmt_alterindex(estate, (PLtsql_stmt_alterindex *) stmt);
+			break;
 		case PLTSQL_STMT_INSERT_BULK:
 			if (pltsql_explain_only)
 			{

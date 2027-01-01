@@ -1,0 +1,40 @@
+CREATE TABLE cs_bulk_src (a int, b nvarchar(max), c datetime)
+GO
+CREATE TABLE cs_bulk_dst (a int, b nvarchar(max), c datetime)
+GO
+INSERT INTO cs_bulk_src VALUES (1, REPLICATE(CAST(N'b' AS nvarchar(max)), 30000), '2026-01-01'), (2, NULL, NULL), (3, N'short', '2026-02-02')
+GO
+~~ROW COUNT: 3~~
+
+SELECT set_config('babelfishpg_tsql.escape_hatch_index_columnstore', 'ignore', 'false')
+GO
+~~START~~
+text
+ignore
+~~END~~
+
+CREATE CLUSTERED COLUMNSTORE INDEX cci ON cs_bulk_dst
+GO
+CREATE NONCLUSTERED COLUMNSTORE INDEX ncci ON cs_bulk_dst (a, b, c)
+GO
+insertbulk#!#cs_bulk_src#!#cs_bulk_dst
+~~ROW COUNT: 3~~
+
+SELECT a, LEN(b), c FROM cs_bulk_dst ORDER BY a
+GO
+~~START~~
+int#!#int#!#datetime
+1#!#30000#!#2026-01-01 00:00:00.0
+2#!#<NULL>#!#<NULL>
+3#!#5#!#2026-02-02 00:00:00.0
+~~END~~
+
+DROP TABLE cs_bulk_src, cs_bulk_dst
+GO
+SELECT set_config('babelfishpg_tsql.escape_hatch_index_columnstore', 'strict', 'false')
+GO
+~~START~~
+text
+strict
+~~END~~
+

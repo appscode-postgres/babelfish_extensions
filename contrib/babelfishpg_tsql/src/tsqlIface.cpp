@@ -131,6 +131,8 @@ PLtsql_stmt	*makeDropPartitionFunction(TSqlParser::Drop_partition_functionContex
 PLtsql_stmt	*makeCreatePartitionScheme(TSqlParser::Create_partition_schemeContext *ctx);
 PLtsql_stmt	*makeDropPartitionScheme(TSqlParser::Drop_partition_schemeContext *ctx);
 PLtsql_stmt	*makeDropFulltextIndexStmt(TSqlParser::Drop_fulltext_indexContext *ctx);
+PLtsql_stmt	*makeAlterIndexStmt(TSqlParser::Alter_indexContext *ctx);
+extern bool is_emulated_columnstore_alter_index(TSqlParser::Alter_indexContext *ctx);
 std::tuple<std::string, std::string, std::string> getDatabaseSchemaAndTableName(TSqlParser::Table_nameContext* tctx);
 void * makeBlockStmt(ParserRuleContext *ctx, tsqlBuilder &builder);
 void replaceTokenStringFromQuery(PLtsql_expr* expr, TerminalNode* tokenNode, const char* repl, ParserRuleContext *baseCtx);
@@ -2180,6 +2182,10 @@ public:
 		{
 			stmt = makeDropFulltextIndexStmt(ctx->drop_fulltext_index());
 		}
+		else if (ctx->alter_index() && is_emulated_columnstore_alter_index(ctx->alter_index()))
+		{
+			stmt = makeAlterIndexStmt(ctx->alter_index());
+		}
 		else if (ctx->create_partition_function())
 		{
 			stmt = makeCreatePartitionFunction(ctx->create_partition_function());
@@ -2221,6 +2227,11 @@ public:
 			return;
 		}
 		if (ctx->drop_fulltext_index())
+		{
+			clear_rewritten_query_fragment();
+			return;
+		}
+		if (ctx->alter_index() && is_emulated_columnstore_alter_index(ctx->alter_index()))
 		{
 			clear_rewritten_query_fragment();
 			return;
@@ -7735,6 +7746,23 @@ post_process_column_constraint(TSqlParser::Column_constraintContext *ctx, PLtsql
 		removeCtxStringFromQuery(stmt->sqlstmt, ctx->for_replication(), baseCtx);
 }
 
+/*
+ * Clauses of a columnstore index which have no meaning for the row storage
+ * emulation: ORDER (...) and the filter predicate.
+ */
+template <class T>
+static void
+remove_columnstore_clauses(T ctx, PLtsql_stmt_execsql *stmt, TSqlParser::Ddl_statementContext *baseCtx)
+{
+	if (ctx->columnstore_order())
+		removeCtxStringFromQuery(stmt->sqlstmt, ctx->columnstore_order(), baseCtx);
+	if (ctx->WHERE())
+	{
+		removeTokenStringFromQuery(stmt->sqlstmt, ctx->WHERE(), baseCtx);
+		removeCtxStringFromQuery(stmt->sqlstmt, ctx->search_condition(), baseCtx);
+	}
+}
+
 static void
 post_process_inline_index(TSqlParser::Inline_indexContext *ctx, PLtsql_stmt_execsql *stmt, TSqlParser::Ddl_statementContext *baseCtx)
 {
@@ -7751,10 +7779,39 @@ post_process_inline_index(TSqlParser::Inline_indexContext *ctx, PLtsql_stmt_exec
 		removeCtxStringFromQuery(stmt->sqlstmt, ctx->storage_partition_clause()[idx], baseCtx);
 	}
 
-	if (ctx->clustered() && ctx->clustered()->CLUSTERED())
-		removeTokenStringFromQuery(stmt->sqlstmt, ctx->clustered()->CLUSTERED(), baseCtx);
-	if (ctx->clustered() && ctx->clustered()->NONCLUSTERED())
-		removeTokenStringFromQuery(stmt->sqlstmt, ctx->clustered()->NONCLUSTERED(), baseCtx);
+	if (ctx->COLUMNSTORE())
+	{
+		/*
+		 * Emulated columnstore index (the unsupported feature handler has
+		 * already let it through).  Turn "INDEX name [CLUSTERED|NONCLUSTERED]
+		 * COLUMNSTORE [(cols)]" into the table element the backend grammar
+		 * understands: "CONSTRAINT name {CLUSTERED|NONCLUSTERED} COLUMNSTORE
+		 * [(cols)]".  pl_handler creates the index after the table.
+		 */
+		bool		need_comma = true;
+		auto		parent = static_cast<ParserRuleContext *>(ctx->parent);
+
+		for (size_t i = 1; i < parent->children.size(); i++)
+		{
+			auto		prev = dynamic_cast<antlr4::tree::TerminalNode *>(parent->children[i - 1]);
+
+			if (parent->children[i] == ctx && prev && prev->getSymbol()->getType() == TSqlParser::COMMA)
+				need_comma = false;
+		}
+		rewritten_query_fragment.emplace(std::make_pair(ctx->INDEX()->getSymbol()->getStartIndex(),
+			std::make_pair(ctx->INDEX()->getText(), need_comma ? ",CONSTRAINT" : "CONSTRAINT")));
+		if (!ctx->clustered())
+			rewritten_query_fragment.emplace(std::make_pair(ctx->COLUMNSTORE()->getSymbol()->getStartIndex(),
+				std::make_pair(ctx->COLUMNSTORE()->getText(), "NONCLUSTERED COLUMNSTORE")));
+		remove_columnstore_clauses(ctx, stmt, baseCtx);
+	}
+	else
+	{
+		if (ctx->clustered() && ctx->clustered()->CLUSTERED())
+			removeTokenStringFromQuery(stmt->sqlstmt, ctx->clustered()->CLUSTERED(), baseCtx);
+		if (ctx->clustered() && ctx->clustered()->NONCLUSTERED())
+			removeTokenStringFromQuery(stmt->sqlstmt, ctx->clustered()->NONCLUSTERED(), baseCtx);
+	}
 	if (ctx->with_index_options())
 		removeCtxStringFromQuery(stmt->sqlstmt, ctx->with_index_options(), baseCtx);
 }
@@ -8114,15 +8171,76 @@ makeDropFulltextIndexStmt(TSqlParser::Drop_fulltext_indexContext *ctx)
 	return (PLtsql_stmt *) stmt;
 }
 
+PLtsql_stmt *
+makeAlterIndexStmt(TSqlParser::Alter_indexContext *ctx)
+{
+	PLtsql_stmt_alterindex *stmt = (PLtsql_stmt_alterindex *) palloc0(sizeof(PLtsql_stmt_alterindex));
+	auto		table_info = getDatabaseSchemaAndTableName(ctx->table_name());
+	std::string table_name = std::get<2>(table_info);
+
+	stmt->cmd_type = PLTSQL_STMT_ALTERINDEX;
+	stmt->lineno = getLineNo(ctx);
+	stmt->db_name = pstrdup(std::get<0>(table_info).c_str());
+	stmt->schema_name = pstrdup(std::get<1>(table_info).c_str());
+	stmt->table_name = pstrdup(downcase_truncate_identifier(table_name.c_str(), table_name.length(), true));
+	if (ctx->id())
+	{
+		std::string index_name = stripQuoteFromId(ctx->id());
+
+		stmt->index_name = pstrdup(downcase_truncate_identifier(index_name.c_str(), index_name.length(), true));
+	}
+	attachPLtsql_fragment(ctx, (PLtsql_stmt *) stmt);
+	return (PLtsql_stmt *) stmt;
+}
+
 static bool
 post_process_create_index(TSqlParser::Create_indexContext *ctx, PLtsql_stmt_execsql *stmt, TSqlParser::Ddl_statementContext *baseCtx)
 {
+	if (ctx->COLUMNSTORE())
+	{
+		/*
+		 * Keep [CLUSTERED|NONCLUSTERED] COLUMNSTORE for the backend grammar,
+		 * and drop everything it does not need.  DROP_EXISTING=ON is the only
+		 * option with an effect.
+		 */
+		bool		drop_existing = false;
+
+		remove_columnstore_clauses(ctx, stmt, baseCtx);
+		if (ctx->ON().size() > 1)	/* ON filegroup | partition_scheme(column) */
+		{
+			removeTokenStringFromQuery(stmt->sqlstmt, ctx->ON(1), baseCtx);
+			removeCtxStringFromQuery(stmt->sqlstmt, ctx->storage_partition_clause(), baseCtx);
+		}
+		if (ctx->with_index_options())
+		{
+			if (ctx->with_index_options()->index_option_list())
+			{
+				for (auto option : ctx->with_index_options()->index_option_list()->index_option())
+				{
+					if (!option->id().empty() && option->on_off() && option->on_off()->ON() &&
+						pg_strcasecmp(::getFullText(option->id()[0]).c_str(), "drop_existing") == 0)
+						drop_existing = true;
+				}
+			}
+			removeCtxStringFromQuery(stmt->sqlstmt, ctx->with_index_options(), baseCtx);
+		}
+		if (drop_existing)
+		{
+			/* goes right after the column list, or the table name if none */
+			size_t		pos = ctx->RR_BRACKET().empty() ?
+				ctx->table_name()->getStop()->getStopIndex() :
+				ctx->RR_BRACKET(0)->getSymbol()->getStopIndex();
+
+			rewritten_query_fragment.emplace(std::make_pair(pos + 1,
+				std::make_pair("", " WITH (bbf_columnstore_drop_existing = 1)")));
+		}
+		return false;
+	}
+
 	if (ctx->clustered() && ctx->clustered()->CLUSTERED())
 		removeTokenStringFromQuery(stmt->sqlstmt, ctx->clustered()->CLUSTERED(), baseCtx);
 	if (ctx->clustered() && ctx->clustered()->NONCLUSTERED())
 		removeTokenStringFromQuery(stmt->sqlstmt, ctx->clustered()->NONCLUSTERED(), baseCtx);
-	if (ctx->COLUMNSTORE())
-		removeTokenStringFromQuery(stmt->sqlstmt, ctx->COLUMNSTORE(), baseCtx);
 	if (ctx->with_index_options() && !ctx->vector_index_method()) /* Vector indexes can have With clause. */
 		removeCtxStringFromQuery(stmt->sqlstmt, ctx->with_index_options(), baseCtx);
 

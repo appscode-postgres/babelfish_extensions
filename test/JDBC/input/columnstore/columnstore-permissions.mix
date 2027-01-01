@@ -1,0 +1,40 @@
+-- tsql
+SELECT set_config('babelfishpg_tsql.escape_hatch_index_columnstore', 'ignore', 'false')
+GO
+CREATE LOGIN cs_perm_login WITH PASSWORD = '12345678'
+GO
+CREATE TABLE cs_perm (a int, INDEX cci CLUSTERED COLUMNSTORE)
+GO
+CREATE TABLE cs_perm_heap (a int)
+GO
+CREATE USER cs_perm_user FOR LOGIN cs_perm_login
+GO
+GRANT SELECT ON cs_perm TO cs_perm_user
+GO
+
+-- tsql user=cs_perm_login password=12345678
+SELECT set_config('babelfishpg_tsql.escape_hatch_index_columnstore', 'ignore', 'false')
+GO
+ALTER INDEX cci ON cs_perm REBUILD
+GO
+CREATE CLUSTERED COLUMNSTORE INDEX cci2 ON cs_perm_heap
+GO
+CREATE NONCLUSTERED COLUMNSTORE INDEX cci ON cs_perm (a) WITH (DROP_EXISTING = ON)
+GO
+
+-- tsql
+DROP TABLE cs_perm, cs_perm_heap
+GO
+DROP USER cs_perm_user
+GO
+
+-- psql
+SELECT pg_terminate_backend(pid) FROM pg_stat_get_activity(NULL)
+WHERE usesysid IS NOT NULL AND sys.suser_name(usesysid) = 'cs_perm_login' AND backend_type = 'client backend'
+GO
+SELECT pg_sleep(1)
+GO
+
+-- tsql
+DROP LOGIN cs_perm_login
+GO
