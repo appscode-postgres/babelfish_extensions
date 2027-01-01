@@ -25,6 +25,7 @@
 #include "commands/tablecmds.h"
 #include "nodes/makefuncs.h"
 #include "columnstore.h"
+#include "db_options.h"
 #include "dbcmds.h"
 #include "rolecmds.h"
 #include "pl_explain.h"
@@ -4132,20 +4133,25 @@ exec_stmt_change_dbowner(PLtsql_execstate *estate, PLtsql_stmt_change_dbowner *s
 static int
 exec_stmt_alter_db(PLtsql_execstate *estate, PLtsql_stmt_alter_db *stmt)
 {
+	char	   *dbname;
+
 	/* Alter database is not allowed inside a transaction. */
 	PreventInTransactionBlock(true, "ALTER DATABASE");
 	/*
-	 * Executing RENAME DATABASE might involve TOAST table access, so ensure we
+	 * Executing ALTER DATABASE might involve TOAST table access, so ensure we
 	 * have a valid snapshot.
 	 */
 	PushActiveSnapshot(GetTransactionSnapshot());
 
-	/*
-	 * Currently Babelfish only support rename, when we extend
-	 * the support at that time we can add a boolean to the stmt
-	 * to identify for rename and conditionally call rename_tsql_db
-	 */
-	rename_tsql_db(stmt->old_db_name, stmt->new_db_name);
+	/* a NULL database name stands for CURRENT */
+	dbname = stmt->old_db_name ? stmt->old_db_name : get_cur_db_name();
+
+	if (stmt->options != NIL)
+		bbf_alter_database_set(dbname, stmt->options);
+	else if (stmt->collation != NULL)
+		bbf_alter_database_collate(dbname, stmt->collation);
+	else
+		rename_tsql_db(dbname, stmt->new_db_name);
 	PopActiveSnapshot();
 	return PLTSQL_RC_OK;
 }

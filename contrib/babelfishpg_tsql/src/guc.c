@@ -1268,6 +1268,7 @@ define_custom_variables(void)
 int			escape_hatch_storage_options = EH_IGNORE;
 int			escape_hatch_storage_on_partition = EH_STRICT;
 int			escape_hatch_database_misc_options = EH_IGNORE;
+int			escape_hatch_database_alter_options = EH_STRICT;
 int			escape_hatch_language_non_english = EH_STRICT;
 int			escape_hatch_login_hashed_password = EH_STRICT;
 int			escape_hatch_login_old_password = EH_STRICT;
@@ -1333,6 +1334,17 @@ define_escape_hatch_variables(void)
 							 NULL,
 							 &escape_hatch_database_misc_options,
 							 EH_IGNORE,
+							 escape_hatch_options,
+							 PGC_USERSET,
+							 GUC_NOT_IN_SAMPLE | GUC_DISALLOW_IN_FILE | GUC_DISALLOW_IN_AUTO_FILE,
+							 NULL, NULL, NULL);
+
+	/* ALTER DATABASE SET options that PostgreSQL does not act on */
+	DefineCustomEnumVariable("babelfishpg_tsql.escape_hatch_database_alter_options",
+							 gettext_noop("escape hatch for ALTER DATABASE SET options that are only recorded"),
+							 NULL,
+							 &escape_hatch_database_alter_options,
+							 EH_STRICT,
 							 escape_hatch_options,
 							 PGC_USERSET,
 							 GUC_NOT_IN_SAMPLE | GUC_DISALLOW_IN_FILE | GUC_DISALLOW_IN_AUTO_FILE,

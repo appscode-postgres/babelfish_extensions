@@ -50,8 +50,10 @@ extern Oid	sysdatabaese_idx_name_oid;
 #define SYSDATABASES_NUM_COLS 8
 #define Anum_sysdatabases_oid 1
 #define Anum_sysdatabases_owner 4
+#define Anum_sysdatabases_default_collation 5
 #define Anum_sysdatabases_name 6
 #define Anum_sysdatabases_crdate 7
+#define Anum_sysdatabases_properties 8
 
 /* MUST comply with babelfish_sysdatabases table */
 typedef struct FormData_sysdatabases

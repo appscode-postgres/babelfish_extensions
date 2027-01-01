@@ -1072,7 +1072,9 @@ typedef struct PLtsql_stmt_alter_db
 	PLtsql_stmt_type cmd_type;
 	int			lineno;
 	char	   *old_db_name;
-	char	   *new_db_name;
+	char	   *new_db_name;	/* MODIFY NAME */
+	char	   *collation;		/* COLLATE */
+	List	   *options;		/* SET: list of DefElem with Integer arg */
 } PLtsql_stmt_alter_db;
 
 /*

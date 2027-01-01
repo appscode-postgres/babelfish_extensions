@@ -1,0 +1,183 @@
+-- tsql
+CREATE DATABASE alter_db_set_db
+GO
+CREATE LOGIN alter_db_set_owner WITH PASSWORD = '12345678'
+GO
+CREATE LOGIN alter_db_set_other WITH PASSWORD = '12345678'
+GO
+
+-- strict mode is the default: options PostgreSQL already honors work
+ALTER DATABASE alter_db_set_db SET READ_COMMITTED_SNAPSHOT ON
+GO
+ALTER DATABASE [alter_db_set_db] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE
+GO
+ALTER DATABASE alter_db_set_db SET ALLOW_SNAPSHOT_ISOLATION ON WITH NO_WAIT
+GO
+ALTER DATABASE alter_db_set_db SET MULTI_USER, READ_WRITE, ONLINE WITH ROLLBACK AFTER 5
+GO
+ALTER DATABASE alter_db_set_db SET AUTO_CLOSE OFF, AUTO_SHRINK OFF, AUTO_CREATE_STATISTICS ON, AUTO_UPDATE_STATISTICS ON, AUTO_UPDATE_STATISTICS_ASYNC ON
+GO
+ALTER DATABASE alter_db_set_db SET PARAMETERIZATION SIMPLE, QUERY_STORE = OFF
+GO
+ALTER DATABASE alter_db_set_db COLLATE SQL_Latin1_General_CP1_CI_AS
+GO
+
+-- strict mode: record-only options keep failing as before
+ALTER DATABASE alter_db_set_db SET RECOVERY SIMPLE
+GO
+ALTER DATABASE alter_db_set_db SET COMPATIBILITY_LEVEL = 110
+GO
+ALTER DATABASE alter_db_set_db SET AUTO_CLOSE ON
+GO
+ALTER DATABASE alter_db_set_db SET READ_COMMITTED_SNAPSHOT OFF
+GO
+ALTER DATABASE alter_db_set_db SET READ_ONLY
+GO
+-- one bad option fails the whole statement
+ALTER DATABASE alter_db_set_db SET AUTO_UPDATE_STATISTICS_ASYNC ON, RECOVERY SIMPLE
+GO
+
+-- defaults
+SELECT compatibility_level, snapshot_isolation_state, snapshot_isolation_state_desc, is_read_committed_snapshot_on,
+	recovery_model, recovery_model_desc, is_auto_close_on, is_auto_shrink_on, is_auto_create_stats_on, is_auto_update_stats_on,
+	is_auto_update_stats_async_on, page_verify_option, page_verify_option_desc, is_parameterization_forced, target_recovery_time_in_seconds, is_query_store_on
+FROM sys.databases WHERE name = 'alter_db_set_db'
+GO
+
+SELECT set_config('babelfishpg_tsql.escape_hatch_database_alter_options', 'ignore', false)
+GO
+
+ALTER DATABASE alter_db_set_db SET RECOVERY SIMPLE
+GO
+ALTER DATABASE alter_db_set_db SET COMPATIBILITY_LEVEL = 110
+GO
+ALTER DATABASE alter_db_set_db SET AUTO_CLOSE ON, AUTO_SHRINK ON, AUTO_UPDATE_STATISTICS OFF, AUTO_CREATE_STATISTICS OFF, PAGE_VERIFY NONE, PARAMETERIZATION FORCED, TARGET_RECOVERY_TIME = 2 MINUTES
+GO
+ALTER DATABASE alter_db_set_db SET QUERY_STORE = ON (OPERATION_MODE = READ_WRITE)
+GO
+ALTER DATABASE alter_db_set_db SET READ_COMMITTED_SNAPSHOT OFF, ALLOW_SNAPSHOT_ISOLATION OFF
+GO
+
+SELECT compatibility_level, snapshot_isolation_state, snapshot_isolation_state_desc, is_read_committed_snapshot_on,
+	recovery_model, recovery_model_desc, is_auto_close_on, is_auto_shrink_on, is_auto_create_stats_on, is_auto_update_stats_on,
+	is_auto_update_stats_async_on, page_verify_option, page_verify_option_desc, is_parameterization_forced, target_recovery_time_in_seconds, is_query_store_on
+FROM sys.databases WHERE name = 'alter_db_set_db'
+GO
+SELECT DATABASEPROPERTYEX('Alter_DB_Set_DB', 'Recovery'), DATABASEPROPERTYEX('alter_db_set_db', 'IsAutoClose'),
+	DATABASEPROPERTYEX('alter_db_set_db', 'IsAutoShrink'), DATABASEPROPERTYEX('alter_db_set_db', 'IsAutoCreateStatistics'),
+	DATABASEPROPERTYEX('alter_db_set_db', 'IsAutoUpdateStatistics'), DATABASEPROPERTYEX('alter_db_set_db', 'IsParameterizationForced')
+GO
+SELECT cmptlevel FROM sys.sysdatabases WHERE name = 'alter_db_set_db'
+GO
+
+-- these fail even with the escape hatch
+ALTER DATABASE alter_db_set_db SET READ_ONLY
+GO
+ALTER DATABASE alter_db_set_db SET OFFLINE
+GO
+ALTER DATABASE alter_db_set_db SET EMERGENCY
+GO
+ALTER DATABASE alter_db_set_db SET SINGLE_USER WITH ROLLBACK IMMEDIATE
+GO
+ALTER DATABASE alter_db_set_db SET RESTRICTED_USER
+GO
+ALTER DATABASE alter_db_set_db SET ENCRYPTION ON
+GO
+ALTER DATABASE alter_db_set_db SET ANSI_NULLS ON
+GO
+ALTER DATABASE alter_db_set_db SET ANSI_WARNINGS OFF
+GO
+ALTER DATABASE alter_db_set_db SET QUOTED_IDENTIFIER OFF
+GO
+ALTER DATABASE alter_db_set_db SET RECURSIVE_TRIGGERS ON
+GO
+ALTER DATABASE alter_db_set_db SET RECOVERY FULL, READ_ONLY
+GO
+ALTER DATABASE alter_db_set_db COLLATE Latin1_General_CS_AS
+GO
+ALTER DATABASE alter_db_set_db ADD FILEGROUP fg1
+GO
+ALTER DATABASE alter_db_set_db ADD FILE (NAME = f1, FILENAME = 'f1.ndf')
+GO
+ALTER DATABASE alter_db_set_db SET COMPATIBILITY_LEVEL = 90
+GO
+ALTER DATABASE alter_db_set_db SET COMPATIBILITY_LEVEL = 115
+GO
+ALTER DATABASE alter_db_set_db SET COMPATIBILITY_LEVEL = 170
+GO
+ALTER DATABASE alter_db_set_nosuchdb SET RECOVERY SIMPLE
+GO
+BEGIN TRAN
+ALTER DATABASE alter_db_set_db SET RECOVERY FULL
+GO
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
+CREATE PROCEDURE alter_db_set_p AS ALTER DATABASE alter_db_set_db SET RECOVERY FULL
+GO
+-- nothing above changed anything
+SELECT recovery_model_desc, compatibility_level FROM sys.databases WHERE name = 'alter_db_set_db'
+GO
+
+-- CURRENT, and dynamic SQL
+USE alter_db_set_db
+GO
+ALTER DATABASE CURRENT SET RECOVERY BULK_LOGGED
+GO
+SELECT DATABASEPROPERTYEX(DB_NAME(), 'Recovery')
+GO
+USE master
+GO
+DECLARE @db sysname = 'alter_db_set_db'
+EXEC('ALTER DATABASE [' + @db + '] SET RECOVERY SIMPLE')
+GO
+SELECT recovery_model_desc FROM sys.databases WHERE name = 'alter_db_set_db'
+GO
+
+-- only the database owner and sysadmin may alter a database
+-- tsql user=alter_db_set_other password=12345678
+SELECT set_config('babelfishpg_tsql.escape_hatch_database_alter_options', 'ignore', false)
+GO
+ALTER DATABASE alter_db_set_db SET RECOVERY FULL
+GO
+ALTER DATABASE alter_db_set_db COLLATE SQL_Latin1_General_CP1_CI_AS
+GO
+
+-- tsql
+ALTER AUTHORIZATION ON DATABASE::alter_db_set_db TO alter_db_set_owner
+GO
+
+-- tsql user=alter_db_set_owner password=12345678
+SELECT set_config('babelfishpg_tsql.escape_hatch_database_alter_options', 'ignore', false)
+GO
+ALTER DATABASE alter_db_set_db SET RECOVERY FULL
+GO
+SELECT recovery_model_desc FROM sys.databases WHERE name = 'alter_db_set_db'
+GO
+
+-- the recorded values follow RENAME and are dropped with the database
+-- tsql
+ALTER DATABASE alter_db_set_db MODIFY NAME = alter_db_set_db2
+GO
+SELECT name, recovery_model_desc, compatibility_level, is_auto_close_on FROM sys.databases WHERE name LIKE 'alter_db_set_db%'
+GO
+DROP DATABASE alter_db_set_db2
+GO
+CREATE DATABASE alter_db_set_db2
+GO
+SELECT name, recovery_model_desc, compatibility_level, is_auto_close_on FROM sys.databases WHERE name LIKE 'alter_db_set_db%'
+GO
+DROP DATABASE alter_db_set_db2
+GO
+
+-- psql
+SELECT pg_terminate_backend(pid) FROM pg_stat_get_activity(NULL)
+WHERE sys.suser_name(usesysid) IN ('alter_db_set_owner', 'alter_db_set_other') AND backend_type = 'client backend' AND usesysid IS NOT NULL
+GO
+SELECT pg_sleep(1)
+GO
+
+-- tsql
+DROP LOGIN alter_db_set_owner
+GO
+DROP LOGIN alter_db_set_other
+GO

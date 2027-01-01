@@ -6,6 +6,7 @@ text#!#text#!#text
 babelfishpg_tsql.enable_pg_hint#!#off#!#Loads and enables pg_hint_plan library
 babelfishpg_tsql.escape_hatch_checkpoint#!#ignore#!#escape hatch for CHECKPOINT
 babelfishpg_tsql.escape_hatch_constraint_name_for_default#!#ignore#!#escape hatch for DEFAULT option in alter table add constraint
+babelfishpg_tsql.escape_hatch_database_alter_options#!#strict#!#escape hatch for ALTER DATABASE SET options that are only recorded
 babelfishpg_tsql.escape_hatch_database_misc_options#!#ignore#!#escape hatch for misc options in CREATE/ALTER DATABASE
 babelfishpg_tsql.escape_hatch_for_replication#!#strict#!#escape hatch for (NOT) FOR REPLICATION option
 babelfishpg_tsql.escape_hatch_fulltext#!#strict#!#escape hatch for fulltext search
