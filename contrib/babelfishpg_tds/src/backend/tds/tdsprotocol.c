@@ -23,7 +23,11 @@
 #include "access/relscan.h"
 #include "access/genam.h"
 #include "access/xact.h"		/* for IsTransactionOrTransactionBlock() */
+#include "access/xact.h"
+#include "catalog/dependency.h"
 #include "catalog/indexing.h"
+#include "catalog/namespace.h"
+#include "catalog/pg_class.h"
 #include "catalog/pg_type.h"
 #include "commands/async.h"
 #include "commands/defrem.h"
@@ -45,6 +49,7 @@
 #include "utils/numeric.h"
 #include "utils/portal.h"
 #include "utils/rel.h"
+#include "utils/resowner.h"
 #include "utils/snapmgr.h"
 
 #include "src/include/tds_debug.h"
@@ -77,6 +82,7 @@ bool resetTdsConnectionFlag = false;
 
 /* Local functions */
 static void ResetTDSConnection(void);
+static void ResetTDSConnectionInTransaction(void);
 static TDSRequest GetTDSRequest(bool *resetProtocol);
 static void ProcessTDSRequest(TDSRequest request);
 static void enable_statement_timeout(void);
@@ -120,6 +126,82 @@ TdsDiscardAll()
 		PopActiveSnapshot();
 	
 	ResetSequenceCaches();
+}
+
+/*
+ * ResetTDSConnectionInTransaction - RESETCONSKIPTRAN with a transaction open
+ *
+ * SqlClient asks for it when a pooled connection that is enlisted in a
+ * transaction is handed to its next user.  The transaction must stay, so
+ * DISCARD ALL is not possible, but what the previous user left behind must not
+ * be visible to the next one.  Reset what can be reset inside a transaction:
+ * the SET options (back to the values of the login) and the temporary tables
+ * that were created before the transaction began.  A temporary table created
+ * by the transaction itself stays, as it belongs to the work that is still
+ * going on.  Not reset: prepared statements, cursors and open portals (they may
+ * belong to the transaction), advisory locks, and the database context.
+ */
+static void
+ResetTDSConnectionInTransaction(void)
+{
+	const char *isolationOld = GetConfigOption("default_transaction_isolation", false, false);
+	char	   *isolation = isolationOld ? pstrdup(isolationOld) : NULL;
+	MemoryContext oldcxt = CurrentMemoryContext;
+	ResourceOwner oldowner = CurrentResourceOwner;
+
+	BeginInternalSubTransaction("tds_resetconskiptran");
+	PG_TRY();
+	{
+		Oid			tempns = LookupExplicitNamespace("pg_temp", true);
+		List	   *victims = NIL;
+		ListCell   *lc;
+
+		ResetAllOptions();
+		pltsql_plugin_handler_ptr->reset_session_properties();
+		if (isolation != NULL)
+			SetConfigOption("default_transaction_isolation", isolation, PGC_BACKEND, PGC_S_CLIENT);
+
+		if (OidIsValid(tempns))
+		{
+			Relation	classrel = table_open(RelationRelationId, AccessShareLock);
+			SysScanDesc scan = systable_beginscan(classrel, InvalidOid, false, NULL, 0, NULL);
+			HeapTuple	tup;
+
+			while (HeapTupleIsValid(tup = systable_getnext(scan)))
+			{
+				Form_pg_class cls = (Form_pg_class) GETSTRUCT(tup);
+
+				if (cls->relnamespace == tempns &&
+					(cls->relkind == RELKIND_RELATION || cls->relkind == RELKIND_PARTITIONED_TABLE) &&
+					!TransactionIdIsCurrentTransactionId(HeapTupleHeaderGetXmin(tup->t_data)))
+					victims = lappend_oid(victims, cls->oid);
+			}
+			systable_endscan(scan);
+			table_close(classrel, AccessShareLock);
+		}
+		foreach(lc, victims)
+		{
+			ObjectAddress obj;
+
+			ObjectAddressSet(obj, RelationRelationId, lfirst_oid(lc));
+			performDeletion(&obj, DROP_CASCADE, PERFORM_DELETION_INTERNAL);
+			CommandCounterIncrement();
+		}
+		ReleaseCurrentSubTransaction();
+		MemoryContextSwitchTo(oldcxt);
+		CurrentResourceOwner = oldowner;
+	}
+	PG_CATCH();
+	{
+		/* a failed reset must not doom the transaction of the client */
+		MemoryContextSwitchTo(oldcxt);
+		EmitErrorReport();
+		FlushErrorState();
+		RollbackAndReleaseCurrentSubTransaction();
+		MemoryContextSwitchTo(oldcxt);
+		CurrentResourceOwner = oldowner;
+	}
+	PG_END_TRY();
 }
 
 /*
@@ -328,10 +410,17 @@ GetTDSRequest(bool *resetProtocol)
 		 * that is enlisted in a transaction (TransactionScope) is reused.
 		 * Without an open transaction it is the same as RESETCON.
 		 */
-		if ((status & TDS_PACKET_HEADER_STATUS_RESETCONSKIPTRAN) &&
-			!IsTransactionOrTransactionBlock())
-			status = (status & ~TDS_PACKET_HEADER_STATUS_RESETCONSKIPTRAN) |
-				TDS_PACKET_HEADER_STATUS_RESETCON;
+		if (status & TDS_PACKET_HEADER_STATUS_RESETCONSKIPTRAN)
+		{
+			if (!IsTransactionOrTransactionBlock())
+				status = (status & ~TDS_PACKET_HEADER_STATUS_RESETCONSKIPTRAN) |
+					TDS_PACKET_HEADER_STATUS_RESETCON;
+			else
+			{
+				ResetTDSConnectionInTransaction();
+				status &= ~TDS_PACKET_HEADER_STATUS_RESETCONSKIPTRAN;
+			}
+		}
 
 		if (status & TDS_PACKET_HEADER_STATUS_RESETCON)
 		{
