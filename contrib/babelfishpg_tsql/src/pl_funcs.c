@@ -766,6 +766,7 @@ free_execsql(PLtsql_stmt_execsql *stmt)
 			free_expr(stmt->exec_sp_insert->sqlstmt);
 		free_stmt(stmt->exec_sp);
 	}
+	free_expr(stmt->lock_expr);
 }
 
 static void

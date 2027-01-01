@@ -1,3 +1,4 @@
+#include <memory>
 #include <algorithm>
 #include <set>
 #include <functional>
@@ -7765,6 +7766,14 @@ merge_replace_tok(tree::TerminalNode *t, const std::string &repl)
 static void
 merge_insert_at(size_t pos, const std::string &text, ParserRuleContext *ctx)
 {
+	auto		have = rewritten_query_fragment.find(pos);
+
+	/* two insertions at one place (the end of SET v += 1 and what follows it) go in the order they were made */
+	if (have != rewritten_query_fragment.end() && have->second.first.empty())
+	{
+		have->second.second += text;
+		return;
+	}
 	if (!rewritten_query_fragment.emplace(std::make_pair(pos, std::make_pair(std::string(""), text))).second)
 		throw PGErrorWrapperException(ERROR, ERRCODE_INTERNAL_ERROR, "can't rewrite the MERGE statement: overlapping rewrites", getLineAndPos(ctx));
 }
@@ -7892,6 +7901,47 @@ merge_render(ParserRuleContext *c)
 			out += in->getText(misc::Interval(cur, it->first - 1));
 		out += it->second.second;
 		cur = it->first + it->second.first.length();
+	}
+	if (cur <= stop)
+		out += in->getText(misc::Interval(cur, stop));
+	return out;
+}
+
+/*
+ * merge_render, and the variables of the region come out as the backend parser
+ * takes them (in double quotes): the text is run as a statement of its own.
+ */
+static std::string
+merge_render_sql(ParserRuleContext *c)
+{
+	size_t		start = c->getStart()->getStartIndex();
+	size_t		stop = c->getStop()->getStopIndex();
+	antlr4::CharStream *in = c->getStart()->getInputStream();
+	/* position -> (length of the original text, the text in its place) */
+	std::map<size_t, std::pair<size_t, std::string> > ev;
+	std::string out;
+	size_t		cur = start;
+
+	for (auto it = local_id_positions.lower_bound(start); it != local_id_positions.end() && it->first <= stop; ++it)
+		ev[it->first] = std::make_pair(it->second.length(), "\"" + it->second + "\"");
+	for (auto it = rewritten_query_fragment.lower_bound(start); it != rewritten_query_fragment.end() && it->first <= stop; ++it)
+	{
+		auto have = ev.find(it->first);
+
+		/* an insertion in front of a variable keeps the variable */
+		if (have != ev.end() && it->second.first.empty())
+			have->second.second = it->second.second + have->second.second;
+		else
+			ev[it->first] = std::make_pair(it->second.first.length(), it->second.second);
+	}
+	for (auto &e : ev)
+	{
+		if (e.first < cur)
+			continue;
+		if (e.first > cur)
+			out += in->getText(misc::Interval(cur, e.first - 1));
+		out += e.second.second;
+		cur = e.first + e.second.first;
 	}
 	if (cur <= stop)
 		out += in->getText(misc::Interval(cur, stop));
@@ -8217,6 +8267,13 @@ struct MergeCteTarget
 	bool		have_base;
 	std::set<std::string> cols_used;	/* columns of the target read after the ON condition, lower case */
 	std::map<std::string, TSqlParser::IdContext *> col_ids;
+
+	/* the models are ours, also when an error is thrown half way through the translation */
+	~MergeCteTarget()
+	{
+		for (auto &e : ctes)
+			delete e.second;
+	}
 };
 
 static std::string
@@ -8321,10 +8378,10 @@ merge_cte_rewrite_refs(MergeCteTarget &ct, tree::ParseTree *part, bool output_li
 	}
 }
 
-static MergeCteTarget *
+static std::unique_ptr<MergeCteTarget>
 merge_cte_begin_dml(TSqlParser::With_expressionContext *we, TSqlParser::Ddl_objectContext *ddl, TSqlParser::IdContext *tid)
 {
-	MergeCteTarget *ct = new MergeCteTarget();
+	std::unique_ptr<MergeCteTarget> ct(new MergeCteTarget());
 
 	ct->have_base = false;
 	for (auto c : we->ctes)
@@ -8338,12 +8395,12 @@ merge_cte_begin_dml(TSqlParser::With_expressionContext *we, TSqlParser::Ddl_obje
 	return ct;
 }
 
-static MergeCteTarget *
+static std::unique_ptr<MergeCteTarget>
 merge_cte_begin(TSqlParser::Merge_statementContext *mctx)
 {
 	auto ddl = mctx->ddl_object();
 	TSqlParser::IdContext *tid = mctx->as_table_alias() ? mctx->as_table_alias()->table_alias()->id() : ddl->full_object_name()->object_name;
-	MergeCteTarget *ct = merge_cte_begin_dml(mctx->with_expression(), ddl, tid);
+	std::unique_ptr<MergeCteTarget> ct = merge_cte_begin_dml(mctx->with_expression(), ddl, tid);
 
 	if (!mctx->table_sources() || mctx->table_sources()->table_source_item().size() != 1)
 		throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "A MERGE statement takes exactly one table source in USING.", getLineAndPos(mctx));
@@ -8511,7 +8568,7 @@ merge_cte_prepare(MergeCteTarget &ct, TSqlParser::Ddl_objectContext *ddl, Parser
 }
 
 static void
-merge_cte_finish(TSqlParser::Merge_statementContext *mctx, MergeCteTarget &ct, ParserRuleContext *baseCtx)
+merge_cte_finish(TSqlParser::Merge_statementContext *mctx, MergeCteTarget &ct, ParserRuleContext *baseCtx, PLtsql_stmt_execsql *stmt)
 {
 	auto ddl = mctx->ddl_object();
 
@@ -8526,6 +8583,26 @@ merge_cte_finish(TSqlParser::Merge_statementContext *mctx, MergeCteTarget &ct, P
 	auto items = mctx->table_sources()->table_source_item();
 	std::string base = merge_render(ct.base.m->leaves[ct.base.leaf].obj);
 	std::string cte_name = merge_id_text(ddl->full_object_name()->object_name);
+
+	/*
+	 * The rows of the table that the statement is going to change are locked by
+	 * a statement of their own before it runs (see MERGE_LOCK in pl_exec.c): the
+	 * row that a session waited for has a new ctid by the time it is free, and
+	 * a join on the ctid then finds nothing. The statement that runs after the
+	 * lock has a snapshot in which the change of the other session is seen.
+	 */
+	{
+		bool		by_source = false;
+
+		for (auto wm : mctx->when_matches())
+			if (wm->NOT() && wm->SOURCE())
+				by_source = true;
+		stmt->lock_expr = makeTsqlExpr((mctx->with_expression() ? merge_render_sql(mctx->with_expression()) : std::string()) +
+									   " SELECT 1 FROM " + base + " AS bbf_lk WHERE bbf_lk.ctid IN (SELECT " + ct.tq + ".bbf_ctid FROM " +
+									   cte_name + " AS " + ct.tq + (by_source ? " LEFT JOIN" : " JOIN") +
+									   " ( SELECT TRUE AS bbf_s_present, " + ct.sq + ".* FROM " + merge_render_sql(mctx->table_sources()) +
+									   " ) AS " + ct.sq + " ON " + merge_render_sql(mctx->search_condition()) + ") FOR UPDATE OF bbf_lk", false);
+	}
 
 	merge_replace_tok(mctx->USING(),
 					  "USING ( SELECT " + ct.tq + ".bbf_ctid AS bbf_ctid, " + tcols + ct.sq + ".* FROM " + cte_name + " AS " + ct.tq +
@@ -8645,7 +8722,8 @@ process_execsql_cte_dml(ParserRuleContext *dml, PLtsql_stmt_execsql *stmt, Parse
 		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
 									  format_errmsg("%s of a common table expression with TOP, a FROM clause or WHERE CURRENT OF is not supported in Babelfish. Put the TOP and the joins in the common table expression.", verb), getLineAndPos(dml));
 
-	MergeCteTarget *ct = merge_cte_begin_dml(we, ddl, ddl->full_object_name()->object_name);
+	std::unique_ptr<MergeCteTarget> ct_owner = merge_cte_begin_dml(we, ddl, ddl->full_object_name()->object_name);
+	MergeCteTarget *ct = ct_owner.get();
 	TSqlParser::Output_clauseContext *oc = upd ? upd->output_clause() : del->output_clause();
 	TSqlParser::Search_conditionContext *where = upd ? upd->search_condition() : del->search_condition();
 	tree::TerminalNode *where_tok = upd ? upd->WHERE() : del->WHERE();
@@ -8722,7 +8800,10 @@ process_execsql_cte_dml(ParserRuleContext *dml, PLtsql_stmt_execsql *stmt, Parse
 	}
 	else
 		merge_insert_at(last->getStop()->getStopIndex() + 1, " FROM " + ct->tq + " WHERE " + join + " ", baseCtx);
-	(void) stmt;
+
+	/* the rows are locked first: see merge_cte_finish */
+	stmt->lock_expr = makeTsqlExpr(merge_render_sql(we) + " SELECT 1 FROM " + base + " AS bbf_lk WHERE bbf_lk.ctid IN (SELECT bbf_ctid FROM " +
+								   ct->tq + (where ? " WHERE " + merge_render_sql(where) : std::string()) + ") FOR UPDATE OF bbf_lk", false);
 }
 
 static void
@@ -8734,6 +8815,7 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 	std::string target_name;		/* unqualified table name, lower-cased, unquoted */
 	bool		output_to_table = false;
 	TSqlParser::Output_clauseContext *oc = mctx->output_clause();
+	std::unique_ptr<MergeCteTarget> ct_owner;
 	MergeCteTarget *ct = nullptr;	/* the target is a common table expression */
 
 	/* Error 10713: a MERGE must end with a semicolon (a bracket inside INSERT ... SELECT FROM (MERGE ...)) */
@@ -8784,7 +8866,10 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 
 			for (auto cte : mctx->with_expression()->ctes)
 				if (merge_id_lc(cte->expression_name) == tn)
-					ct = merge_cte_begin(mctx);
+				{
+					ct_owner = merge_cte_begin(mctx);
+					ct = ct_owner.get();
+				}
 		}
 
 		if (mctx->with_table_hints())
@@ -9017,7 +9102,21 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 	}
 
 	if (ct)
-		merge_cte_finish(mctx, *ct, baseCtx);
+		merge_cte_finish(mctx, *ct, baseCtx, stmt);
+	else if (mctx->TOP() && !nested && mctx->ddl_object()->full_object_name())
+	{
+		/*
+		 * The TOP counter takes a slot for the row each time the WHEN conditions
+		 * are evaluated, and a row that was changed by a session that the
+		 * statement waited for is evaluated twice. The rows that match are locked
+		 * first, so that the statement has the final row to start with.
+		 */
+		stmt->lock_expr = makeTsqlExpr((mctx->with_expression() ? merge_render_sql(mctx->with_expression()) : std::string()) +
+									   " SELECT 1 FROM " + merge_render_sql(mctx->ddl_object()) +
+									   (mctx->as_table_alias() ? " " + merge_render_sql(mctx->as_table_alias()) : std::string()) +
+									   " WHERE EXISTS (SELECT 1 FROM " + merge_render_sql(mctx->table_sources()) + " WHERE " +
+									   merge_render_sql(mctx->search_condition()) + ") FOR UPDATE OF " + target_qualifier, false);
+	}
 
 	/* the head: MERGE [TOP] [INTO] */
 	{

@@ -1,0 +1,28 @@
+plain MERGE, A updated v: B: rows|2;
+   t: 1|10|1 2|20|1 3|30|2   p: 1|111 2|20 3|30 9|900 
+plain MERGE, A deleted: B: rows|2;
+   t: 1|10|1 2|20|1 3|30|2   p: 1|100 2|20 3|30 9|900 
+CTE MERGE, A updated v: B: rows|2;
+   t: 1|111|1 2|20|1 3|30|2 9|900|1   p: 1|10 2|20 3|30 
+CTE MERGE, A deleted: B: rows|2;
+   t: 1|100|1 2|20|1 3|30|2 9|900|1   p: 1|10 2|20 3|30 
+CTE MERGE, A moved row out: B: rows|2;
+   t: 1|10|5 1|100|1 2|20|1 3|30|2 9|900|1   p: 1|10 2|20 3|30 
+CTE MERGE + delete by source, A updated v: B: rows|3;
+   t: 1|111|1 3|30|2 9|900|1   p: 1|10 2|20 3|30 
+CTE UPDATE, A updated v: B: rows|1;
+   t: 1|111|1 2|20|1 3|30|2   p: 1|10 2|20 3|30 
+MERGE TOP, A updated v: B: rows|1;
+   t: 1|10|1 2|20|1 3|30|2   p: 1|111 2|20 3|30 
+CTE UPDATE compound, A updated v: B: rows|1;
+   t: 1|111|1 2|20|1 3|30|2   p: 1|10 2|20 3|30 
+CTE DELETE, A updated v: B: rows|1;
+   t: 2|20|1 3|30|2   p: 1|10 2|20 3|30 
+CTE UPDATE, A deleted: B: rows|0;
+   t: 2|20|1 3|30|2   p: 1|10 2|20 3|30 
+CTE MERGE TOP, A updated v: B: rows|1;
+   t: 1|111|1 2|20|1 3|30|2   p: 1|10 2|20 3|30 
+CTE MERGE HOLDLOCK, A updated v: B: rows|2;
+   t: 1|111|1 2|20|1 3|30|2 9|900|1   p: 1|10 2|20 3|30 
+CTE UPDATE OUTPUT, A updated v: B: 11|111;rows|1;
+   t: 1|111|1 2|20|1 3|30|2   p: 1|10 2|20 3|30 
