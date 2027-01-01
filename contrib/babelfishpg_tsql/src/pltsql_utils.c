@@ -3350,3 +3350,31 @@ bbf_merge_top_take(PG_FUNCTION_ARGS)
 	bbf_merge_top_state[slot].taken++;
 	PG_RETURN_BOOL(true);
 }
+
+/*
+ * CRYPT_GEN_RANDOM(n [, seed]): n (1 to 8000, else NULL) bytes from the cryptographically
+ * strong random source of the server. The seed of SQL Server only adds to the
+ * randomness and is not needed.
+ */
+PG_FUNCTION_INFO_V1(bbf_crypt_gen_random);
+Datum
+bbf_crypt_gen_random(PG_FUNCTION_ARGS)
+{
+	int32		n;
+	bytea	   *result;
+
+	if (PG_ARGISNULL(0))
+		PG_RETURN_NULL();
+	n = PG_GETARG_INT32(0);
+
+	/* SQL Server answers NULL, not an error, for a length outside 1 to 8000 */
+	if (n < 1 || n > 8000)
+		PG_RETURN_NULL();
+	result = (bytea *) palloc(VARHDRSZ + n);
+	SET_VARSIZE(result, VARHDRSZ + n);
+	if (!pg_strong_random(VARDATA(result), n))
+		ereport(ERROR,
+				(errcode(ERRCODE_INTERNAL_ERROR),
+				 errmsg("could not generate random bytes")));
+	PG_RETURN_BYTEA_P(result);
+}

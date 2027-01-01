@@ -5301,6 +5301,12 @@ CREATE OR REPLACE FUNCTION sys.bbf_merge_top_take(bigint)
 RETURNS boolean
 AS 'babelfishpg_tsql', 'bbf_merge_top_take' LANGUAGE C VOLATILE PARALLEL UNSAFE;
 
+/* CRYPT_GEN_RANDOM(n [, seed]) */
+CREATE OR REPLACE FUNCTION sys.crypt_gen_random(IN n sys.int, IN seed sys.varbinary DEFAULT NULL)
+RETURNS sys.varbinary
+AS 'babelfishpg_tsql', 'bbf_crypt_gen_random' LANGUAGE C VOLATILE PARALLEL SAFE;
+GRANT EXECUTE ON FUNCTION sys.crypt_gen_random(sys.int, sys.varbinary) TO PUBLIC;
+
 CREATE OR REPLACE FUNCTION sys.babelfish_broken_view_function()
 RETURNS INT
 AS $$
