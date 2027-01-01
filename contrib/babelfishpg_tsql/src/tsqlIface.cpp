@@ -9327,6 +9327,22 @@ post_process_alter_table(TSqlParser::Alter_tableContext *ctx, PLtsql_stmt_execsq
 		return true; // not an effective stmt. make this stmt NOP
 	}
 
+	/*
+	 * DROP name (without COLUMN or CONSTRAINT) drops a constraint in T-SQL;
+	 * PostgreSQL would read the name as a column.
+	 */
+	if (ctx->DROP() && !ctx->alter_table_drop().empty())
+	{
+		bool		first = true;
+
+		for (auto dctx : ctx->alter_table_drop())
+		{
+			if (dctx->alter_table_drop_constraint_id())
+				merge_prepend_at(dctx->getStart()->getStartIndex(), first ? "CONSTRAINT " : "DROP CONSTRAINT ");
+			first = false;
+		}
+	}
+
 	if (ctx->ADD())
 	{
 		/*
