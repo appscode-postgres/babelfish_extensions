@@ -11,17 +11,19 @@ The rest of this file describes the unmodified 6.1 build. This branch adds:
 * nor do loops that catch errors with TRY/CATCH, call `sp_executesql`, `EXEC('...')` or the
   `sp_cursor*` procedures, or return a result set per iteration
 * the image reports SQL Server 2022 and turns on the three escape hatches above
+* MERGE, UPDATE and DELETE of a CTE, composable DML, CREATE OR ALTER, WAITFOR, DROP_EXISTING,
+  ALTER and DROP COLUMN under a view, sp_refreshview
+* what Gitea, Keycloak, nopCommerce and the Bitwarden database need, see the notes below
 
-Probes: 174 of 354 passed before, 194 now. Of the 348 probes also run on SQL Server 2022
-Developer, 150 passed there but not here before; 130 now.
+Probes: 174 of 354 passed before, 210 now.
 
-Still open, most relevant first: a failed conversion such as `CONVERT(int, 'abc')` ends the
-batch instead of reaching CATCH; three kinds of loop still grow slowly until the batch ends:
+Still open, most relevant first: three kinds of loop still grow slowly until the batch ends:
 `sp_prepexec` with `sp_unprepare` on every iteration (about 1 kB per call), creating a temporary
 table on every iteration, and DDL on every iteration (about 2 kB each, with or without
 `sp_executesql`); concurrent `CREATE DATABASE`
 fails with "tuple concurrently updated"; restoring a whole-database dump fails on the
-unmodified build too; SQL CLR, MERGE, WAITFOR, UPDLOCK/READPAST and ordinary ALTER INDEX.
+unmodified build too; SQL CLR, UPDLOCK/READPAST (accepted, without effect), ordinary ALTER INDEX, MERGE into a target with INSTEAD OF triggers, and
+`UPDATE t SET v += 1`.
 
 Measured on Babelfish 6.1.0 (engine `BABEL_6_1_STABLE__PG_18_4`, extensions `BABEL_6_1_STABLE`), multi-db mode, `server_collation_name=sql_latin1_general_cp1_ci_as`, built from `solarwinds/Dockerfile`. Client: go-sqlcmd 1.11.0 and Microsoft.Data.SqlClient 5.2.2 on .NET 8.
 
@@ -38,7 +40,7 @@ What the unmodified applications needed is fixed in the extensions; what is stil
 | `SqlBulkCopy` with `FIRE_TRIGGERS` | Option is ignored, triggers do not fire for the bulk rows (no message is sent to the client). |
 | `SqlBulkCopy` into `#temp` tables | Fails: sp_tablecollations_100 cannot see Babelfish temp tables. |
 | Bulk copy destination column whose name contains `]` | Syntax error in INSERT BULK. |
-| `ALTER DATABASE ... COLLATE` | Only on a database without objects (as for Gitea); otherwise an error. sys.databases still shows the internal lowercase name, DATABASEPROPERTYEX and SERVERPROPERTY show the SQL Server spelling. |
+| `ALTER DATABASE ... COLLATE` | Only on a database without objects (as for Gitea); otherwise an error. `Latin1_General_*` names are reported as `BBF_Unicode_CP1_*`, which is the same collation. |
 | Constraint names | `sys.indexes`, `sys.stats` and `sp_statistics` show a PRIMARY KEY or UNIQUE constraint with the spelling of the statement. `sys.key_constraints` and `sys.objects` still show the lower case name PostgreSQL keeps, and so does every CHECK and FOREIGN KEY constraint. Unnamed constraints get PostgreSQL names (`t_pkey`), not `PK__t__hash`. Table names are lower case in `sys.tables` and OBJECT_NAME (unchanged from the base image). |
 | Defaults | `sys.default_constraints` and `syscomments` show `((5))` and `('x')` for numeric and string literals. Any other expression is shown as the backend prints it, without the outer parentheses SQL Server adds (`getdate()` instead of `(getdate())`). |
 | `CLUSTERED` | Only the statements tell which index is clustered (index ids, type, `HEAP` row, sp_statistics); tables are still stored as PostgreSQL heaps. Inline `INDEX x CLUSTERED` in CREATE TABLE and table types do not record it. Creating a second clustered index is not an error (SQL Server refuses it). |
