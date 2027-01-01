@@ -1507,7 +1507,7 @@ antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitDbcc_statement(TSqlParser:
 		}
 	}
 
-	if (ctx->dbcc_command())
+	if (ctx->dbcc_command() && !ctx->dbcc_command()->OPENTRAN())
 	{
 		if (ctx->dbcc_command()->ID())
 		{

@@ -899,6 +899,19 @@ read_slot(int i, BbfExecSlot *result)
 	return result->pid > 0;
 }
 
+/* A transaction begins; its name is for sys.dm_tran_active_transactions. */
+void
+bbf_exec_set_tran_name(const char *name, bool internal)
+{
+	if (bbf_exec_slot == NULL ||
+		(name == NULL && bbf_exec_slot->tran_name[0] == '\0' && bbf_exec_slot->tran_internal == internal))
+		return;
+	PGSTAT_BEGIN_WRITE_ACTIVITY(bbf_exec_slot);
+	strlcpy(bbf_exec_slot->tran_name, name ? name : "", sizeof(bbf_exec_slot->tran_name));
+	bbf_exec_slot->tran_internal = internal;
+	PGSTAT_END_WRITE_ACTIVITY(bbf_exec_slot);
+}
+
 /* What a session runs, for the mode of a lock. */
 bool
 bbf_exec_slot_command(int slot, int pid, const char **command)
@@ -953,7 +966,7 @@ make_connection_id(int pid, TimestampTz start)
 }
 
 /* of the T-SQL sessions that the caller may see */
-#define EXEC_STATUS_COLS 48
+#define EXEC_STATUS_COLS 52
 
 PG_FUNCTION_INFO_V1(bbf_exec_status);
 Datum
@@ -986,6 +999,7 @@ bbf_exec_status(PG_FUNCTION_ARGS)
 		int64		elapsed = 0;
 		int64		wait_ms = 0;
 		int64		xact = 0;
+		TransactionId xmin;
 		BbfLock    *wait_lock = NULL;
 		int			blocker = 0;
 		char		host[NI_MAXHOST];
@@ -1123,6 +1137,13 @@ bbf_exec_status(PG_FUNCTION_ARGS)
 			values[n + 4] = CStringGetTextDatum(wait_lock->mode);
 		}
 		n += 5;
+		values[n++] = BoolGetDatum(TransactionIdIsValid(*(volatile TransactionId *) &proc->xid));
+		xmin = *(volatile TransactionId *) &proc->xmin;
+		nulls[n] = !TransactionIdIsValid(xmin);
+		values[n++] = Int64GetDatum((int64) xmin);
+		nulls[n] = slot.tran_name[0] == '\0';
+		values[n++] = CStringGetTextDatum(slot.tran_name);
+		values[n++] = BoolGetDatum(slot.tran_internal);
 		Assert(n == EXEC_STATUS_COLS);
 		tuplestore_putvalues(rsinfo->setResult, rsinfo->setDesc, values, nulls);
 	}
@@ -1179,4 +1200,42 @@ bbf_sql_text(PG_FUNCTION_ARGS)
 	values[2] = CStringGetTextDatum(text);
 	tuplestore_putvalues(rsinfo->setResult, rsinfo->setDesc, values, nulls);
 	return (Datum) 0;
+}
+
+/*
+ * DBCC OPENTRAN: the database that it is about.  Takes the name or the number,
+ * 0 and '' being the current one.
+ */
+PG_FUNCTION_INFO_V1(bbf_dbcc_opentran_db);
+Datum
+bbf_dbcc_opentran_db(PG_FUNCTION_ARGS)
+{
+	char	   *name = text_to_cstring(PG_GETARG_TEXT_PP(0));
+	char	   *end;
+	long		id = strtol(name, &end, 10);
+
+	if (*end == '\0')
+	{
+		char	   *by_id;
+
+		if (id == 0)
+			id = get_cur_db_id();
+		by_id = id > 0 && id <= PG_INT16_MAX ? get_db_name((int16) id) : NULL;
+		if (by_id)
+			name = by_id;
+		else
+			id = 0;
+	}
+	else
+		id = get_db_id(name);
+	if (!DbidIsValid((int16) id))
+		ereport(ERROR,
+				(errcode(ERRCODE_UNDEFINED_DATABASE),
+				 errmsg("Could not find database '%s'. The database either does not exist, or was dropped before a statement tried to use it. Verify if the database exists by querying the sys.databases catalog view.", name)));
+	if (!is_sysadmin())
+		ereport(ERROR,
+				(errcode(ERRCODE_INSUFFICIENT_PRIVILEGE),
+				 errmsg("User '%s' does not have permission to run DBCC %s for database '%s'.",
+						GetUserNameFromId(GetSessionUserId(), false), "opentran", name)));
+	PG_RETURN_INT32((int32) id);
 }

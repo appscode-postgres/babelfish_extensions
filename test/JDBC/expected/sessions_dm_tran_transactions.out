@@ -1,0 +1,168 @@
+CREATE TABLE dmvt_t (id int PRIMARY KEY, v varchar(20))
+INSERT dmvt_t VALUES (1, 'a'), (2, 'b')
+CREATE LOGIN dmvt_login WITH PASSWORD = '12345678'
+GO
+CREATE USER dmvt_login FOR LOGIN dmvt_login
+GRANT SELECT, UPDATE ON dmvt_t TO dmvt_login
+GO
+CREATE VIEW dmvt_v AS
+SELECT p.program_name AS session, s.is_user_transaction, s.open_transaction_count, a.name, a.transaction_type, a.transaction_state, a.transaction_status2, DB_NAME(d.database_id) AS db,
+  d.database_transaction_type, d.database_transaction_state, CASE WHEN d.database_transaction_begin_time IS NULL THEN 'null' ELSE 'time' END AS begin_time,
+  CASE WHEN a.transaction_begin_time > DATEADD(minute, -5, GETDATE()) THEN 'now' END AS now
+FROM sys.dm_exec_sessions p
+JOIN sys.dm_tran_session_transactions s ON s.session_id = p.session_id
+JOIN sys.dm_tran_active_transactions a ON a.transaction_id = s.transaction_id
+JOIN sys.dm_tran_database_transactions d ON d.transaction_id = s.transaction_id
+WHERE p.program_name IN ('1', '2', '3')
+GO
+
+-- no transaction
+SELECT * FROM dmvt_v
+SELECT transaction_sequence_num, transaction_is_snapshot, first_snapshot_sequence_num, CASE WHEN last_transaction_sequence_num > 0 THEN 1 END, CASE WHEN first_useful_sequence_num > 0 THEN 1 END FROM sys.dm_tran_current_transaction
+SELECT a.name, a.transaction_type, a.transaction_status2 FROM sys.dm_tran_active_transactions a JOIN sys.dm_tran_current_transaction c ON c.transaction_id = a.transaction_id
+GO
+0|0|null|1|1
+SELECT|2|0
+
+-- session 2 has a transaction open, with a name; has changed nothing, and then something
+-- session 2
+BEGIN TRAN my_transaction
+SELECT COUNT(*) FROM dmvt_t
+GO
+2
+-- session 1
+SELECT * FROM dmvt_v
+GO
+2|1|1|my_transaction|1|2|258|master|1|3|null|now
+-- session 2
+BEGIN TRAN
+UPDATE dmvt_t SET v = 'x' WHERE id = 1
+GO
+-- session 1
+SELECT * FROM dmvt_v
+GO
+2|1|2|my_transaction|1|2|258|master|1|4|time|now
+-- session 3 waits
+UPDATE dmvt_t SET v = 'z' WHERE id = 1
+GO
+
+-- who has a transaction open for so long, and what did it run last?
+-- session 1
+SELECT s.program_name, s.status, s.open_transaction_count, a.name, t.text
+FROM sys.dm_tran_session_transactions x
+JOIN sys.dm_tran_active_transactions a ON a.transaction_id = x.transaction_id
+JOIN sys.dm_exec_sessions s ON s.session_id = x.session_id
+JOIN sys.dm_exec_connections c ON c.session_id = x.session_id
+CROSS APPLY sys.dm_exec_sql_text(c.most_recent_sql_handle) t
+WHERE DATEDIFF(minute, a.transaction_begin_time, GETDATE()) >= 0 AND s.program_name IN ('2', '3') ORDER BY 1
+SELECT * FROM dmvt_v ORDER BY 1
+GO
+2|sleeping|2|my_transaction|BEGIN TRAN
+UPDATE dmvt_t SET v = 'x' WHERE id = 1
+
+3|running|1|UPDATE|UPDATE dmvt_t SET v = 'z' WHERE id = 1
+
+2|1|2|my_transaction|1|2|258|master|1|4|time|now
+3|0|1|UPDATE|1|2|2|master|1|4|time|now
+-- session 2
+COMMIT
+COMMIT
+GO
+-- session 3 ends
+
+-- a transaction without a name, and an implicit one
+-- session 2
+BEGIN TRAN
+GO
+-- session 1
+SELECT session, name FROM dmvt_v
+GO
+2|user_transaction
+-- session 2
+ROLLBACK
+SET IMPLICIT_TRANSACTIONS ON
+UPDATE dmvt_t SET v = 'x' WHERE id = 1
+GO
+-- session 1
+SELECT session, name FROM dmvt_v
+GO
+2|implicit_transaction
+-- session 2
+ROLLBACK
+SET IMPLICIT_TRANSACTIONS OFF
+GO
+-- snapshot isolation
+SET TRANSACTION ISOLATION LEVEL SNAPSHOT
+BEGIN TRAN
+SELECT COUNT(*) FROM dmvt_t
+SELECT transaction_is_snapshot, CASE WHEN first_snapshot_sequence_num > 0 THEN 1 END FROM sys.dm_tran_current_transaction
+GO
+2
+1|1
+-- session 1
+SELECT s.program_name, t.is_snapshot, t.commit_sequence_num, CASE WHEN t.transaction_sequence_num > 0 THEN 1 END, CASE WHEN t.elapsed_time_seconds BETWEEN 0 AND 100 THEN 1 END
+FROM sys.dm_tran_active_snapshot_database_transactions t JOIN sys.dm_exec_sessions s ON s.session_id = t.session_id WHERE s.program_name = '2'
+GO
+2|1|null|1|1
+-- session 2
+ROLLBACK
+SET TRANSACTION ISOLATION LEVEL READ COMMITTED
+GO
+
+-- a login that is not a sysadmin sees only the own transaction
+-- session 1
+BEGIN TRAN admin_transaction
+UPDATE dmvt_t SET v = 'x' WHERE id = 1
+GO
+-- session low dmvt_login
+BEGIN TRAN
+UPDATE dmvt_t SET v = 'x' WHERE id = 2
+SELECT DISTINCT name FROM sys.dm_tran_active_transactions
+SELECT COUNT(*), MIN(session_id) - @@SPID FROM sys.dm_tran_session_transactions
+SELECT COUNT(*) FROM sys.dm_tran_database_transactions
+ROLLBACK
+GO
+user_transaction
+1|0
+1
+DBCC OPENTRAN
+GO
+error 7983: User 'dmvt_login' does not have permission to run DBCC opentran for database 'master'.
+
+-- DBCC OPENTRAN
+-- session 1
+CREATE TABLE #o (name sysname, value nvarchar(128))
+INSERT #o EXEC ('DBCC OPENTRAN WITH TABLERESULTS, NO_INFOMSGS')
+SELECT name, CASE WHEN name = 'OLDACT_SPID' AND value = @@SPID THEN 'me' WHEN name IN ('OLDACT_SPID', 'OLDACT_STARTTIME', 'OLDACT_SID') THEN '...' ELSE value END FROM #o
+DBCC OPENTRAN WITH NO_INFOMSGS
+ROLLBACK
+GO
+OLDACT_SPID|me
+OLDACT_UID|-1
+OLDACT_NAME|admin_transaction
+OLDACT_RECOVERYUNITID|0
+OLDACT_LSN|(0:0:0)
+OLDACT_STARTTIME|...
+OLDACT_SID|...
+DBCC OPENTRAN (0) WITH TABLERESULTS, NO_INFOMSGS
+DBCC OPENTRAN ('master') WITH TABLERESULTS
+DBCC OPENTRAN ([no such database])
+GO
+error 2520: Could not find database 'no such database'. The database either does not exist, or was dropped before a statement tried to use it. Verify if the database exists by querying the sys.databases catalog view.
+DBCC OPENTRAN WITH ALL_ERRORMSGS
+GO
+error 33557097: 'ALL_ERRORMSGS' is not a recognized option.
+DECLARE @d sysname = 'master'; DBCC OPENTRAN (@d)
+GO
+error 33557097: DBCC OPENTRAN with a variable or an expression for the database is not currently supported in Babelfish
+
+DROP VIEW dmvt_v
+DROP TABLE dmvt_t
+DROP USER dmvt_login
+GO
+DECLARE @s int = (SELECT session_id FROM sys.dm_exec_sessions WHERE login_name = 'dmvt_login'), @q varchar(30)
+SET @q = CONCAT('KILL ', @s)
+EXEC (@q)
+WAITFOR DELAY '00:00:01'
+DROP LOGIN dmvt_login
+GO

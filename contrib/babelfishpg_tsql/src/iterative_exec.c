@@ -1380,7 +1380,7 @@ dispatch_stmt_handle_error(PLtsql_execstate *estate,
 		{
 			elog(DEBUG2, "TSQL TXN Start implicit transaction");
 			estate->impl_txn_type = PLTSQL_IMPL_TRAN_START;
-			pltsql_start_txn();
+			pltsql_start_txn(false);
 		}
 		else
 			estate->impl_txn_type = PLTSQL_IMPL_TRAN_OFF;

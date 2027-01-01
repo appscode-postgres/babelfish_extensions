@@ -68,6 +68,10 @@ typedef struct BbfExecSlot
 	/* the server's end of the connection, empty for a Unix socket */
 	char		local_addr[48];
 	int			local_port;
+
+	/* of the last transaction: its name or empty; opened for a statement only */
+	char		tran_name[132];
+	bool		tran_internal;
 } BbfExecSlot;
 
 /* Packets are counted without the protocol: each is one aligned word. */

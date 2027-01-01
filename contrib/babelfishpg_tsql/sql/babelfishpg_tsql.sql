@@ -3805,6 +3805,55 @@ END
 $$;
 GRANT EXECUTE ON PROCEDURE sys.sp_lock(IN INT, IN INT) TO PUBLIC;
 
+-- DBCC OPENTRAN: the oldest transaction that has changed something
+CREATE OR REPLACE PROCEDURE sys.babelfish_dbcc_opentran(IN "@db" sys.NVARCHAR(128), IN "@table" INT, IN "@quiet" INT)
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+	SET NOCOUNT ON
+	DECLARE @dbid INT = sys.babelfish_dbcc_opentran_db(@db), @spid INT, @name sys.NVARCHAR(32), @start sys.VARCHAR(40), @sid sys.VARCHAR(200), @dbname sys.NVARCHAR(128)
+
+	IF @dbid IS NULL
+		RETURN 1
+	SET @dbname = sys.DB_NAME(@dbid)
+	SELECT TOP (1) @spid = s.session_id, @name = a.name,
+		@start = pg_catalog.to_char(CAST(a.transaction_begin_time AS pg_catalog.timestamp), 'Mon') || ' ' ||
+			pg_catalog.lpad(pg_catalog.to_char(CAST(a.transaction_begin_time AS pg_catalog.timestamp), 'FMDD'), 2) ||
+			pg_catalog.to_char(CAST(a.transaction_begin_time AS pg_catalog.timestamp), ' YYYY ') ||
+			pg_catalog.lpad(pg_catalog.to_char(CAST(a.transaction_begin_time AS pg_catalog.timestamp), 'FMHH12:MI:SS:MSAM'), 14),
+		@sid = '0x' || pg_catalog.upper(pg_catalog.encode(CAST(x.security_id AS pg_catalog.bytea), 'hex'))
+	FROM sys.dm_tran_database_transactions t
+	JOIN sys.dm_tran_active_transactions a ON a.transaction_id = t.transaction_id
+	JOIN sys.dm_tran_session_transactions s ON s.transaction_id = t.transaction_id
+	JOIN sys.dm_exec_sessions x ON x.session_id = s.session_id
+	WHERE t.database_id = @dbid AND t.database_transaction_state = 4
+	ORDER BY a.transaction_begin_time
+
+	IF @table = 1
+		SELECT CAST(c1 AS sys.NVARCHAR(128)) AS [DBCC], CAST(c2 AS sys.NVARCHAR(128)) AS [OPENTRAN]
+		FROM (VALUES (1, 'OLDACT_SPID', CAST(@spid AS sys.NVARCHAR(128))), (2, 'OLDACT_UID', '-1'), (3, 'OLDACT_NAME', @name),
+			(4, 'OLDACT_RECOVERYUNITID', '0'), (5, 'OLDACT_LSN', '(0:0:0)'), (6, 'OLDACT_STARTTIME', @start), (7, 'OLDACT_SID', @sid)) v(n, c1, c2)
+		WHERE @spid IS NOT NULL ORDER BY n
+	ELSE IF @quiet = 0 AND @spid IS NULL
+		PRINT 'No active open transactions.'
+	ELSE IF @quiet = 0
+	BEGIN
+		PRINT 'Transaction information for database ''' + @dbname + '''.'
+		PRINT ''
+		PRINT 'Oldest active transaction:'
+		PRINT '    SPID (server process ID): ' + CAST(@spid AS sys.VARCHAR(12))
+		PRINT '    UID (user ID) : -1'
+		PRINT '    Name          : ' + @name
+		PRINT '    LSN           : (0:0:0)'
+		PRINT '    Start time    : ' + @start
+		PRINT '    SID           : ' + @sid
+	END
+	IF @quiet = 0
+		PRINT 'DBCC execution completed. If DBCC printed error messages, contact your system administrator.'
+END
+$$;
+GRANT EXECUTE ON PROCEDURE sys.babelfish_dbcc_opentran(IN sys.NVARCHAR, IN INT, IN INT) TO PUBLIC;
+
 -- end: running work
 
 -- Change the owner of the current database.

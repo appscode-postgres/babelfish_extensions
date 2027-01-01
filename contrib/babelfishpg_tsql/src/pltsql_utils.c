@@ -22,6 +22,7 @@
 #include "miscadmin.h"
 #include "nodes/makefuncs.h"
 #include "pltsql.h"
+#include "exec_frame.h"
 #include "pltsql-2.h"
 #include "pltsql_permissions.h"
 #include "storage/lock.h"
@@ -1023,6 +1024,7 @@ PLTsqlStartTransaction(char *txnName)
 		 */
 		if (txnName != NULL)
 			SetTopTransactionName(txnName);
+		bbf_exec_set_tran_name(txnName, false);
 	}
 	++NestedTranCount;
 
@@ -1085,9 +1087,10 @@ PLTsqlRollbackTransaction(char *txnName, QueryCompletion *qc, bool chain)
 }
 
 void
-pltsql_start_txn(void)
+pltsql_start_txn(bool internal)
 {
 	PLTsqlStartTransaction(NULL);
+	bbf_exec_set_tran_name(internal ? NULL : "implicit_transaction", internal);
 	CommitTransactionCommand();
 }
 

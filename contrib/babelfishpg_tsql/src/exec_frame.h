@@ -61,6 +61,7 @@ typedef struct BbfLock
 } BbfLock;
 
 extern List *bbf_collect_locks(int pid, bool waiting_only);
+extern void bbf_exec_set_tran_name(const char *name, bool internal);
 extern bool bbf_exec_slot_command(int slot, int pid, const char **command);
 extern bool applock_resource_name(int64 key, char *name, int size);
 

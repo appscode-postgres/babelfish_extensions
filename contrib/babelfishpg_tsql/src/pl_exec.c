@@ -5080,7 +5080,7 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 				MemoryContext oldCxt = CurrentMemoryContext;
 
 				elog(DEBUG4, "TQL TXN Start internal transaction for SQL");
-				pltsql_start_txn();
+				pltsql_start_txn(true);
 				MemoryContextSwitchTo(oldCxt);
 				estate->tsql_trigger_flags |= TSQL_TRAN_STARTED;
 			}

@@ -1143,7 +1143,11 @@ CREATE OR REPLACE FUNCTION sys.babelfish_exec_status(
   OUT lock_dbid int,
   OUT lock_entity bigint,
   OUT lock_description text,
-  OUT lock_mode text)
+  OUT lock_mode text,
+  OUT written bool,
+  OUT snapshot_xmin bigint,
+  OUT tran_name text,
+  OUT tran_internal bool)
 RETURNS SETOF RECORD
 AS 'babelfishpg_tsql', 'bbf_exec_status'
 LANGUAGE C VOLATILE STRICT PARALLEL RESTRICTED ROWS 20;
@@ -1258,6 +1262,12 @@ RETURN CASE
 END;
 GRANT EXECUTE ON FUNCTION sys.babelfish_wait_resource(text, int, bigint, text, bool) TO PUBLIC;
 
+-- DBCC OPENTRAN: checks the database and the rights
+CREATE OR REPLACE FUNCTION sys.babelfish_dbcc_opentran_db(db text) RETURNS int
+AS 'babelfishpg_tsql', 'bbf_dbcc_opentran_db'
+LANGUAGE C STABLE STRICT PARALLEL SAFE;
+GRANT EXECUTE ON FUNCTION sys.babelfish_dbcc_opentran_db(text) TO PUBLIC;
+
 -- end: functions for running work
 
 create or replace view sys.sysprocesses as
@@ -1284,7 +1294,7 @@ select
   , case when w.wait_type is null then 0 else coalesce(e.wait_ms, 0) end::bigint as waittime
   , cast(coalesce(w.wait_type, 'MISCELLANEOUS') as sys.nchar(32)) as lastwaittype
   , cast(sys.babelfish_wait_resource(e.lock_type, coalesce(e.lock_dbid, t.database_id), e.lock_entity, e.lock_description, true) as sys.nchar(256)) as waitresource
-  , coalesce(t.database_id, 0)::int as dbid
+  , coalesce(t.database_id, 0)::smallint as dbid
   , sys.babelfish_login_user_id(a.usename, t.database_id) as uid
   , least(coalesce(e.session_cpu_ms, 0), 2147483647)::int as cpu
   , coalesce(e.session_reads + e.session_writes, 0)::bigint as physical_io
@@ -2678,7 +2688,7 @@ SELECT
   COALESCE(sys.babelfish_login_user_id(CAST(e.login AS name), d.database_id), 1) AS user_id,
   e.connection_id AS connection_id,
   e.blocker AS blocking_session_id,
-  w.wait_type AS wait_type,
+  CAST(w.wait_type AS sys.nvarchar(60)) AS wait_type,
   CAST(CASE WHEN w.wait_type IS NULL THEN 0 ELSE LEAST(e.wait_ms, 2147483647) END AS int) AS wait_time,
   CAST(COALESCE(w.wait_type, 'MISCELLANEOUS') AS sys.nvarchar(60)) AS last_wait_type,
   CAST(sys.babelfish_wait_resource(e.lock_type, COALESCE(e.lock_dbid, d.database_id), e.lock_entity, e.lock_description, false) AS sys.nvarchar(256)) AS wait_resource,
@@ -2770,7 +2780,7 @@ SELECT
   e.pid AS session_id,
   0 AS exec_context_id,
   e.wait_ms AS wait_duration_ms,
-  w.wait_type AS wait_type,
+  CAST(w.wait_type AS sys.nvarchar(60)) AS wait_type,
   CAST(CASE WHEN e.lock_type IS NOT NULL THEN pg_catalog.substring(pg_catalog.decode(r.id, 'hex'), 1, 8) END AS sys.varbinary(8)) AS resource_address,
   CAST(CASE WHEN b.blocker > 0 THEN sys.babelfish_task_address(b.blocker) END AS sys.varbinary(8)) AS blocking_task_address,
   b.blocker AS blocking_session_id,
@@ -2820,6 +2830,102 @@ SELECT
 FROM sys.babelfish_exec_status() e
 WHERE e.running;
 GRANT SELECT ON sys.dm_os_tasks TO PUBLIC;
+
+-- The transactions of the T-SQL sessions: those of BEGIN TRANSACTION, and the
+-- ones of a single statement while it runs, which have the name of its command.
+CREATE OR REPLACE VIEW sys.dm_tran_active_transactions AS
+SELECT
+  e.transaction_id AS transaction_id,
+  CAST(CASE WHEN (d.trancount > 0 AND NOT e.tran_internal) THEN COALESCE(e.tran_name, 'user_transaction') ELSE e.command END AS sys.nvarchar(32)) AS name,
+  CAST(e.xact_start AS sys.datetime) AS transaction_begin_time,
+  CASE WHEN (d.trancount > 0 AND NOT e.tran_internal) OR e.written THEN 1 ELSE 2 END AS transaction_type,
+  CAST(NULL AS sys.uniqueidentifier) AS transaction_uow,
+  2 AS transaction_state,
+  0 AS transaction_status,
+  CASE WHEN (d.trancount > 0 AND NOT e.tran_internal) THEN 258 WHEN e.written THEN 2 ELSE 0 END AS transaction_status2,
+  0 AS dtc_state,
+  0 AS dtc_status,
+  -1 AS dtc_isolation_level,
+  CAST(NULL AS sys.varbinary(128)) AS filestream_transaction_id
+FROM sys.babelfish_exec_status() e
+JOIN sys.tsql_stat_get_activity('sessions') d ON d.procid = e.pid
+WHERE e.transaction_id <> 0 AND e.xact_start IS NOT NULL;
+GRANT SELECT ON sys.dm_tran_active_transactions TO PUBLIC;
+
+CREATE OR REPLACE VIEW sys.dm_tran_session_transactions AS
+SELECT
+  e.pid AS session_id,
+  e.transaction_id AS transaction_id,
+  CAST(pg_catalog.int8send(e.transaction_id) AS sys.binary(8)) AS transaction_descriptor,
+  1 AS enlist_count,
+  CAST(CASE WHEN (d.trancount > 0 AND NOT e.tran_internal) THEN 1 ELSE 0 END AS sys.bit) AS is_user_transaction,
+  CAST(1 AS sys.bit) AS is_local,
+  CAST(0 AS sys.bit) AS is_enlisted,
+  CAST(0 AS sys.bit) AS is_bound,
+  GREATEST(d.trancount, 1) AS open_transaction_count
+FROM sys.babelfish_exec_status() e
+JOIN sys.tsql_stat_get_activity('sessions') d ON d.procid = e.pid
+WHERE e.transaction_id <> 0 AND ((d.trancount > 0 AND NOT e.tran_internal) OR e.written);
+GRANT SELECT ON sys.dm_tran_session_transactions TO PUBLIC;
+
+-- The amount of log of a transaction is not known: PostgreSQL does not count it.
+CREATE OR REPLACE VIEW sys.dm_tran_database_transactions AS
+SELECT
+  e.transaction_id AS transaction_id,
+  CAST(d.database_id AS int) AS database_id,
+  CAST(CASE WHEN e.written THEN e.xact_start END AS sys.datetime) AS database_transaction_begin_time,
+  CASE WHEN (d.trancount > 0 AND NOT e.tran_internal) OR e.written THEN 1 ELSE 2 END AS database_transaction_type,
+  CASE WHEN e.written THEN 4 ELSE 3 END AS database_transaction_state,
+  CASE WHEN e.written THEN 1 ELSE 0 END AS database_transaction_status,
+  256 AS database_transaction_status2,
+  CAST(0 AS bigint) AS database_transaction_log_record_count,
+  0 AS database_transaction_replicate_record_count,
+  CAST(0 AS bigint) AS database_transaction_log_bytes_used,
+  CAST(0 AS bigint) AS database_transaction_log_bytes_reserved,
+  0 AS database_transaction_log_bytes_used_system,
+  0 AS database_transaction_log_bytes_reserved_system,
+  CAST(NULL AS numeric(25, 0)) AS database_transaction_begin_lsn,
+  CAST(NULL AS numeric(25, 0)) AS database_transaction_last_lsn,
+  CAST(NULL AS numeric(25, 0)) AS database_transaction_most_recent_savepoint_lsn,
+  CAST(NULL AS numeric(25, 0)) AS database_transaction_commit_lsn,
+  CAST(NULL AS numeric(25, 0)) AS database_transaction_last_rollback_lsn,
+  CAST(NULL AS numeric(25, 0)) AS database_transaction_next_undo_lsn
+FROM sys.babelfish_exec_status() e
+JOIN sys.tsql_stat_get_activity('sessions') d ON d.procid = e.pid
+WHERE e.transaction_id <> 0;
+GRANT SELECT ON sys.dm_tran_database_transactions TO PUBLIC;
+
+-- The sequence numbers are the transaction ids of PostgreSQL.
+CREATE OR REPLACE VIEW sys.dm_tran_current_transaction AS
+SELECT
+  e.transaction_id AS transaction_id,
+  CAST(CASE WHEN s.is_snapshot THEN e.snapshot_xmin ELSE 0 END AS bigint) AS transaction_sequence_num,
+  CAST(CASE WHEN s.is_snapshot THEN 1 ELSE 0 END AS sys.bit) AS transaction_is_snapshot,
+  CAST(CASE WHEN s.is_snapshot THEN e.snapshot_xmin END AS bigint) AS first_snapshot_sequence_num,
+  CAST(CAST(pg_catalog.pg_snapshot_xmax(pg_catalog.pg_current_snapshot()) AS text) AS bigint) - 1 AS last_transaction_sequence_num,
+  CAST(CAST(pg_catalog.pg_snapshot_xmin(pg_catalog.pg_current_snapshot()) AS text) AS bigint) AS first_useful_sequence_num
+FROM sys.babelfish_exec_status() e
+JOIN sys.tsql_stat_get_activity('sessions') d ON d.procid = e.pid
+CROSS JOIN LATERAL (SELECT (d.trancount > 0 AND NOT e.tran_internal) AND d.transaction_isolation = 5 AS is_snapshot) s
+WHERE e.own;
+GRANT SELECT ON sys.dm_tran_current_transaction TO PUBLIC;
+
+-- Open transactions that keep old versions of rows from being removed.
+CREATE OR REPLACE VIEW sys.dm_tran_active_snapshot_database_transactions AS
+SELECT
+  e.transaction_id AS transaction_id,
+  e.snapshot_xmin AS transaction_sequence_num,
+  CAST(NULL AS bigint) AS commit_sequence_num,
+  e.pid AS session_id,
+  CAST(CASE WHEN d.transaction_isolation = 5 THEN 1 ELSE 0 END AS sys.bit) AS is_snapshot,
+  e.snapshot_xmin AS first_snapshot_sequence_num,
+  0 AS max_version_chain_traversed,
+  CAST(0 AS float) AS average_version_chain_traversed,
+  CAST(EXTRACT(EPOCH FROM pg_catalog.clock_timestamp() - e.xact_start) AS bigint) AS elapsed_time_seconds
+FROM sys.babelfish_exec_status() e
+JOIN sys.tsql_stat_get_activity('sessions') d ON d.procid = e.pid
+WHERE e.transaction_id <> 0 AND (d.trancount > 0 AND NOT e.tran_internal) AND e.snapshot_xmin IS NOT NULL;
+GRANT SELECT ON sys.dm_tran_active_snapshot_database_transactions TO PUBLIC;
 
 -- end: running work
 

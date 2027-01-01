@@ -130,6 +130,7 @@ PLtsql_stmt *makeExecBodyBatch(TSqlParser::Execute_body_batchContext *ctx);
 PLtsql_stmt *makeExecuteProcedure(ParserRuleContext *ctx, std::string call_type);
 PLtsql_stmt *makeInsertBulkStatement(TSqlParser::Dml_statementContext *ctx);
 PLtsql_stmt *makeDbccCheckidentStatement(TSqlParser::Dbcc_statementContext *ctx);
+PLtsql_stmt *makeDbccOpentranStatement(TSqlParser::Dbcc_statementContext *ctx);
 PLtsql_stmt *makeSetExplainModeStatement(TSqlParser::Set_statementContext *ctx, bool is_explain_only);
 PLtsql_expr *makeTsqlExpr(const std::string &fragment, bool addSelect);
 PLtsql_expr *makeTsqlExpr(ParserRuleContext *ctx, bool addSelect);
@@ -3001,6 +3002,8 @@ public:
 	{
 		if (ctx->CHECKIDENT())
         		graft(makeDbccCheckidentStatement(ctx), peekContainer());
+		else if (ctx->dbcc_command() && ctx->dbcc_command()->OPENTRAN())
+			graft(makeDbccOpentranStatement(ctx), peekContainer());
 
 		clear_rewritten_query_fragment();
 	}
@@ -7560,6 +7563,75 @@ makeExecuteProcedure(ParserRuleContext *ctx, std::string call_type)
 	std::string expr_query = ss.str();
 	result->expr = makeTsqlExpr(expr_query, false);
 
+	return (PLtsql_stmt *) result;
+}
+
+/* DBCC OPENTRAN [(database)] [WITH TABLERESULTS, NO_INFOMSGS]: a call of a procedure */
+PLtsql_stmt *
+makeDbccOpentranStatement(TSqlParser::Dbcc_statementContext *ctx)
+{
+	std::string database = "0";
+	bool table = false;
+	bool quiet = false;
+
+	if (ctx->expression_list())
+	{
+		if (ctx->expression_list()->expression().size() != 1)
+			throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR,
+				"Incorrect number of parameters specified for this DBCC statement.", getLineAndPos(ctx));
+		database = ::getFullText(ctx->expression_list());
+		if (database[0] == '@' || database.find('(') != std::string::npos)
+			throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+				"DBCC OPENTRAN with a variable or an expression for the database is not currently supported in Babelfish", getLineAndPos(ctx));
+		if (database.size() > 2 && (database[0] == 'N' || database[0] == 'n') && database[1] == '\'')
+			database = database.substr(1);
+		if (database.size() >= 2 && (database[0] == '\'' || database[0] == '"' || database[0] == '['))
+			database = database.substr(1, database.size() - 2);
+	}
+	if (ctx->dbcc_options())
+	{
+		for (auto option : ctx->dbcc_options()->ID())
+		{
+			std::string name = option->getText();
+
+			if (pg_strcasecmp(name.c_str(), "TABLERESULTS") == 0)
+				table = true;
+			else if (pg_strcasecmp(name.c_str(), "NO_INFOMSGS") == 0)
+				quiet = true;
+			else
+				throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR,
+					format_errmsg("'%s' is not a recognized option.", name.c_str()), getLineAndPos(ctx->dbcc_options()));
+		}
+	}
+
+	std::string literal = "'";
+	for (char c : database)
+	{
+		literal += c;
+		if (c == '\'')
+			literal += c;
+	}
+	literal += "'";
+
+	PLtsql_stmt_exec *result = (PLtsql_stmt_exec *) palloc0(sizeof(*result));
+	result->cmd_type = PLTSQL_STMT_EXEC;
+	result->lineno = getLineNo(ctx);
+	result->is_call = true;
+	result->return_code_dno = -1;
+	result->exec_sp_name_dno = -1;
+	result->schema_name = pstrdup("sys");
+	result->proc_name = pstrdup("babelfish_dbcc_opentran");
+	for (const std::string& arg : {literal, std::string(table ? "1" : "0"), std::string(quiet ? "1" : "0")})
+	{
+		tsql_exec_param *p = (tsql_exec_param *) palloc0(sizeof(*p));
+
+		p->varno = -1;
+		p->mode = FUNC_PARAM_IN;
+		p->expr = makeTsqlExpr(arg, true);
+		result->params = lappend(result->params, p);
+		result->paramno++;
+	}
+	result->expr = makeTsqlExpr("EXEC sys.babelfish_dbcc_opentran " + literal + (table ? ", 1" : ", 0") + (quiet ? ", 1" : ", 0"), false);
 	return (PLtsql_stmt *) result;
 }
 
