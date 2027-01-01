@@ -517,6 +517,7 @@ pe_send_ready_for_query(CommandDest dest)
 
 	/* Initialize the TDS backend information */
 	tdsstat_bestart();
+	TdsCountersLogin();
 
 	/* Push the error context */
 	tdserrcontext.callback = TdsErrorContextCallback;

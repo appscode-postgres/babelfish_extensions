@@ -8,6 +8,7 @@
 #include "pltsql-2.h"
 #include "pl_explain.h"
 #include "iterative_exec.h"
+#include "server_stats.h"
 #include "sp_configure.h"
 #include "dynastack.h"
 #include "table_variable_mvcc.h"
@@ -1717,6 +1718,11 @@ exec_stmt_iterative(PLtsql_execstate *estate, ExecCodes *exec_codes, ExecConfig_
 					estate->cur_error->number = exec_state_call_stack->error_data.error_number;
 					estate->cur_error->severity = exec_state_call_stack->error_data.error_severity;
 					estate->cur_error->state = exec_state_call_stack->error_data.error_state;
+
+					/* one that TRY has caught; the others are counted when they are sent */
+					bbf_count(bbf_counters(), BBF_SC_ERRORS, 1);
+					if (estate->cur_error->error->sqlerrcode == ERRCODE_LOCK_NOT_AVAILABLE)
+						bbf_count(bbf_counters(), BBF_SC_LOCK_TIMEOUTS, 1);
 
 					reset_spi_exec_context();
 

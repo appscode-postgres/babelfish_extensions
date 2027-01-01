@@ -57,6 +57,7 @@
 #include "src/include/tds_protocol.h"
 #include "src/include/tds_response.h"
 #include "src/include/faultinjection.h"
+#include "src/server_counters.h"
 #include "storage/proc.h"
 #include "utils/timeout.h"
 
@@ -445,6 +446,7 @@ GetTDSRequest(bool *resetProtocol)
 			TdsSetDbContext();
 			resetTdsConnectionFlag = false;
 			ResetTDSConnection();
+			TdsCount(BBF_SC_RESETS, 1);
 
 			TdsErrorContext->err_text = "Fetching TDS Request";
 			*resetProtocol = true;
@@ -569,6 +571,11 @@ ProcessTDSRequest(TDSRequest request)
 			request->reqType != TDS_REQUEST_ATTN)
 			TdsAttentionArm();
 
+		if (request->reqType == TDS_REQUEST_SP_NUMBER || request->reqType == TDS_REQUEST_SQL_BATCH)
+			TdsCount(BBF_SC_BATCHES, 1);
+		else if (request->reqType == TDS_REQUEST_ATTN)
+			TdsCount(BBF_SC_ATTENTIONS, 1);
+
 		switch (request->reqType)
 		{
 			case TDS_REQUEST_SP_NUMBER:
@@ -657,6 +664,8 @@ ProcessTDSRequest(TDSRequest request)
 		TdsSendDone(token_type, TDS_DONE_ERROR, command_type, 0);
 	}
 	PG_END_TRY();
+
+	TdsCountersSend();
 }
 
 void

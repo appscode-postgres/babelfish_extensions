@@ -126,6 +126,8 @@ PLtsql_stmt *makeExecBodyBatch(TSqlParser::Execute_body_batchContext *ctx);
 PLtsql_stmt *makeExecuteProcedure(ParserRuleContext *ctx, std::string call_type);
 PLtsql_stmt *makeInsertBulkStatement(TSqlParser::Dml_statementContext *ctx);
 PLtsql_stmt *makeDbccCheckidentStatement(TSqlParser::Dbcc_statementContext *ctx);
+extern bool is_dbcc_sqlperf_logspace(TSqlParser::Dbcc_statementContext *ctx);
+PLtsql_stmt *makeDbccLogspaceStatement(TSqlParser::Dbcc_statementContext *ctx);
 PLtsql_stmt *makeSetExplainModeStatement(TSqlParser::Set_statementContext *ctx, bool is_explain_only);
 PLtsql_expr *makeTsqlExpr(const std::string &fragment, bool addSelect);
 PLtsql_expr *makeTsqlExpr(ParserRuleContext *ctx, bool addSelect);
@@ -2852,6 +2854,8 @@ public:
 	{
 		if (ctx->CHECKIDENT())
         		graft(makeDbccCheckidentStatement(ctx), peekContainer());
+		else if (is_dbcc_sqlperf_logspace(ctx))
+			graft(makeDbccLogspaceStatement(ctx), peekContainer());
 
 		clear_rewritten_query_fragment();
 	}
@@ -7403,6 +7407,33 @@ makeExecuteProcedure(ParserRuleContext *ctx, std::string call_type)
 	result->expr = makeTsqlExpr(expr_query, false);
 
 	return (PLtsql_stmt *) result;
+}
+
+/* DBCC SQLPERF(LOGSPACE) [WITH NO_INFOMSGS], the only form of SQLPERF that is supported */
+bool
+is_dbcc_sqlperf_logspace(TSqlParser::Dbcc_statementContext *ctx)
+{
+	return ctx->dbcc_command() && ctx->dbcc_command()->SQLPERF() && ctx->expression_list() &&
+		pg_strcasecmp(::getFullText(ctx->expression_list()).c_str(), "LOGSPACE") == 0 &&
+		(!ctx->dbcc_options() || pg_strcasecmp(::getFullText(ctx->dbcc_options()).c_str(), "NO_INFOMSGS") == 0);
+}
+
+/* It returns rows, also into INSERT ... EXEC, so it is executed as a procedure */
+PLtsql_stmt*
+makeDbccLogspaceStatement(TSqlParser::Dbcc_statementContext *ctx)
+{
+	PLtsql_stmt_exec *stmt = (PLtsql_stmt_exec *) palloc0(sizeof(*stmt));
+	const char *proc_name = ctx->dbcc_options() ? "sp_babelfish_logspace" : "sp_babelfish_logspace_with_message";
+
+	stmt->cmd_type = PLTSQL_STMT_EXEC;
+	stmt->lineno = getLineNo(ctx);
+	stmt->is_call = true;
+	stmt->return_code_dno = -1;
+	stmt->exec_sp_name_dno = -1;
+	stmt->schema_name = pstrdup("sys");
+	stmt->proc_name = pstrdup(proc_name);
+	stmt->expr = makeTsqlExpr(std::string("EXEC sys.") + proc_name, false);
+	return (PLtsql_stmt *) stmt;
 }
 
 PLtsql_stmt*

@@ -1694,8 +1694,11 @@ is_classic_catalog(const char *name)
 	    ((len == 12) &&  (pg_strncasecmp(name, "syslanguages", len) == 0)) ||
 	    ((len ==  9) &&  (pg_strncasecmp(name, "syslogins", len) == 0)) ||
 	    ((len == 12) &&  (pg_strncasecmp(name, "sysprocesses", len) == 0)) ||
+	    ((len == 11) &&  (pg_strncasecmp(name, "sysaltfiles", len) == 0)) ||
+	    ((len == 11) &&  (pg_strncasecmp(name, "sysperfinfo", len) == 0)) ||
                          
 	    // DB-specific classic catalogs
+	    ((len ==   8) && (pg_strncasecmp(name, "sysfiles", len) == 0)) ||
 	    ((len ==  10) && (pg_strncasecmp(name, "syscolumns", len) == 0)) ||
 	    ((len ==  14) && (pg_strncasecmp(name, "sysforeignkeys", len) == 0)) ||
 	    ((len ==  10) && (pg_strncasecmp(name, "sysindexes", len) == 0)) ||
@@ -1712,16 +1715,13 @@ is_classic_catalog(const char *name)
  * impact performance.
  *
  * Instance-wide catalogs:
-		sysaltfiles
 		syscacheobjects
 		sysdevices
 		sysfilegroups
-		sysfiles
 		syslockinfo
 		syslocks
 		sysoledbusers
 		sysopentapes
-		sysperfinfo
 		sysremotelogins
 		sysservers
 
