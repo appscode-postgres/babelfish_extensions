@@ -34,12 +34,15 @@ What the unmodified applications needed is fixed in the extensions; what is stil
 | Gap | Effect |
 |---|---|
 | `SERIALIZABLE` maps to PostgreSQL serializable (`isolation_level_serializable = pg_isolation` in entrypoint.sh) | No blocking on range locks. Conflicts fail with 40001, reported as error 1205 (severity 13), at the write or at COMMIT. SQL Server would wait, and only deadlock on a cycle. SSI can also abort transactions SQL Server would have serialized. Clients must retry (EF Core and SqlClient treat 1205 as transient). `REPEATABLE READ` is still rejected. |
-| RESETCONSKIPTRAN (pooled connection reused inside a transaction) | Accepted, but only the session properties are reset, not SET options or temp tables. |
+| RESETCONSKIPTRAN (pooled connection handed on inside the transaction it is enlisted in) | The transaction stays. Reset: SET options and session properties (RESET ALL, verified with `SET DATEFIRST`), and the `#temp` tables that were created before the transaction began (this part is not covered by a test: SqlClient always resets a pooled connection with a full RESETCON before it enlists it). Not reset: `#temp` tables created by the transaction itself, prepared statements, open cursors and portals, application locks, and the database context (`USE`). |
 | `SqlBulkCopy` with `FIRE_TRIGGERS` | Option is ignored, triggers do not fire for the bulk rows (no message is sent to the client). |
 | `SqlBulkCopy` into `#temp` tables | Fails: sp_tablecollations_100 cannot see Babelfish temp tables. |
 | Bulk copy destination column whose name contains `]` | Syntax error in INSERT BULK. |
 | `ALTER DATABASE ... COLLATE` | Only on a database without objects (as for Gitea); otherwise an error. sys.databases still shows the internal lowercase name, DATABASEPROPERTYEX and SERVERPROPERTY show the SQL Server spelling. |
-| `ALTER TABLE ... ADD col ... DEFAULT x` (nullable column, no `WITH VALUES`) | Existing rows get the default, SQL Server leaves them NULL. `WITH VALUES` is accepted and is what PostgreSQL always does. |
+| Constraint names | `sys.indexes`, `sys.stats` and `sp_statistics` show a PRIMARY KEY or UNIQUE constraint with the spelling of the statement. `sys.key_constraints` and `sys.objects` still show the lower case name PostgreSQL keeps, and so does every CHECK and FOREIGN KEY constraint. Unnamed constraints get PostgreSQL names (`t_pkey`), not `PK__t__hash`. Table names are lower case in `sys.tables` and OBJECT_NAME (unchanged from the base image). |
+| Defaults | `sys.default_constraints` and `syscomments` show `((5))` and `('x')` for numeric and string literals. Any other expression is shown as the backend prints it, without the outer parentheses SQL Server adds (`getdate()` instead of `(getdate())`). |
+| `CLUSTERED` | Only the statements tell which index is clustered (index ids, type, `HEAP` row, sp_statistics); tables are still stored as PostgreSQL heaps. Inline `INDEX x CLUSTERED` in CREATE TABLE and table types do not record it. Creating a second clustered index is not an error (SQL Server refuses it). |
+| `sys.databases.is_broker_enabled` | 0; SQL Server reports 1 for a new database, but there is no Service Broker. |
 | `sys.databases.physical_database_name`, `sys.stats` | physical_database_name is NULL. sys.stats lists only index statistics (no auto or user created statistics). |
 
 ## Totals
