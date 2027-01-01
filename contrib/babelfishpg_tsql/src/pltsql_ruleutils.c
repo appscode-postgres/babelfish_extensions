@@ -760,8 +760,17 @@ tsql_get_constraintdef_worker(Oid constraintId, bool fullCommand,
 				break;
 			}
 		default:
-			elog(ERROR, "invalid constraint type \"%c\"", conForm->contype);
-			break;
+
+			/*
+			 * PostgreSQL 18 stores NOT NULL as a constraint of type 'n', and
+			 * the callers cannot promise the planner never evaluates this
+			 * function on such a row before its filter (sysobjects, and so
+			 * Gitea on every restart, failed with "invalid constraint type").
+			 * These constraints have no T-SQL definition: return NULL.
+			 */
+			systable_endscan(scandesc);
+			table_close(relation, AccessShareLock);
+			return NULL;
 	}
 
 	/* Cleanup */
