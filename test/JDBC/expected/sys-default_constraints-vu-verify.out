@@ -2,7 +2,6 @@ SELECT definition FROM sys.default_constraints where name LIKE '%sys_default_con
 GO
 ~~START~~
 nvarchar
-50
 ~~END~~
 
 
@@ -18,10 +17,8 @@ SELECT definition FROM sys.default_constraints where name LIKE '%sys_default_def
 GO
 ~~START~~
 nvarchar
-'42'
-0
-1
-50
+((0))
+((1))
 getdate()
 ~~END~~
 
