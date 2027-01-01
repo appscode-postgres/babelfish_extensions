@@ -27,6 +27,21 @@ Measured on Babelfish 6.1.0 (engine `BABEL_6_1_STABLE__PG_18_4`, extensions `BAB
 
 Nothing here was fixed in the engine. The real Orion schema was not available, so a probe is **documented** only when the SolarWinds 2026.4 documentation states the dependency (three databases, case-insensitive collation, SQL Server 2017 to 2025, SQL CLR procedures, columnstore recommended, Simple recovery, sysadmin-like wizard login, .NET SqlClient). Everything else is **assumed**: a feature an application of this kind plausibly uses. Do not read an assumed FAIL as "Orion breaks".
 
+## Application compatibility notes (Gitea 29, Keycloak 26.8, nopCommerce, solarwinds-apps branch)
+
+What the unmodified applications needed is fixed in the extensions; what is still different from SQL Server:
+
+| Gap | Effect |
+|---|---|
+| `SERIALIZABLE` maps to PostgreSQL serializable (`isolation_level_serializable = pg_isolation` in entrypoint.sh) | No blocking on range locks. Conflicts fail with 40001, reported as error 1205 (severity 13), at the write or at COMMIT. SQL Server would wait, and only deadlock on a cycle. SSI can also abort transactions SQL Server would have serialized. Clients must retry (EF Core and SqlClient treat 1205 as transient). `REPEATABLE READ` is still rejected. |
+| RESETCONSKIPTRAN (pooled connection reused inside a transaction) | Accepted, but only the session properties are reset, not SET options or temp tables. |
+| `SqlBulkCopy` with `FIRE_TRIGGERS` | Option is ignored, triggers do not fire for the bulk rows (no message is sent to the client). |
+| `SqlBulkCopy` into `#temp` tables | Fails: sp_tablecollations_100 cannot see Babelfish temp tables. |
+| Bulk copy destination column whose name contains `]` | Syntax error in INSERT BULK. |
+| `ALTER DATABASE ... COLLATE` | Only on a database without objects (as for Gitea); otherwise an error. sys.databases still shows the internal lowercase name, DATABASEPROPERTYEX and SERVERPROPERTY show the SQL Server spelling. |
+| `ALTER TABLE ... ADD col ... DEFAULT x` (nullable column, no `WITH VALUES`) | Existing rows get the default, SQL Server leaves them NULL. `WITH VALUES` is accepted and is what PostgreSQL always does. |
+| `sys.databases.physical_database_name`, `sys.stats` | physical_database_name is NULL. sys.stats lists only index statistics (no auto or user created statistics). |
+
 ## Totals
 
 | Run | PASS | FAIL | IGNORED | total |
