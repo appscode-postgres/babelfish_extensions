@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Times the catalog views installers and ORMs query thousands of times
 # (sys.indexes, sys.index_columns, sys.stats, sys.partitions, sys.columns,
-# sp_statistics, INFORMATION_SCHEMA.COLUMNS) on a database with 1200 tables and
+# sp_statistics, INFORMATION_SCHEMA.COLUMNS, and the two queries that xorm
+# (Gitea) runs for each table at every start) on a database with 1200 tables and
 # 3600 indexes. Run it against two images and compare the lines: none may be
 # slower than the base by more than noise.
 #
@@ -32,3 +33,5 @@ t "sp_statistics" "EXEC sp_statistics 'T1_5';"
 t "columns one" "SELECT @n=COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID('dbo.T1_5');"
 t "columns all" "SELECT @n=COUNT(*) FROM sys.columns;"
 t "INFORMATION_SCHEMA.COLUMNS" "SELECT @n=COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS;"
+t "xorm columns" "SELECT @n=COUNT(q.n) FROM (SELECT a.name n, b.name ctype, a.max_length, a.precision, a.scale, a.is_nullable, c.text, ISNULL(p.is_primary_key, 0) pk, a.is_identity, a.collation_name, CAST(ep.value AS nvarchar(max)) comment FROM sys.columns a LEFT JOIN sys.types b ON a.user_type_id=b.user_type_id LEFT JOIN sys.extended_properties ep ON ep.class=1 AND ep.major_id=a.object_id AND ep.minor_id=a.column_id AND ep.name='MS_Description' LEFT JOIN sys.syscomments c ON a.default_object_id=c.id LEFT JOIN (SELECT i.object_id, ic.column_id, i.is_primary_key FROM sys.indexes i LEFT JOIN sys.index_columns ic ON ic.object_id=i.object_id AND ic.index_id=i.index_id WHERE i.is_primary_key=1) p ON p.object_id=a.object_id AND p.column_id=a.column_id WHERE a.object_id=OBJECT_ID('dbo.T1_5')) q;"
+t "xorm indexes" "SELECT @n=COUNT(c.name) FROM sys.indexes i JOIN sys.index_columns ic ON i.object_id=ic.object_id AND i.index_id=ic.index_id JOIN sys.columns c ON i.object_id=c.object_id AND ic.column_id=c.column_id WHERE i.type_desc='NONCLUSTERED' AND OBJECT_NAME(i.object_id)='T1_5';"
