@@ -271,12 +271,38 @@ set_search_path_for_user_schema(const char *db_name, const char *user)
 }
 
 /*
+ * A reused connection must not show the session context of its previous user,
+ * read-only keys included: applications keep the user or the tenant there.
+ * SQL Server clears it on sp_reset_connection.
+ */
+static void
+reset_session_context(void)
+{
+	HASH_SEQ_STATUS status;
+	SessionCxtEntry *entry;
+
+	if (session_context_table == NULL)
+		return;
+
+	hash_seq_init(&status, session_context_table);
+	while ((entry = (SessionCxtEntry *) hash_seq_search(&status)) != NULL)
+	{
+		if (entry->value)
+			pfree(entry->value);
+		entry->value = NULL;
+	}
+	hash_destroy(session_context_table);
+	session_context_table = NULL;
+}
+
+/*
  * Wrapper function to reset the session properties and cached batch
  * incase of a reset connection.
  */
 void
 reset_session_properties(void)
 {
+	reset_session_context();
 	reset_cached_batch();
 	reset_cached_cursor();
 	reset_cached_xml_handle();
