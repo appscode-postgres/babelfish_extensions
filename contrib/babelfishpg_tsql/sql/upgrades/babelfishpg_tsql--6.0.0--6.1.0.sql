@@ -1400,6 +1400,9 @@ BEGIN
 		RETURN 1;
 	END
 	EXEC sys.babelfish_refresh_module @id, N'view';
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
 	DECLARE @def nvarchar(max) = OBJECT_DEFINITION(@id);
 	IF @def IS NULL
 		RETURN 0;
@@ -1426,11 +1429,27 @@ BEGIN
 			BREAK;
 	END
 	DECLARE @rest nvarchar(max) = SUBSTRING(@def, @start, LEN(@def));
-	DECLARE @pos int = PATINDEX(N'%[^a-zA-Z_]view[^a-zA-Z_0-9]%', N' ' + @rest);
+	DECLARE @pos int = PATINDEX(N'%[^a-zA-Z_]' + @keyword + N'[^a-zA-Z_0-9]%', N' ' + @rest);
 	IF @pos = 0
 		RETURN 0;
 	DECLARE @sql nvarchar(max) = N'ALTER ' + SUBSTRING(@rest, @pos, LEN(@rest));
 	EXEC sp_executesql @sql;
+	RETURN 0;
+END;
+$$;
+
+CREATE OR REPLACE PROCEDURE sys.sp_refreshview(IN "@viewname" sys.nvarchar(776))
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+	DECLARE @id int = OBJECT_ID(@viewname, N'V');
+	IF @id IS NULL
+	BEGIN
+		DECLARE @msg nvarchar(400) = FORMATMESSAGE('The object ''%s'' does not exist in database ''%s'' or is invalid for this operation.', @viewname, DB_NAME());
+		RAISERROR(@msg, 16, 1);
+		RETURN 1;
+	END
+	EXEC sys.babelfish_refresh_module @id, N'view';
 	RETURN 0;
 END;
 $$;
