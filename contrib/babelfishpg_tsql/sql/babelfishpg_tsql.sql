@@ -3965,17 +3965,12 @@ GRANT EXECUTE ON PROCEDURE sys.sp_helplogins TO PUBLIC;
 -- sp_refreshview: SQL Server binds "SELECT *" of a view when the view is
 -- created, and this procedure binds it again. The view is created again from
 -- its text with ALTER VIEW, which keeps its permissions.
-CREATE OR REPLACE PROCEDURE sys.sp_refreshview(IN "@viewname" sys.nvarchar(776))
+-- Binds the "SELECT *" of a view or a function again: the module is created
+-- again from its text with ALTER, which keeps its permissions.
+CREATE OR REPLACE PROCEDURE sys.babelfish_refresh_module(IN "@id" sys.int, IN "@keyword" sys.nvarchar(20))
 LANGUAGE 'pltsql'
 AS $$
 BEGIN
-	DECLARE @id int = OBJECT_ID(@viewname, N'V');
-	IF @id IS NULL
-	BEGIN
-		DECLARE @msg nvarchar(400) = FORMATMESSAGE('The object ''%s'' does not exist in database ''%s'' or is invalid for this operation.', @viewname, DB_NAME());
-		RAISERROR(@msg, 16, 1);
-		RETURN 1;
-	END
 	DECLARE @def nvarchar(max) = OBJECT_DEFINITION(@id);
 	IF @def IS NULL
 		RETURN 0;
@@ -4002,7 +3997,7 @@ BEGIN
 			BREAK;
 	END
 	DECLARE @rest nvarchar(max) = SUBSTRING(@def, @start, LEN(@def));
-	DECLARE @pos int = PATINDEX(N'%[^a-zA-Z_]view[^a-zA-Z_0-9]%', N' ' + @rest);
+	DECLARE @pos int = PATINDEX(N'%[^a-zA-Z_]' + @keyword + N'[^a-zA-Z_0-9]%', N' ' + @rest);
 	IF @pos = 0
 		RETURN 0;
 	DECLARE @sql nvarchar(max) = N'ALTER ' + SUBSTRING(@rest, @pos, LEN(@rest));
@@ -4010,10 +4005,26 @@ BEGIN
 	RETURN 0;
 END;
 $$;
+
+CREATE OR REPLACE PROCEDURE sys.sp_refreshview(IN "@viewname" sys.nvarchar(776))
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+	DECLARE @id int = OBJECT_ID(@viewname, N'V');
+	IF @id IS NULL
+	BEGIN
+		DECLARE @msg nvarchar(400) = FORMATMESSAGE('The object ''%s'' does not exist in database ''%s'' or is invalid for this operation.', @viewname, DB_NAME());
+		RAISERROR(@msg, 16, 1);
+		RETURN 1;
+	END
+	EXEC sys.babelfish_refresh_module @id, N'view';
+	RETURN 0;
+END;
+$$;
 GRANT EXECUTE ON PROCEDURE sys.sp_refreshview(sys.nvarchar) TO PUBLIC;
 
--- sp_refreshsqlmodule: the body of a procedure, function or trigger is bound
--- when it runs, so only a view has something to refresh.
+-- sp_refreshsqlmodule: the body of a procedure or trigger is bound when it
+-- runs, so only a view or a function has something to refresh.
 CREATE OR REPLACE PROCEDURE sys.sp_refreshsqlmodule(IN "@name" sys.nvarchar(776), IN "@namespace" sys.nvarchar(20) DEFAULT NULL)
 LANGUAGE 'pltsql'
 AS $$
@@ -4031,7 +4042,9 @@ BEGIN
 		RETURN 1;
 	END
 	IF @type = 'V'
-		EXEC sys.sp_refreshview @name;
+		EXEC sys.babelfish_refresh_module @id, N'view';
+	ELSE IF @type IN ('FN', 'IF', 'TF')
+		EXEC sys.babelfish_refresh_module @id, N'function';
 	RETURN 0;
 END;
 $$;
