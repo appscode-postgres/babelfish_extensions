@@ -12,11 +12,17 @@
  * session that are not in there yet are kept in memory and are added here, so
  * a session sees its own changes at once, those of an open transaction too.
  *
- * The counter is not right in two cases.  A session sends its changes when it is
- * idle and at most once per second, so those of other sessions come late.  And
- * the statistics are lost in a crash, and with pg_stat_reset(): after that the
- * counter starts at 0 for a table that has rows.  It is right again after the
- * next VACUUM or ANALYZE, also an automatic one.  Until then the rows are
+ * The counter is not right in three cases.
+ *
+ * A session sends its changes when it is idle and at most once per second, so
+ * those of other sessions come late.
+ *
+ * It can stay wrong by a few rows, see counter_is_consistent(): a small table is
+ * counted then.
+ *
+ * And the statistics are lost in a crash, and with pg_stat_reset(): after that
+ * the counter starts at 0 for a table that has rows.  It is right again after
+ * the next VACUUM or ANALYZE, also an automatic one.  Until then the rows are
  * estimated from the size of the file, see table_rows().
  *
  * No function here waits for a lock: a monitoring query must not hang because
@@ -254,6 +260,25 @@ probe_rows(Oid relid)
 }
 
 /*
+ * Do the counters of the table agree with each other?  The counter of live rows
+ * is not allowed to be negative: if one session inserts a row, and another
+ * deletes it and sends that first, 0 - 1 + 1 is 1, and stays so.  An ANALYZE
+ * sees committed rows that their session has yet to send, which are added once
+ * more afterwards.  Without such an accident live rows are the inserted minus the
+ * deleted ones, and dead rows the updated and deleted ones, or nothing has
+ * changed since the last ANALYZE.  A rollback looks like an accident too, as the
+ * counters of inserted and deleted rows include what was rolled back.
+ */
+static bool
+counter_is_consistent(PgStat_StatTabEntry *shared)
+{
+	if (shared->analyze_count + shared->autoanalyze_count > 0)
+		return shared->mod_since_analyze == 0;
+	return shared->live_tuples == shared->tuples_inserted - shared->tuples_deleted &&
+		shared->dead_tuples == shared->tuples_updated + shared->tuples_deleted;
+}
+
+/*
  * The number of rows of one table, see the head of the file.
  */
 static int64
@@ -266,6 +291,7 @@ table_rows(Oid relid, HeapTuple classtup)
 	int			save_consistency = pgstat_fetch_consistency;
 	int64		live = 0;
 	bool		complete = false;
+	bool		consistent = true;
 	int64		pages;
 	double		rows;
 
@@ -280,6 +306,7 @@ table_rows(Oid relid, HeapTuple classtup)
 	if (shared != NULL)
 	{
 		live = shared->live_tuples;
+		consistent = counter_is_consistent(shared);
 		/* each of these has set the counter to what it found in the table */
 		complete = (shared->vacuum_count + shared->autovacuum_count + shared->analyze_count + shared->autoanalyze_count) > 0;
 	}
@@ -319,7 +346,7 @@ table_rows(Oid relid, HeapTuple classtup)
 		pfree(to_free);
 
 	complete = complete || stats_since_creation(classtup);
-	if (live > 0 && complete)
+	if (live > 0 && complete && consistent)
 		return live;
 
 	/* A table without pages is empty, whatever the counter says. */
@@ -327,10 +354,14 @@ table_rows(Oid relid, HeapTuple classtup)
 	if (pages == 0)
 		return 0;
 
+	/* wrong by a few rows at most, that does not matter for a large table */
+	if (live > 0 && complete && pages > PROBE_PAGES)
+		return live;
+
 	/*
-	 * The statistics were lost, or they say that the table is empty, which may
-	 * only mean that another session has not sent its rows yet.  Look at the
-	 * table: a small one is counted, of a large one a few pages are.
+	 * The statistics were lost or are not right, or they say that the table is
+	 * empty, which may only mean that another session has not sent its rows yet.
+	 * Look at the table: a small one is counted, of a large one a few pages are.
 	 */
 	rows = probe_rows(relid);
 
