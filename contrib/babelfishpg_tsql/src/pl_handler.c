@@ -327,6 +327,62 @@ pltsql_nextval_hook_type prev_pltsql_nextval_hook = NULL;
 pltsql_resetcache_hook_type prev_pltsql_resetcache_hook = NULL;
 pltsql_setval_hook_type prev_pltsql_setval_hook = NULL;
 
+/*
+ * Babelfish names every index <index><table><md5(index)> (truncated), so the
+ * name depends on the table.  After the table is renamed the old names remain,
+ * and DROP INDEX <index> ON <new table> computes a name that does not exist
+ * (Keycloak renames CLIENT_TEMPLATE_ROLE_MAPPING and then drops its indexes).
+ * Rename the indexes that carry the old table's name to the new table's.
+ */
+static void
+bbf_rename_table_indexes(RenameStmt *stmt)
+{
+	Oid			relid;
+	List	   *indexes;
+	ListCell   *lc;
+	RangeVar   *newrv;
+
+	if (stmt->relation == NULL || stmt->newname == NULL)
+		return;
+	newrv = makeRangeVar(stmt->relation->schemaname, stmt->newname, -1);
+	relid = RangeVarGetRelid(newrv, NoLock, true);
+	if (!OidIsValid(relid))
+		return;
+
+	{
+		Relation	trel = relation_open(relid, AccessShareLock);
+
+		indexes = RelationGetIndexList(trel);
+		relation_close(trel, NoLock);
+	}
+	foreach(lc, indexes)
+	{
+		Oid			indexoid = lfirst_oid(lc);
+		char	   *cur = get_rel_name(indexoid);
+		int			curlen;
+
+		if (cur == NULL)
+			continue;
+		curlen = strlen(cur);
+		for (int l = 1; l < curlen; l++)
+		{
+			char	   *orig = pnstrdup(cur, l);
+			char	   *old_name = construct_unique_index_name(orig, stmt->relation->relname);
+
+			if (strcmp(old_name, cur) == 0)
+			{
+				char	   *new_name = construct_unique_index_name(orig, stmt->newname);
+
+				if (strcmp(new_name, cur) != 0 &&
+					!OidIsValid(get_relname_relid(new_name, get_rel_namespace(indexoid))))
+					RenameRelationInternal(indexoid, new_name, true, true);
+				break;
+			}
+		}
+	}
+	list_free(indexes);
+}
+
 static void
 set_procid(Oid oid)
 {
@@ -4950,6 +5006,8 @@ bbf_ProcessUtility(PlannedStmt *pstmt,
 					bbf_rename_handle_partitioned_table(stmt);
 				if (sql_dialect == SQL_DIALECT_TSQL)
 				{
+					if (stmt->renameType == OBJECT_TABLE)
+						bbf_rename_table_indexes(stmt);
 					rename_update_bbf_catalog(stmt);
 					/* Clean up. Restore previous state. */
 					return;
