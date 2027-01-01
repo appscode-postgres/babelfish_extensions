@@ -4367,8 +4367,18 @@ tsql_CreateFunctionStmt:
 				}
 		;
 
+/*
+ * ALTER, or CREATE OR ALTER: the latter creates the procedure or function when
+ * there is none of that name, and is the same as ALTER otherwise. $$ says
+ * which one it was; the "or_alter" option tells ProcessUtility.
+ */
+tsql_alter_kw:
+			TSQL_ALTER					{ $$ = false; }
+			| CREATE OR TSQL_ALTER		{ $$ = true; }
+		;
+
 tsql_AlterFunctionStmt:
-			TSQL_ALTER proc_keyword tsql_func_name tsql_createproc_args
+			tsql_alter_kw proc_keyword tsql_func_name tsql_createproc_args
 			tsql_createfunc_options AS tokens_remaining
 				{
 					ObjectWithArgs *owa = makeNode(ObjectWithArgs);
@@ -4386,9 +4396,11 @@ tsql_AlterFunctionStmt:
 					n->objtype = OBJECT_PROCEDURE;
 					n->func = owa;
 					n->actions = list_concat(list_make3(lang, body, location), $5); // piggy-back on actions to just put the new proc body instead
+					if ($1)
+						n->actions = lappend(n->actions, makeDefElem("or_alter", (Node *) makeBoolean(true), @1));
 					$$ = (Node *) n;
 				}
-			| TSQL_ALTER FUNCTION func_name tsql_createfunc_args
+			| tsql_alter_kw FUNCTION func_name tsql_createfunc_args
 			  RETURNS func_return tsql_createfunc_options opt_as tokens_remaining
 				{
 					ObjectWithArgs *owa = makeNode(ObjectWithArgs);
@@ -4414,9 +4426,11 @@ tsql_AlterFunctionStmt:
 					n->objtype = OBJECT_PROCEDURE; /* Set as proc to avoid psql alter func impl */
 					n->func = owa;
 					n->actions = list_concat(list_make5(lang, body, location, vol, ret), $7); // piggy-back on actions to just put the new proc body instead
+					if ($1)
+						n->actions = lappend(n->actions, makeDefElem("or_alter", (Node *) makeBoolean(true), @1));
 					$$ = (Node *) n;
 				}
-			| TSQL_ALTER FUNCTION func_name tsql_createfunc_args
+			| tsql_alter_kw FUNCTION func_name tsql_createfunc_args
 			  RETURNS TABLE opt_as tokens_remaining
 				{
 					ObjectWithArgs *owa = makeNode(ObjectWithArgs);
@@ -4450,11 +4464,18 @@ tsql_AlterFunctionStmt:
 					n->objtype = OBJECT_PROCEDURE; /* Set as proc to avoid psql alter func impl */
 					n->func = owa;
 					n->actions = list_make4(lang, body, location, ret); // piggy-back on actions to just put the new proc body instead
+					if ($1)
+						n->actions = lappend(n->actions, makeDefElem("or_alter", (Node *) makeBoolean(true), @1));
 					$$ = (Node *)n;
 				}
-			| TSQL_ALTER FUNCTION func_name tsql_createfunc_args
+			| tsql_alter_kw FUNCTION func_name tsql_createfunc_args
               RETURNS param_name TABLE '(' OptTableElementList ')' opt_as tokens_remaining
                 {
+					if ($1)
+						ereport(ERROR,
+								(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+								 errmsg("CREATE OR ALTER FUNCTION is not supported for a multi-statement table-valued function in Babelfish. Use CREATE or ALTER."),
+								 parser_errposition(@1)));
 					$$ = buildTsqlMultiLineTvfNode(@1, false, $3, @3, $4, $6, @7, $9, $12, @12, true, yyscanner);
                 }
 		;

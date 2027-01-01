@@ -26,7 +26,7 @@
 %type <list> tsql_login_option_list1 tsql_login_option_list2 tsql_windows_options_list tsql_login_sources
 %type <list> tsql_alter_login_option_list
 %type <defelt> tsql_login_option_elem tsql_alter_login_option_elem tsql_windows_options
-%type <boolean> tsql_enable_disable
+%type <boolean> tsql_enable_disable tsql_alter_kw
 %type <defelt> tsql_create_user_options tsql_alter_user_options
 %type <str> tsql_create_user_login
 %type <list> tsql_createfunc_options tsql_createfunc_opt_list tsql_IsolationLevel
