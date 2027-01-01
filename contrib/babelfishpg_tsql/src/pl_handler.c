@@ -3030,65 +3030,6 @@ bbf_drop_views_for_alter_type(Node *parsetree)
 		"  (SELECT string_agg(quote_ident(split_part(o, '=', 1)) || ' = ' || quote_literal(substr(o, position('=' in o) + 1)), ', ')"
 		"     FROM unnest(c.reloptions) o),"
 		"  pg_catalog.pg_get_viewdef(c.oid, false),"
-		"  (SELECT string_agg(format('GRANT %%s ON %%s TO %%s%%s', x.privilege_type, format('%%I.%%I', n.nspname, c.relname),"
-		"     CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_catalog.pg_get_userbyid(x.grantee)) END,"
-		"     CASE WHEN x.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END), '; ')"
-		"    FROM pg_catalog.aclexplode(c.relacl) x WHERE x.grantee <> c.relowner),"
-		"  EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgrelid = c.oid AND NOT t.tgisinternal)"
-		" FROM (SELECT view_oid, max(lvl) AS lvl FROM dep GROUP BY view_oid) v JOIN pg_catalog.pg_class c ON c.oid = v.view_oid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace"
-		" ORDER BY v.lvl, c.oid",
-		relid, nums.data);
-
-	/* pg_get_viewdef gives the query of a T-SQL view only in the PostgreSQL dialect */
-	old_dialect = pstrdup(GetConfigOption("babelfishpg_tsql.sql_dialect", false, true));
-	set_config_option("babelfishpg_tsql.sql_dialect", "postgres", PGC_USERSET, PGC_S_SESSION, GUC_ACTION_SAVE, true, 0, false);
-	if (SPI_connect() != SPI_OK_CONNECT)
-		elog(ERROR, "SPI_connect() failed while looking for the views of a table");
-	if (SPI_execute(query.data, true, 0) < 0)
-		elog(ERROR, "could not look for the views of a table");
-
-	for (i = 0; i < SPI_processed; i++)
-	{
-		HeapTuple	row = SPI_tuptable->vals[i];
-		TupleDesc	td = SPI_tuptable->tupdesc;
-		MemoryContext oldcxt = MemoryContextSwitchTo(callercxt);
-		BbfSavedView *v = palloc0(sizeof(BbfSavedView));
-		char	   *relkind = SPI_getvalue(row, td, 2);
-
-		if (relkind[0] != 'v')
-		{
-			/* a materialized view or a rule: leave the error to PostgreSQL */
-			MemoryContextSwitchTo(oldcxt);
-			SPI_finish();
-			set_config_option("babelfishpg_tsql.sql_dialect", old_dialect, PGC_USERSET, PGC_S_SESSION, GUC_ACTION_SAVE, true, 0, false);
-			return NIL;
-		}
-		v->oid = DatumGetObjectId(SPI_getbinval(row, td, 1, &(bool){false}));
-		v->qualname = SPI_getvalue(row, td, 3);
-		v->owner = SPI_getvalue(row, td, 4);
-		v->columns = SPI_getvalue(row, td, 5);
-		v->options = SPI_getvalue(row, td, 6);
-		v->definition = SPI_getvalue(row, td, 7);
-		v->grants = SPI_getvalue(row, td, 8);
-
-		/*
-		 * A trigger goes away with its view, and putting it back needs the
-		 * T-SQL text of the trigger, which is not kept anywhere the view
-		 * could use. Refuse, rather than lose it.
-		 */
-		if (DatumGetBool(SPI_getbinval(row, td, 9, &(bool){false})))
-			ereport(ERROR,
-					(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
-					 errmsg("ALTER COLUMN is not supported for a column that the view \"%s\" reads, because the view has triggers",
-							v->qualname),
-					 errhint("Drop the triggers of the view, alter the column, and create the triggers again.")));
-		saved = lappend(saved, v);	/* the list too must outlive SPI_finish */
-		MemoryContextSwitchTo(oldcxt);
-	}
-	SPI_finish();
-	set_config_option("babelfishpg_tsql.sql_dialect", old_dialect, PGC_USERSET, PGC_S_SESSION, GUC_ACTION_SAVE, true, 0, false);
-	if (saved == NIL)
-		return NIL;
 		/*
 		 * All the entries of the ACL, the owner's too: the owner may have
 		 * revoked from itself, and then a new view must not have them either.
@@ -3252,7 +3193,6 @@ bbf_recreate_views_after_alter_type(List *saved)
 				elog(ERROR, "could not give view %s back to its owner", v->qualname);
 
 			if (v->grants && v->grants[0])
-			if (v->grants && v->grants[0])
 				if (SPI_execute(v->grants, false, 0) < 0)
 					elog(ERROR, "could not grant on view %s again", v->qualname);
 			if (v->colgrants && v->colgrants[0])
@@ -3313,8 +3253,6 @@ bbf_break_views_for_drop_column(Node *parsetree)
 	Oid			relid;
 
 	if (sql_dialect != SQL_DIALECT_TSQL || !IS_TDS_CLIENT() || atstmt->objtype != OBJECT_TABLE)
-	if (!pltsql_weak_view_binding || sql_dialect != SQL_DIALECT_TSQL || !IS_TDS_CLIENT() ||
-		atstmt->objtype != OBJECT_TABLE)
 		return;
 
 	relid = RangeVarGetRelid(atstmt->relation, AccessExclusiveLock, true);
@@ -3502,8 +3440,6 @@ bbf_map_default_constraint_drops(PlannedStmt *pstmt, bool *readOnlyTree)
 			continue;
 		}
 		(void) bbf_is_default_constraint_drop(relid, cmd, true);
-		if (cmd->subtype == AT_DropConstraint)
-			(void) bbf_is_default_constraint_drop(relid, cmd, true);
 	}
 	return pstmt;
 }
@@ -3592,8 +3528,6 @@ bbf_collect_default_names(Node *stmt)
 				 * AT_ColumnDefault does not read. The tree may be a cached one
 				 * that runs again, so it must stay as it is.
 				 */
-				/* the grammar borrowed the field: give it back */
-				cmd->newowner = NULL;
 			}
 		}
 	}
@@ -3633,8 +3567,6 @@ bbf_original_constraint_name(const char *query, const char *folded)
 
 static void
 bbf_record_default_names(RangeVar *relation, List *names, const char *query)
-static void
-bbf_record_default_names(RangeVar *relation, List *names, const char *query)
 {
 	Oid			relid;
 	ListCell   *lc;
@@ -3668,7 +3600,6 @@ bbf_record_default_names(RangeVar *relation, List *names, const char *query)
 			CreateComments(((Form_pg_attrdef) GETSTRUCT(tup))->oid, AttrDefaultRelationId, 0,
 						   written ? written : d->name);
 		}
-			CreateComments(((Form_pg_attrdef) GETSTRUCT(tup))->oid, AttrDefaultRelationId, 0, d->name);
 		systable_endscan(scan);
 		table_close(adrel, RowExclusiveLock);
 	}
