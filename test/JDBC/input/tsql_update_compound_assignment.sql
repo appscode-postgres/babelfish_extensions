@@ -235,10 +235,66 @@ GO
 EXEC uc_r
 GO
 
--- not supported: the procedure can be created, and what comes before runs
-DECLARE @i int
-UPDATE uc_t SET @i = i
+-- before IN (SELECT ...) it has the value from the row before
+DECLARE @v int = 100
+UPDATE uc_z SET b = CASE WHEN @v IN (SELECT x.a FROM uc_z x) THEN 1 ELSE 0 END, @v = a
+EXEC uc_r
 GO
+
+-- only variables: no column is changed
+DECLARE @v int = 0
+UPDATE uc_z SET @v = @v + a
+SELECT @@ROWCOUNT
+SELECT @v
+EXEC uc_r
+GO
+DECLARE @v int = 0, @w int = 1
+UPDATE uc_z SET @v = a, @w += @v OUTPUT inserted.id, @v WHERE id < 3
+SELECT @v, @w
+GO
+DECLARE @v int = 0
+DECLARE @o TABLE (id int)
+UPDATE uc_z SET @v += a OUTPUT deleted.id INTO @o
+SELECT @v
+SELECT * FROM @o ORDER BY id
+GO
+DECLARE @v int = 0
+;WITH q AS (SELECT * FROM uc_z WHERE id > 1) UPDATE q SET @v = @v + a
+SELECT @v
+EXEC uc_r
+GO
+CREATE TRIGGER uc_zt ON uc_z AFTER UPDATE AS SELECT COUNT(*) FROM inserted
+GO
+DECLARE @v int = 0
+UPDATE uc_z SET @v = @v + a
+GO
+DROP TRIGGER uc_zt
+GO
+
+-- a string that is too long for the variable
+DECLARE @s varchar(3)
+UPDATE uc_z SET @s = 'abcdef', b = 1
+GO
+DECLARE @s varchar(3) = 'ab'
+UPDATE uc_z SET @s += 'cd', b = 1
+GO
+DECLARE @s varchar(3)
+UPDATE uc_z SET @s = CAST('abcdef' AS varchar(5))
+GO
+DECLARE @s varchar(3)
+UPDATE uc_z SET @s = 'it''s cast('
+GO
+DECLARE @s varchar(3)
+UPDATE uc_z SET @s = CAST('abcdef' AS varchar(3)), b = LEN(@s)
+SELECT @s
+UPDATE uc_z SET @s = 'abc   '
+SELECT @s
+SELECT @s = 'uvwxyz'
+SELECT @s
+EXEC uc_r
+GO
+
+-- not supported: the procedure can be created, and what comes before runs
 CREATE PROCEDURE uc_n1 AS
 BEGIN
     DECLARE @g varchar(40)

@@ -998,6 +998,20 @@ makeToTSQueryFuncCall(Node *search_expr, Node *pgconfig)
 
 
 /*
+ * UPDATE t SET @v = c sets no column. The grammar wants one, so the T-SQL
+ * parser writes bbf_no_column = 0: see rewrite_update_set in tsqlIface.cpp.
+ */
+static List *
+tsql_set_list(List *set_clause_list)
+{
+	ResTarget  *first = linitial_node(ResTarget, set_clause_list);
+
+	if (list_length(set_clause_list) == 1 && first->name && strcmp(first->name, "bbf_no_column") == 0)
+		return NIL;
+	return set_clause_list;
+}
+
+/*
  * DML ... OUTPUT <list> INTO <target> is
  *
  *	WITH internal_output_cte AS (DML ... RETURNING <list>)

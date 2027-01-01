@@ -8,6 +8,7 @@
  */
 #include "postgres.h"
 
+#include "access/relation.h"
 #include "catalog/pg_type.h"
 #include "nodes/makefuncs.h"
 #include "nodes/nodeFuncs.h"
@@ -26,6 +27,7 @@ extern PLtsql_execstate *get_current_tsql_estate(void);
 
 PG_FUNCTION_INFO_V1(bbf_set_value);
 PG_FUNCTION_INFO_V1(bbf_assigned);
+PG_FUNCTION_INFO_V1(bbf_assigned_value);
 PG_FUNCTION_INFO_V1(bbf_variable_now);
 
 /* a function in sys; the caller keeps the OID */
@@ -70,6 +72,7 @@ typedef struct SetValueContext
 	int			nassigned;		/* in SET: how many of them have been done before */
 	bool		returning;		/* in RETURNING, and not in SET */
 	bool		in_assign;
+	bool		in_testexpr;	/* in SET: @v of @v IN (SELECT ...) */
 	int			sublevels_up;
 } SetValueContext;
 
@@ -196,7 +199,7 @@ set_values_mutator(Node *node, SetValueContext *cxt)
 
 			if (DatumGetInt32(castNode(Const, linitial(assign->args))->constvalue) != param->paramid - 1)
 				continue;
-			if (!cxt->returning && i < cxt->nassigned)
+			if (!cxt->returning && !cxt->in_testexpr && i < cxt->nassigned)
 				return value_for_set((Node *) lsecond(assign->args), i, cxt);
 			is_set = true;
 		}
@@ -211,6 +214,20 @@ set_values_mutator(Node *node, SetValueContext *cxt)
 		result = expression_tree_mutator(node, set_values_mutator, cxt);
 		cxt->in_assign = save;
 		return result;
+	}
+	if (IsA(node, SubLink))
+	{
+		/* SET c = CASE WHEN @v IN (SELECT ...): here @v still has its value from the row before */
+		SubLink    *sub = (SubLink *) node;
+		SubLink    *result = makeNode(SubLink);
+		bool		save = cxt->in_testexpr;
+
+		memcpy(result, sub, sizeof(SubLink));
+		cxt->in_testexpr = true;
+		result->testexpr = set_values_mutator(sub->testexpr, cxt);
+		cxt->in_testexpr = save;
+		result->subselect = set_values_mutator(sub->subselect, cxt);
+		return (Node *) result;
 	}
 	if (is_call_of(node, set_value_oid()))
 	{
@@ -397,6 +414,73 @@ collect_assignments_walker(Node *node, List **assignments)
 	return expression_tree_walker(node, collect_assignments_walker, assignments);
 }
 
+static Oid
+assigned_value_oid(void)
+{
+	static Oid	cache = InvalidOid;
+	static const Oid args[1] = {ANYELEMENTOID};
+
+	return bbf_sys_func("bbf_assigned_value", 1, args, &cache);
+}
+
+/* taken out of every statement that the T-SQL parser puts it into */
+Datum
+bbf_assigned_value(PG_FUNCTION_ARGS)
+{
+	elog(ERROR, "bbf_assigned_value cannot be called directly");
+	PG_RETURN_NULL();
+}
+
+static Node *
+strip_assigned_value(Node *node, void *context)
+{
+	if (node == NULL)
+		return NULL;
+	if (is_call_of(node, assigned_value_oid()))
+		return (Node *) linitial(((FuncExpr *) node)->args);
+	return expression_tree_mutator(node, strip_assigned_value, context);
+}
+
+/*
+ * UPDATE t SET @v = 'too long' is an error in SQL Server, and not cut as by SET
+ * and SELECT. What is assigned is a CAST to the type of the variable. Make that
+ * the conversion that a column gets. The CAST is left out if the expression has
+ * that type and length already; bbf_assigned_value prevents it where the
+ * expression has a CAST of its own, which has to cut.
+ */
+static Node *
+strict_length(Node *value)
+{
+	FuncExpr   *cast = (FuncExpr *) value;
+	Const	   *is_explicit;
+
+	if (IsA(value, FuncExpr) && cast->funcformat == COERCE_EXPLICIT_CAST && list_length(cast->args) == 3 && IsA(lthird(cast->args), Const))
+	{
+		is_explicit = (Const *) lthird(cast->args);
+		if (is_explicit->consttype == BOOLOID)
+			is_explicit->constvalue = BoolGetDatum(false);
+	}
+	return strip_assigned_value(value, NULL);
+}
+
+/*
+ * An UPDATE that sets only variables writes its rows again as they are. SQL
+ * Server does not, and its triggers find nothing in inserted and deleted.
+ */
+static void
+check_no_column_update(Query *query)
+{
+	Relation	rel = relation_open(rt_fetch(query->resultRelation, query->rtable)->relid, NoLock);
+	TriggerDesc *triggers = rel->trigdesc;
+
+	if (triggers && (triggers->trig_update_before_row || triggers->trig_update_after_row || triggers->trig_update_instead_row ||
+					 triggers->trig_update_before_statement || triggers->trig_update_after_statement || triggers->trig_update_instead_statement))
+		ereport(ERROR,
+				(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+				 errmsg("An UPDATE that sets only variables is not supported in Babelfish for a table with an UPDATE trigger.")));
+	relation_close(rel, NoLock);
+}
+
 /*
  * The second half of rewrite_update_set in tsqlIface.cpp, when the columns and
  * their types are known. RETURNING gives the values after the update; the
@@ -419,9 +503,14 @@ bbf_update_set_values(Query *query)
 	cxt.assignments = NIL;
 	cxt.sublevels_up = 0;
 	cxt.in_assign = false;
+	cxt.in_testexpr = false;
 	(void) collect_assignments_walker((Node *) query->returningList, &cxt.assignments);
 	if (cxt.assignments == NIL)
 		return;
+	foreach_node(FuncExpr, assign, cxt.assignments)
+		lsecond(assign->args) = strict_length(lsecond(assign->args));
+	if (query->targetList == NIL)
+		check_no_column_update(query);
 
 	cxt.returning = false;
 	foreach_node(TargetEntry, tle, query->targetList)

@@ -1354,6 +1354,10 @@ CREATE OR REPLACE FUNCTION sys.bbf_set_value(anyelement)
 RETURNS anyelement
 AS 'babelfishpg_tsql', 'bbf_set_value' LANGUAGE C STABLE;
 
+CREATE OR REPLACE FUNCTION sys.bbf_assigned_value(anyelement)
+RETURNS anyelement
+AS 'babelfishpg_tsql', 'bbf_assigned_value' LANGUAGE C STABLE;
+
 CREATE OR REPLACE FUNCTION sys.bbf_variable_now(pg_catalog.int4, anyelement)
 RETURNS anyelement
 AS 'babelfishpg_tsql', 'bbf_variable_now' LANGUAGE C STABLE;

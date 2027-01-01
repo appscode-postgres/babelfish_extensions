@@ -79,6 +79,7 @@ static Node *makeToTSQueryFuncCall(Node *search_expr, Node *pgconfig);
 
 char	   *construct_unique_index_name(char *index_name, char *relation_name);
 
+static List *tsql_set_list(List *set_clause_list);
 static Node *tsql_attach_composable_ctes(Node *insert);
 static List *tsql_composable_ctes = NIL;
 static void tsql_mark_table_hints(RangeVar *relation, List *hints);

@@ -1345,7 +1345,7 @@ tsql_UpdateStmt: opt_with_clause UPDATE opt_top_clause relation_expr_opt_alias
 					n->limitCount = top_stmt->limitCount;
 					tsql_check_top_percent_support(top_stmt, "UPDATE", @3, yyscanner);
 					n->relation = $4;
-					n->targetList = $7;
+					n->targetList = tsql_set_list($7);
 					n->fromClause = $8;
 					n->whereClause = $9;
 					n->returningClause = $10;
@@ -1362,7 +1362,7 @@ tsql_UpdateStmt: opt_with_clause UPDATE opt_top_clause relation_expr_opt_alias
 						UpdateStmt *n = makeNode(UpdateStmt);
 						tsql_mark_table_hints($4, $5);
 						n->relation = $4;
-						n->targetList = $7;
+						n->targetList = tsql_set_list($7);
 						/*
 						 * The join stays in the FROM clause, as for an UPDATE without
 						 * OUTPUT: turning it into "WHERE ctid IN (SELECT ...)" made the
@@ -1388,7 +1388,7 @@ tsql_UpdateStmt: opt_with_clause UPDATE opt_top_clause relation_expr_opt_alias
 				where_or_current_clause
 					{
 						tsql_mark_table_hints($4, $5);
-						$$ = tsql_update_output_into_cte_transformation($1, $3, $4, $7, ((ReturningClause *) $8)->exprs, $10, 
+						$$ = tsql_update_output_into_cte_transformation($1, $3, $4, tsql_set_list($7), ((ReturningClause *) $8)->exprs, $10, 
 																	$11, $12, $13, yyscanner);
 					}
 				/* Without OUTPUT target column list */
@@ -1400,7 +1400,7 @@ tsql_UpdateStmt: opt_with_clause UPDATE opt_top_clause relation_expr_opt_alias
 				where_or_current_clause
 					{
 						tsql_mark_table_hints($4, $5);
-						$$ = tsql_update_output_into_cte_transformation($1, $3, $4, $7, ((ReturningClause *) $8)->exprs, $10, 
+						$$ = tsql_update_output_into_cte_transformation($1, $3, $4, tsql_set_list($7), ((ReturningClause *) $8)->exprs, $10, 
 																	NIL, $11, $12, yyscanner);
 					}
 		;
