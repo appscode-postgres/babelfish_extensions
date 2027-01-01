@@ -1,0 +1,93 @@
+-- A failed INSERT ... EXEC in a transaction: it left its executor state behind,
+-- and the next ROLLBACK or COMMIT broke the connection.
+CREATE TABLE babel_ier(a int)
+GO
+CREATE PROCEDURE babel_ier_conv AS SELECT CAST('x' AS int)
+GO
+CREATE PROCEDURE babel_ier_rb AS SELECT 1 ROLLBACK
+GO
+CREATE PROCEDURE babel_ier_nested AS
+BEGIN TRY INSERT babel_ier EXEC('SELECT 1/0') END TRY
+BEGIN CATCH SELECT 'inner', ERROR_NUMBER(), XACT_STATE() END CATCH
+GO
+-- caught, transaction still usable
+BEGIN TRAN; BEGIN TRY INSERT babel_ier EXEC('SELECT 1/0') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; INSERT babel_ier VALUES(1); ROLLBACK; SELECT @@TRANCOUNT
+GO
+BEGIN TRAN; BEGIN TRY INSERT babel_ier EXEC('SELECT 1/0') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; INSERT babel_ier VALUES(2); COMMIT; SELECT @@TRANCOUNT
+GO
+SELECT a FROM babel_ier
+GO
+-- not caught: the batch goes on
+BEGIN TRAN; INSERT babel_ier EXEC('SELECT 1/0'); ROLLBACK; SELECT 'went on', @@TRANCOUNT
+GO
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
+-- caught, transaction doomed
+BEGIN TRAN; BEGIN TRY INSERT babel_ier EXEC('SELECT CAST(''x'' AS int)') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; ROLLBACK; SELECT @@TRANCOUNT
+GO
+BEGIN TRAN; BEGIN TRY INSERT babel_ier EXEC babel_ier_conv END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; ROLLBACK; SELECT @@TRANCOUNT
+GO
+BEGIN TRAN; BEGIN TRY INSERT babel_ier EXEC sp_executesql N'SELECT 1/@z', N'@z int', 0 END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; ROLLBACK; SELECT @@TRANCOUNT
+GO
+-- rows that do not fit, and ROLLBACK inside: SQL Server dooms the transaction
+BEGIN TRAN; BEGIN TRY INSERT babel_ier EXEC('SELECT 1, 2') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; ROLLBACK; SELECT @@TRANCOUNT
+GO
+BEGIN TRAN; BEGIN TRY INSERT babel_ier EXEC('SELECT ''x''') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), ERROR_STATE(), XACT_STATE() END CATCH; ROLLBACK; SELECT @@TRANCOUNT
+GO
+BEGIN TRAN; BEGIN TRY INSERT babel_ier EXEC babel_ier_rb END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; ROLLBACK; SELECT @@TRANCOUNT
+GO
+-- an INSERT with its own rows that do not match does not doom it
+BEGIN TRAN; BEGIN TRY EXEC('INSERT babel_ier VALUES(1, 2)') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; ROLLBACK
+GO
+BEGIN TRAN; BEGIN TRY EXEC('CREATE TABLE #two(a int, b int); INSERT #two(a, b) VALUES(1)') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; ROLLBACK
+GO
+-- nested, and many times in one batch
+BEGIN TRAN; EXEC babel_ier_nested; EXEC babel_ier_nested; ROLLBACK; SELECT @@TRANCOUNT
+GO
+DECLARE @i int = 0, @n int = 0
+WHILE @i < 50
+BEGIN
+	SET @i = @i + 1
+	BEGIN TRAN
+	BEGIN TRY INSERT babel_ier EXEC('SELECT 1/0') END TRY BEGIN CATCH SET @n = @n + 1 END CATCH
+	IF @i % 2 = 0 COMMIT ELSE ROLLBACK
+END
+SELECT @n, @@TRANCOUNT
+GO
+-- it fails on the third row: the other rows and the work of the procedure go too
+CREATE TABLE babel_ier_chk(a int CHECK(a <> 3))
+CREATE TABLE babel_ier_log(x int)
+GO
+CREATE PROCEDURE babel_ier_rows AS BEGIN INSERT babel_ier_log VALUES(1); SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 END
+GO
+CREATE PROCEDURE babel_ier_tran AS BEGIN BEGIN TRAN; INSERT babel_ier_log VALUES(10); COMMIT; SELECT 11 END
+GO
+CREATE PROCEDURE babel_ier_save AS BEGIN SAVE TRAN sp; SELECT 12 END
+GO
+BEGIN TRAN; INSERT babel_ier_chk EXEC babel_ier_rows; SELECT @@TRANCOUNT; COMMIT
+GO
+SELECT (SELECT COUNT(*) FROM babel_ier_chk), (SELECT COUNT(*) FROM babel_ier_log)
+GO
+BEGIN TRAN; INSERT babel_ier_log VALUES(0); BEGIN TRY INSERT babel_ier_chk EXEC babel_ier_rows END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; COMMIT
+GO
+SELECT (SELECT COUNT(*) FROM babel_ier_chk), (SELECT COUNT(*) FROM babel_ier_log)
+GO
+INSERT babel_ier_chk EXEC babel_ier_rows
+GO
+SELECT (SELECT COUNT(*) FROM babel_ier_chk), (SELECT COUNT(*) FROM babel_ier_log)
+GO
+-- BEGIN and COMMIT inside are fine, SAVE TRANSACTION is refused (it broke the connection)
+BEGIN TRAN; INSERT babel_ier_chk EXEC babel_ier_tran; SELECT @@TRANCOUNT; COMMIT
+GO
+SELECT (SELECT COUNT(*) FROM babel_ier_chk), (SELECT COUNT(*) FROM babel_ier_log)
+GO
+BEGIN TRAN; INSERT babel_ier_chk EXEC babel_ier_save
+GO
+SELECT @@TRANCOUNT
+GO
+DROP PROCEDURE babel_ier_rows, babel_ier_tran, babel_ier_save
+DROP TABLE babel_ier_chk, babel_ier_log
+GO
+DROP PROCEDURE babel_ier_conv, babel_ier_rb, babel_ier_nested
+DROP TABLE babel_ier
+GO

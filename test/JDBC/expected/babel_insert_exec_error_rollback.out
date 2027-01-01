@@ -1,0 +1,277 @@
+-- A failed INSERT ... EXEC in a transaction: it left its executor state behind,
+-- and the next ROLLBACK or COMMIT broke the connection.
+CREATE TABLE babel_ier(a int)
+GO
+CREATE PROCEDURE babel_ier_conv AS SELECT CAST('x' AS int)
+GO
+CREATE PROCEDURE babel_ier_rb AS SELECT 1 ROLLBACK
+GO
+CREATE PROCEDURE babel_ier_nested AS
+BEGIN TRY INSERT babel_ier EXEC('SELECT 1/0') END TRY
+BEGIN CATCH SELECT 'inner', ERROR_NUMBER(), XACT_STATE() END CATCH
+GO
+-- caught, transaction still usable
+BEGIN TRAN; BEGIN TRY INSERT babel_ier EXEC('SELECT 1/0') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; INSERT babel_ier VALUES(1); ROLLBACK; SELECT @@TRANCOUNT
+GO
+~~START~~
+int#!#smallint
+8134#!#1
+~~END~~
+
+~~ROW COUNT: 1~~
+
+~~START~~
+int
+0
+~~END~~
+
+BEGIN TRAN; BEGIN TRY INSERT babel_ier EXEC('SELECT 1/0') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; INSERT babel_ier VALUES(2); COMMIT; SELECT @@TRANCOUNT
+GO
+~~START~~
+int#!#smallint
+8134#!#1
+~~END~~
+
+~~ROW COUNT: 1~~
+
+~~START~~
+int
+0
+~~END~~
+
+SELECT a FROM babel_ier
+GO
+~~START~~
+int
+2
+~~END~~
+
+-- not caught: the batch goes on
+BEGIN TRAN; INSERT babel_ier EXEC('SELECT 1/0'); ROLLBACK; SELECT 'went on', @@TRANCOUNT
+GO
+~~ERROR (Code: 8134)~~
+
+~~ERROR (Message: division by zero)~~
+
+~~START~~
+varchar#!#int
+went on#!#0
+~~END~~
+
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
+-- caught, transaction doomed
+BEGIN TRAN; BEGIN TRY INSERT babel_ier EXEC('SELECT CAST(''x'' AS int)') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; ROLLBACK; SELECT @@TRANCOUNT
+GO
+~~START~~
+int#!#smallint
+245#!#-1
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+BEGIN TRAN; BEGIN TRY INSERT babel_ier EXEC babel_ier_conv END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; ROLLBACK; SELECT @@TRANCOUNT
+GO
+~~START~~
+int#!#smallint
+245#!#-1
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+BEGIN TRAN; BEGIN TRY INSERT babel_ier EXEC sp_executesql N'SELECT 1/@z', N'@z int', 0 END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; ROLLBACK; SELECT @@TRANCOUNT
+GO
+~~START~~
+int#!#smallint
+8134#!#1
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+-- rows that do not fit, and ROLLBACK inside: SQL Server dooms the transaction
+BEGIN TRAN; BEGIN TRY INSERT babel_ier EXEC('SELECT 1, 2') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; ROLLBACK; SELECT @@TRANCOUNT
+GO
+~~START~~
+int#!#smallint
+213#!#-1
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+BEGIN TRAN; BEGIN TRY INSERT babel_ier EXEC('SELECT ''x''') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), ERROR_STATE(), XACT_STATE() END CATCH; ROLLBACK; SELECT @@TRANCOUNT
+GO
+~~START~~
+int#!#int#!#smallint
+8114#!#1#!#-1
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+BEGIN TRAN; BEGIN TRY INSERT babel_ier EXEC babel_ier_rb END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; ROLLBACK; SELECT @@TRANCOUNT
+GO
+~~START~~
+int#!#smallint
+3915#!#-1
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+-- an INSERT with its own rows that do not match does not doom it
+BEGIN TRAN; BEGIN TRY EXEC('INSERT babel_ier VALUES(1, 2)') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; ROLLBACK
+GO
+~~START~~
+int#!#smallint
+213#!#1
+~~END~~
+
+BEGIN TRAN; BEGIN TRY EXEC('CREATE TABLE #two(a int, b int); INSERT #two(a, b) VALUES(1)') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; ROLLBACK
+GO
+~~START~~
+int#!#smallint
+109#!#1
+~~END~~
+
+-- nested, and many times in one batch
+BEGIN TRAN; EXEC babel_ier_nested; EXEC babel_ier_nested; ROLLBACK; SELECT @@TRANCOUNT
+GO
+~~START~~
+varchar#!#int#!#smallint
+inner#!#8134#!#1
+~~END~~
+
+~~START~~
+varchar#!#int#!#smallint
+inner#!#8134#!#1
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+DECLARE @i int = 0, @n int = 0
+WHILE @i < 50
+BEGIN
+	SET @i = @i + 1
+	BEGIN TRAN
+	BEGIN TRY INSERT babel_ier EXEC('SELECT 1/0') END TRY BEGIN CATCH SET @n = @n + 1 END CATCH
+	IF @i % 2 = 0 COMMIT ELSE ROLLBACK
+END
+SELECT @n, @@TRANCOUNT
+GO
+~~START~~
+int#!#int
+50#!#0
+~~END~~
+
+-- it fails on the third row: the other rows and the work of the procedure go too
+CREATE TABLE babel_ier_chk(a int CHECK(a <> 3))
+CREATE TABLE babel_ier_log(x int)
+GO
+CREATE PROCEDURE babel_ier_rows AS BEGIN INSERT babel_ier_log VALUES(1); SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 END
+GO
+CREATE PROCEDURE babel_ier_tran AS BEGIN BEGIN TRAN; INSERT babel_ier_log VALUES(10); COMMIT; SELECT 11 END
+GO
+CREATE PROCEDURE babel_ier_save AS BEGIN SAVE TRAN sp; SELECT 12 END
+GO
+BEGIN TRAN; INSERT babel_ier_chk EXEC babel_ier_rows; SELECT @@TRANCOUNT; COMMIT
+GO
+~~ERROR (Code: 547)~~
+
+~~ERROR (Message: new row for relation "babel_ier_chk" violates check constraint "babel_ier_chk_a_check")~~
+
+~~START~~
+int
+1
+~~END~~
+
+SELECT (SELECT COUNT(*) FROM babel_ier_chk), (SELECT COUNT(*) FROM babel_ier_log)
+GO
+~~START~~
+int#!#int
+0#!#0
+~~END~~
+
+BEGIN TRAN; INSERT babel_ier_log VALUES(0); BEGIN TRY INSERT babel_ier_chk EXEC babel_ier_rows END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; COMMIT
+GO
+~~ROW COUNT: 1~~
+
+~~START~~
+int#!#smallint
+547#!#1
+~~END~~
+
+SELECT (SELECT COUNT(*) FROM babel_ier_chk), (SELECT COUNT(*) FROM babel_ier_log)
+GO
+~~START~~
+int#!#int
+0#!#1
+~~END~~
+
+INSERT babel_ier_chk EXEC babel_ier_rows
+GO
+~~ERROR (Code: 547)~~
+
+~~ERROR (Message: new row for relation "babel_ier_chk" violates check constraint "babel_ier_chk_a_check")~~
+
+SELECT (SELECT COUNT(*) FROM babel_ier_chk), (SELECT COUNT(*) FROM babel_ier_log)
+GO
+~~START~~
+int#!#int
+0#!#1
+~~END~~
+
+-- BEGIN and COMMIT inside are fine, SAVE TRANSACTION is refused (it broke the connection)
+BEGIN TRAN; INSERT babel_ier_chk EXEC babel_ier_tran; SELECT @@TRANCOUNT; COMMIT
+GO
+~~ROW COUNT: 1~~
+
+~~START~~
+int
+1
+~~END~~
+
+SELECT (SELECT COUNT(*) FROM babel_ier_chk), (SELECT COUNT(*) FROM babel_ier_log)
+GO
+~~START~~
+int#!#int
+1#!#2
+~~END~~
+
+BEGIN TRAN; INSERT babel_ier_chk EXEC babel_ier_save
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: SAVE TRANSACTION within an INSERT-EXEC statement is not supported)~~
+
+SELECT @@TRANCOUNT
+GO
+~~START~~
+int
+0
+~~END~~
+
+DROP PROCEDURE babel_ier_rows, babel_ier_tran, babel_ier_save
+DROP TABLE babel_ier_chk, babel_ier_log
+GO
+DROP PROCEDURE babel_ier_conv, babel_ier_rb, babel_ier_nested
+DROP TABLE babel_ier
+GO

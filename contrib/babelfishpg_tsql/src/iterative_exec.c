@@ -1041,6 +1041,13 @@ is_start_implicit_txn_command(PLtsql_stmt *stmt)
 	}
 }
 
+static
+bool
+is_insert_exec(PLtsql_stmt *stmt)
+{
+	return stmt->cmd_type == PLTSQL_STMT_EXECSQL && ((PLtsql_stmt_execsql *) stmt)->insert_exec;
+}
+
 /* Batch commands like EXEC, SP_EXECUTESQL */
 static
 bool
@@ -1052,10 +1059,8 @@ is_batch_command(PLtsql_stmt *stmt)
 		case PLTSQL_STMT_EXEC_BATCH:
 		case PLTSQL_STMT_EXEC_SP:
 			return true;
-		case PLTSQL_STMT_EXECSQL:
-			return ((PLtsql_stmt_execsql *) stmt)->insert_exec;
 		default:
-			return false;
+			return is_insert_exec(stmt);
 	}
 }
 
@@ -1374,11 +1379,13 @@ dispatch_stmt_handle_error(PLtsql_execstate *estate,
 		 * Start an internal savepoint if transaction block is active to
 		 * handle undo of failed command We do not start savepoint for batch
 		 * commands as error handling must be taken care of at statement
-		 * level. For statements inside an RO functions we do not start
-		 * savepoints and let the caller be responsible for handling the
-		 * error.
+		 * level. An INSERT ... EXEC needs one though: it is a query that is
+		 * being executed while the procedure runs, and if that fails its rows
+		 * and everything the executor holds must go. For statements inside an
+		 * RO functions we do not start savepoints and let the caller be
+		 * responsible for handling the error.
 		 */
-		if (!ro_func && !pltsql_disable_internal_savepoint && !is_batch_command(stmt) && IsTransactionBlockActive() && !is_set_tran_isolation(stmt))
+		if (!ro_func && !pltsql_disable_internal_savepoint && (!is_batch_command(stmt) || is_insert_exec(stmt)) && IsTransactionBlockActive() && !is_set_tran_isolation(stmt))
 		{
 			elog(DEBUG5, "TSQL TXN Start internal savepoint");
 			BeginInternalSubTransaction(NULL);

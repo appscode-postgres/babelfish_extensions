@@ -152,6 +152,13 @@ PLTsqlProcessTransaction(Node *parsetree,
 			break;
 
 		case TRANS_STMT_SAVEPOINT:
+			/* It has to commit a command, which the INSERT being run forbids */
+			if (exec_state_call_stack &&
+				exec_state_call_stack->estate &&
+				exec_state_call_stack->estate->insert_exec)
+				ereport(ERROR,
+						(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+						 errmsg("SAVE TRANSACTION within an INSERT-EXEC statement is not supported")));
 			RequireTransactionBlock(true, "SAVEPOINT");
 			DefineSavepoint(txnName);
 			break;
