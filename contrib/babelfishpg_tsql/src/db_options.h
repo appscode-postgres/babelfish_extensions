@@ -28,6 +28,7 @@ extern void bbf_alter_database_set(const char *dbname, List *options);
 extern void bbf_alter_database_collate(const char *dbname, const char *collation);
 
 /* recorded value of an option, or defval if it was never set */
+extern int	bbf_server_compatibility_level(void);
 extern int	bbf_get_db_option(const char *dbname, const char *key, int defval);
 
 /* Send an informational message to the client, as PRINT does */

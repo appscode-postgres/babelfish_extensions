@@ -156,6 +156,27 @@ check_can_alter_database(const char *dbname)
 					dbname)));
 }
 
+/*
+ * Compatibility level of a database created now.  SQL Server gives a new
+ * database the level of the server (model database), so a server that reports
+ * SQL Server 2022 must not report 120 for its new databases: drivers such as
+ * mssql-jdbc in Keycloak refuse to start against "12.0".  The upstream
+ * default (product_version 'default', 12.x) stores nothing, which
+ * sys.databases reports as 120.
+ */
+int
+bbf_server_compatibility_level(void)
+{
+	const char *version = GetConfigOption("babelfishpg_tds.product_version", true, false);
+	int			major;
+
+	if (version == NULL || pg_strcasecmp(version, "default") == 0)
+		return 0;
+	major = atoi(version);
+
+	return major > 12 ? major * 10 : 0;
+}
+
 static void
 check_compatibility_level(int level)
 {
