@@ -9,6 +9,9 @@
 #include "utils/array.h"
 #include "catalog/pg_trigger.h"
 #include "catalog/pg_constraint.h"
+#include "catalog/pg_attrdef.h"
+#include "catalog/pg_description.h"
+#include "commands/comment.h"
 #include "funcapi.h"
 #include "parser/parser.h"		/* only needed for GUC variables */
 #include "parser/parse_coerce.h"
@@ -26,6 +29,7 @@
 #include "utils/syscache.h"
 #include "utils/fmgroids.h"
 #include "utils/catcache.h"
+#include "utils/inval.h"
 #include "utils/acl.h"
 #include "access/table.h"
 #include "access/genam.h"
@@ -1564,6 +1568,153 @@ tsql_get_constraint_oid(char *conname, Oid connamespace, Oid user_id)
 	}
 	systable_endscan(tgscan);
 	table_close(tgrel, AccessShareLock);
+	return result;
+}
+
+/*
+ * tsql_get_default_name
+ *	The name sys.default_constraints shows for a default: the one the script
+ *	gave it, kept as its comment, or DF_<table>_<oid>.  *relid is its table.
+ *
+ * Returns NULL if there is no such default.
+ */
+char *
+tsql_get_default_name(Oid defoid, Oid *relid)
+{
+	Relation	adrel;
+	ScanKeyData skey;
+	SysScanDesc scan;
+	HeapTuple	tuple;
+	char	   *name = NULL;
+
+	*relid = InvalidOid;
+	adrel = table_open(AttrDefaultRelationId, AccessShareLock);
+	ScanKeyInit(&skey, Anum_pg_attrdef_oid, BTEqualStrategyNumber, F_OIDEQ, ObjectIdGetDatum(defoid));
+	scan = systable_beginscan(adrel, AttrDefaultOidIndexId, true, NULL, 1, &skey);
+	if (HeapTupleIsValid(tuple = systable_getnext(scan)))
+	{
+		Form_pg_attrdef def = (Form_pg_attrdef) GETSTRUCT(tuple);
+
+		/* the expression of a computed column is stored here as well */
+		if (get_attgenerated(def->adrelid, def->adnum) == '\0')
+			*relid = def->adrelid;
+	}
+	systable_endscan(scan);
+	table_close(adrel, AccessShareLock);
+
+	if (OidIsValid(*relid))
+	{
+		name = GetComment(defoid, AttrDefaultRelationId, 0);
+		if (name == NULL)
+		{
+			char	   *relname = get_rel_name(*relid);
+
+			if (relname != NULL)
+				name = psprintf("DF_%s_%u", relname, defoid);
+		}
+	}
+	return name;
+}
+
+/*
+ * The last name that tsql_get_default_oid looked for.  WHERE id = OBJECT_ID('x')
+ * runs the function for each row of a catalog view, with the same name.
+ */
+static struct
+{
+	bool		valid;
+	Oid			nsp;
+	Oid			defoid;
+	Oid			relid;
+	char		name[NAMEDATALEN];
+}			last_default = {false};
+static uint64 last_default_invalidations = 0;
+
+/* a default comes, goes or changes its name only with a change of its table */
+static void
+last_default_relcache_callback(Datum arg, Oid relid)
+{
+	last_default.valid = false;
+	last_default_invalidations++;
+}
+
+/*
+ * tsql_get_default_oid
+ *	Given the folded name and the namespace of a default, look up its OID.
+ *
+ * Returns InvalidOid if there is no such default.
+ */
+Oid
+tsql_get_default_oid(const char *defname, Oid defnamespace, Oid user_id)
+{
+	Relation	descrel;
+	ScanKeyData skey;
+	SysScanDesc scan;
+	HeapTuple	tuple;
+	List	   *candidates = NIL;
+	ListCell   *lc;
+	Oid			result = InvalidOid;
+	Oid			result_rel = InvalidOid;
+	const char *last = strrchr(defname, '_');
+	uint64		invalidations;
+	static bool registered = false;
+
+	if (strlen(defname) >= NAMEDATALEN)
+		return InvalidOid;
+	if (!registered)
+	{
+		CacheRegisterRelcacheCallback(last_default_relcache_callback, (Datum) 0);
+		registered = true;
+	}
+	if (last_default.valid && last_default.nsp == defnamespace && strcmp(last_default.name, defname) == 0)
+	{
+		result = last_default.defoid;
+		result_rel = last_default.relid;
+		goto found;
+	}
+
+	last_default.valid = false;
+	invalidations = last_default_invalidations;
+
+	/* the name of a default is its comment, for which there is no index */
+	descrel = table_open(DescriptionRelationId, AccessShareLock);
+	ScanKeyInit(&skey, Anum_pg_description_classoid, BTEqualStrategyNumber, F_OIDEQ, ObjectIdGetDatum(AttrDefaultRelationId));
+	scan = systable_beginscan(descrel, InvalidOid, false, NULL, 1, &skey);
+	while (HeapTupleIsValid(tuple = systable_getnext(scan)))
+		candidates = lappend_oid(candidates, ((Form_pg_description) GETSTRUCT(tuple))->objoid);
+	systable_endscan(scan);
+	table_close(descrel, AccessShareLock);
+
+	/* DF_<table>_<oid> */
+	if (strncmp(defname, "df_", 3) == 0 && last != NULL && isdigit((unsigned char) last[1]))
+		candidates = lappend_oid(candidates, (Oid) strtoul(last + 1, NULL, 10));
+
+	foreach(lc, candidates)
+	{
+		Oid			relid;
+		char	   *name = tsql_get_default_name(lfirst_oid(lc), &relid);
+
+		if (name != NULL && get_rel_namespace(relid) == defnamespace &&
+			strcmp(downcase_truncate_identifier(name, strlen(name), false), defname) == 0)
+		{
+			result = lfirst_oid(lc);
+			result_rel = relid;
+			break;
+		}
+	}
+	list_free(candidates);
+
+	/* unless a table changed in the meantime */
+	last_default.nsp = defnamespace;
+	last_default.defoid = result;
+	last_default.relid = result_rel;
+	strlcpy(last_default.name, defname, NAMEDATALEN);
+	last_default.valid = (invalidations == last_default_invalidations);
+
+found:
+	/* not remembered: the permissions can change without the table */
+	if (OidIsValid(result) && pg_class_aclcheck(result_rel, user_id, ACL_SELECT) != ACLCHECK_OK)
+		return InvalidOid;
 	return result;
 }
 

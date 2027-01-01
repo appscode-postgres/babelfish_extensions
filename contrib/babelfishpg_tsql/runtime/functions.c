@@ -2677,7 +2677,12 @@ object_id(PG_FUNCTION_ARGS)
 					result = relid;
 				}
 			}
-			else if (!strcmp(object_type, "c") || !strcmp(object_type, "d") || !strcmp(object_type, "f") ||
+			else if (!strcmp(object_type, "d"))
+			{
+				/* a default is not in pg_constraint */
+				result = tsql_get_default_oid(object_name, schema_oid, user_id);
+			}
+			else if (!strcmp(object_type, "c") || !strcmp(object_type, "f") ||
 					 !strcmp(object_type, "pk") || !strcmp(object_type, "uq"))
 			{
 				/* search in pg_constraint by name and schema oid */
@@ -2778,6 +2783,9 @@ object_id(PG_FUNCTION_ARGS)
 				/* search in pg_constraint by name and schema oid */
 				result = tsql_get_constraint_oid(object_name, schema_oid, user_id);
 			}
+
+			if (!OidIsValid(result))
+				result = tsql_get_default_oid(object_name, schema_oid, user_id);
 		}
 	}
 
@@ -2943,6 +2951,19 @@ object_name(PG_FUNCTION_ARGS)
 			}
 			ReleaseSysCache(tuple);
 			found = true;
+		}
+	}
+
+	if (!found)
+	{
+		Oid			relid;
+		char	   *name = tsql_get_default_name(object_id, &relid);
+
+		/* check if user have right permission on object */
+		if (name != NULL && pg_class_aclcheck(relid, user_id, ACL_SELECT) == ACLCHECK_OK)
+		{
+			result_text = cstring_to_text(name);
+			schema_id = get_rel_namespace(relid);
 		}
 	}
 
