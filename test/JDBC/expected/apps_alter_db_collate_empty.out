@@ -138,7 +138,7 @@ GO
 -- an unknown collation
 ALTER DATABASE apps_coll_db COLLATE No_Such_Collation
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 448)~~
 
 ~~ERROR (Message: Invalid collation 'No_Such_Collation'.)~~
 

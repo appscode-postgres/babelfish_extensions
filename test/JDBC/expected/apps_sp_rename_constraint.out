@@ -1,0 +1,57 @@
+-- sp_rename of the index of a constraint and of a constraint, also after the table was renamed
+CREATE TABLE apps_rc_old (Id int NOT NULL CONSTRAINT PK_Apps_Rc PRIMARY KEY, Val int CONSTRAINT UQ_Apps_Rc UNIQUE, Other int)
+GO
+EXEC sp_rename 'apps_rc_old', 'apps_rc_new'
+GO
+EXEC sp_rename 'dbo.apps_rc_new.UQ_Apps_Rc', 'UQ_Apps_Rc2'
+GO
+SELECT name FROM sys.indexes WHERE object_id = OBJECT_ID('apps_rc_new') AND name IS NOT NULL ORDER BY index_id
+GO
+~~START~~
+varchar
+PK_Apps_Rc
+UQ_Apps_Rc2
+~~END~~
+
+SELECT COUNT(*) FROM sys.key_constraints WHERE parent_object_id = OBJECT_ID('apps_rc_new') AND name IN ('uq_apps_rc2', 'UQ_Apps_Rc2')
+GO
+~~START~~
+int
+1
+~~END~~
+
+EXEC sp_rename 'dbo.PK_Apps_Rc', 'PK_Apps_Rc2'
+GO
+SELECT name FROM sys.indexes WHERE object_id = OBJECT_ID('apps_rc_new') AND name IS NOT NULL ORDER BY index_id
+GO
+~~START~~
+varchar
+PK_Apps_Rc2
+UQ_Apps_Rc2
+~~END~~
+
+INSERT INTO apps_rc_new VALUES (1, 1, 1)
+GO
+~~ROW COUNT: 1~~
+
+INSERT INTO apps_rc_new VALUES (1, 2, 2)
+GO
+~~ERROR (Code: 2627)~~
+
+~~ERROR (Message: duplicate key value violates unique constraint "pk_apps_rc2")~~
+
+-- nothing by that name
+EXEC sp_rename 'dbo.apps_rc_nothing', 'x'
+GO
+~~ERROR (Code: 15225)~~
+
+~~ERROR (Message: No item by the name of 'dbo.apps_rc_nothing' could be found in the current database 'master', given that @itemtype was input as '(null)'.)~~
+
+EXEC sp_rename 'dbo.apps_rc_new.Nothing', 'x'
+GO
+~~ERROR (Code: 15225)~~
+
+~~ERROR (Message: No item by the name of 'dbo.apps_rc_new.Nothing' could be found in the current database 'master', given that @itemtype was input as '(null)'.)~~
+
+DROP TABLE apps_rc_new
+GO

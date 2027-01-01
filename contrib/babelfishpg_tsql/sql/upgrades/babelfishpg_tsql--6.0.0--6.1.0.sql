@@ -1635,7 +1635,8 @@ BEGIN
 				END
 			IF @objtype IS NULL
 				BEGIN
-					THROW 33557097, N'No item by the given @objname could be found in the current database', 1;
+					-- error 15225, as SQL Server reports it
+					EXEC sys.babelfish_sp_rename_internal @objname, @newname, NULL, NULL, NULL;
 				END
 		END
 	IF @objtype = 'STATISTICS'
@@ -2980,7 +2981,6 @@ WHERE CAST(t4."ORDINAL_POSITION" AS smallint) = ANY (t5.indkey)
     AND CAST(t4."ORDINAL_POSITION" AS smallint) = t5.indkey[seq];
 GRANT SELECT on sys.sp_statistics_view TO PUBLIC;
 
--- After upgrade, always run analyze for all babelfish catalogs.
 -- defaults are reported the way SQL Server writes them: ((5)), ('x')
 /*
  * SQL Server writes the definition of a default in parentheses, and twice for
@@ -3025,6 +3025,7 @@ WHERE a.atthasdef = 't' and a.attgenerated = ''
 AND has_column_privilege(a.attrelid, a.attname, 'SELECT,INSERT,UPDATE,REFERENCES');
 GRANT SELECT ON sys.default_constraints TO PUBLIC;
 
+-- After upgrade, always run analyze for all babelfish catalogs.
 CALL sys.analyze_babelfish_catalogs();
 
 -- Reset search_path to not affect any subsequent scripts

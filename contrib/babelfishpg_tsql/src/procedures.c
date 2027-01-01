@@ -10,10 +10,15 @@
 
 #include "access/tupdesc.h"
 #include "access/printtup.h"
+#include "access/genam.h"
+#include "access/reloptions.h"
 #include "access/relation.h"
+#include "access/skey.h"
 #include "access/table.h"
 #include "access/xact.h"
 #include "access/heapam.h"
+#include "catalog/pg_class.h"
+#include "catalog/pg_constraint.h"
 #include "catalog/pg_type.h"
 #include "catalog/pg_proc.h"
 #include "catalog/pg_foreign_server.h"
@@ -31,6 +36,7 @@
 #include "nodes/makefuncs.h"
 #include "nodes/value.h"
 #include "utils/acl.h"
+#include "utils/lsyscache.h"
 #include "utils/builtins.h"
 #include "utils/guc.h"
 #include "utils/rel.h"
@@ -97,7 +103,7 @@ static List *gen_sp_addrole_subcmds(const char *user);
 static List *gen_sp_droprole_subcmds(const char *user);
 static List *gen_sp_addrolemember_subcmds(const char *user, const char *member);
 static List *gen_sp_droprolemember_subcmds(const char *user, const char *member);
-static List *gen_sp_rename_subcmds(const char *objname, const char *newname, const char *schemaname, ObjectType objtype, const char *curr_relname);
+static List *gen_sp_rename_subcmds(const char *objname, const char *newname, const char *schemaname, ObjectType objtype, const char *curr_relname, const char *pg_index_name, bool constraint_has_index);
 static void update_bbf_server_options(char *servername, char *optname, char *optvalue, bool isInsert);
 static void clean_up_bbf_server_option(char *servername);
 static void rename_extended_property(ObjectType objtype,
@@ -3733,6 +3739,118 @@ sp_renamedb_internal(PG_FUNCTION_ARGS)
 	PG_RETURN_VOID();
 }
 
+/*
+ * The name an index is shown under: the original spelling kept in the
+ * bbf_original_rel_name reloption, else its PostgreSQL name.
+ */
+static char *
+bbf_index_display_name(Oid indexoid)
+{
+	HeapTuple	tup = SearchSysCache1(RELOID, ObjectIdGetDatum(indexoid));
+	Datum		datum;
+	bool		isnull;
+	char	   *result = NULL;
+
+	if (!HeapTupleIsValid(tup))
+		return NULL;
+	datum = SysCacheGetAttr(RELOID, tup, Anum_pg_class_reloptions, &isnull);
+	if (!isnull)
+	{
+		List	   *opts = untransformRelOptions(datum);
+		ListCell   *lc;
+
+		foreach(lc, opts)
+		{
+			DefElem    *def = (DefElem *) lfirst(lc);
+
+			if (strcmp(def->defname, "bbf_original_rel_name") == 0)
+				result = pstrdup(defGetString(def));
+		}
+	}
+	if (result == NULL)
+		result = pstrdup(NameStr(((Form_pg_class) GETSTRUCT(tup))->relname));
+	ReleaseSysCache(tup);
+	return result;
+}
+
+/*
+ * The index of table "relname" in the T-SQL schema that is called "name" (the
+ * case does not matter), with its PostgreSQL name, or InvalidOid.
+ */
+static Oid
+bbf_find_table_index(const char *tsql_schema, const char *relname, const char *name, char **pg_name, Oid *tableoid)
+{
+	char	   *physical = get_physical_schema_name(get_cur_db_name(), str_tolower(tsql_schema, strlen(tsql_schema), DEFAULT_COLLATION_OID));
+	Oid			nspoid = get_namespace_oid(physical, true);
+	Oid			relid;
+	Relation	rel;
+	List	   *indexes;
+	ListCell   *lc;
+	Oid			found = InvalidOid;
+
+	if (!OidIsValid(nspoid))
+		return InvalidOid;
+	relid = get_relname_relid(downcase_truncate_identifier(relname, strlen(relname), false), nspoid);
+	if (!OidIsValid(relid))
+		return InvalidOid;
+	*tableoid = relid;
+	rel = relation_open(relid, AccessShareLock);
+	indexes = RelationGetIndexList(rel);
+	foreach(lc, indexes)
+	{
+		Oid			idx = lfirst_oid(lc);
+		char	   *display = bbf_index_display_name(idx);
+
+		if (display != NULL && pg_strcasecmp(display, name) == 0)
+		{
+			found = idx;
+			*pg_name = get_rel_name(idx);
+			break;
+		}
+	}
+	list_free(indexes);
+	relation_close(rel, AccessShareLock);
+	return found;
+}
+
+/*
+ * A constraint (primary key, unique, check, foreign key) of the T-SQL schema by
+ * name: the table it belongs to and whether an index sits behind it.
+ */
+static Oid
+bbf_find_constraint_table(const char *tsql_schema, const char *name, char **table_name, bool *has_index)
+{
+	char	   *physical = get_physical_schema_name(get_cur_db_name(), str_tolower(tsql_schema, strlen(tsql_schema), DEFAULT_COLLATION_OID));
+	Oid			nspoid = get_namespace_oid(physical, true);
+	Relation	conrel;
+	SysScanDesc scan;
+	ScanKeyData key[2];
+	HeapTuple	tup;
+	Oid			relid = InvalidOid;
+
+	if (!OidIsValid(nspoid))
+		return InvalidOid;
+	conrel = table_open(ConstraintRelationId, AccessShareLock);
+	ScanKeyInit(&key[0], Anum_pg_constraint_conname, BTEqualStrategyNumber, F_NAMEEQ,
+				CStringGetDatum(downcase_truncate_identifier(name, strlen(name), false)));
+	ScanKeyInit(&key[1], Anum_pg_constraint_connamespace, BTEqualStrategyNumber, F_OIDEQ, ObjectIdGetDatum(nspoid));
+	scan = systable_beginscan(conrel, ConstraintNameNspIndexId, true, NULL, 2, key);
+	if (HeapTupleIsValid(tup = systable_getnext(scan)))
+	{
+		Form_pg_constraint con = (Form_pg_constraint) GETSTRUCT(tup);
+
+		if (OidIsValid(con->conrelid))
+		{
+			relid = con->conrelid;
+			*table_name = get_rel_name(relid);
+			*has_index = (con->contype == CONSTRAINT_PRIMARY || con->contype == CONSTRAINT_UNIQUE) && OidIsValid(con->conindid);
+		}
+	}
+	systable_endscan(scan);
+	table_close(conrel, AccessShareLock);
+	return relid;
+}
+
 Datum
 sp_rename_internal(PG_FUNCTION_ARGS)
 {
@@ -3744,6 +3862,8 @@ sp_rename_internal(PG_FUNCTION_ARGS)
 			   *process_util_querystr;
 	ObjectType	objtype_code;
 	size_t		len;
+	char	   *pg_index_name = NULL;
+	bool		constraint_has_index = false;
 	List	   *parsetree_list;
 	ListCell   *parsetree_item;
 	const char *saved_dialect = GetConfigOption("babelfish_tsql.sql_dialect", true, true);
@@ -3754,6 +3874,13 @@ sp_rename_internal(PG_FUNCTION_ARGS)
 		set_config_option("babelfishpg_tsql.sql_dialect", "tsql",
 						  GUC_CONTEXT_CONFIG,
 						  PGC_S_SESSION, GUC_ACTION_SAVE, true, 0, false);
+
+		/* no type could be worked out for @objname: SQL Server error 15225 */
+		if (PG_ARGISNULL(3))
+			ereport(ERROR,
+					(errcode(ERRCODE_UNDEFINED_OBJECT),
+					 errmsg("No item by the name of '%s' could be found in the current database '%s', given that @itemtype was input as '%s'.",
+							PG_ARGISNULL(0) ? "" : text_to_cstring(PG_GETARG_TEXT_PP(0)), get_cur_db_name(), "(null)")));
 
 		/* 2. read the input arguments */
 		obj_name = PG_ARGISNULL(0) ? NULL : text_to_cstring(PG_GETARG_TEXT_PP(0));
@@ -3810,8 +3937,21 @@ sp_rename_internal(PG_FUNCTION_ARGS)
 		}
 		else if (strcmp(objtype, "IX") == 0)
 		{
+			Oid			tableoid = InvalidOid;
+			Oid			idxoid = InvalidOid;
+
 			objtype_code = OBJECT_INDEX;
 			process_util_querystr = "(ALTER INDEX )";
+			if (curr_relname != NULL)
+				idxoid = bbf_find_table_index(schema_name, curr_relname, obj_name, &pg_index_name, &tableoid);
+			if (OidIsValid(idxoid) && OidIsValid(get_index_constraint(idxoid)))
+			{
+				/* the index of a PRIMARY KEY or UNIQUE constraint is renamed through the constraint */
+				obj_name = get_constraint_name(get_index_constraint(idxoid));
+				objtype_code = OBJECT_TABCONSTRAINT;
+				process_util_querystr = "(ALTER TABLE )";
+				constraint_has_index = true;
+			}
 		}
 		else if (strcmp(objtype, "V") == 0)
 		{
@@ -3841,10 +3981,22 @@ sp_rename_internal(PG_FUNCTION_ARGS)
 			objtype_code = OBJECT_TRIGGER;
 			process_util_querystr = "(ALTER TRIGGER )";
 		}
-		else if (strcmp(objtype, "C") == 0 || strcmp(objtype, "D") == 0 || strcmp(objtype, "PK") == 0 ||
-				 strcmp(objtype, "UQ") == 0 || strcmp(objtype, "EC") == 0)
+		else if (strcmp(objtype, "C") == 0 || strcmp(objtype, "PK") == 0 ||
+				 strcmp(objtype, "UQ") == 0 || strcmp(objtype, "F") == 0)
 		{
-			/* CONSTRAINT */
+			/* CONSTRAINT: the table is not known to the caller, find it by the name */
+			char	   *tabname = NULL;
+
+			if (bbf_find_constraint_table(schema_name, obj_name, &tabname, &constraint_has_index) == InvalidOid)
+				ereport(ERROR, (errcode(ERRCODE_UNDEFINED_OBJECT),
+								errmsg("No item by the name of '%s' could be found in the current database '%s', given that @itemtype was input as '%s'.",
+									   obj_name, get_cur_db_name(), objtype)));
+			curr_relname = tabname;
+			objtype_code = OBJECT_TABCONSTRAINT;
+			process_util_querystr = "(ALTER TABLE )";
+		}
+		else if (strcmp(objtype, "D") == 0 || strcmp(objtype, "EC") == 0)
+		{
 			ereport(ERROR, (errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
 							errmsg("Feature not supported: renaming object type Constraint")));
 		}
@@ -3869,7 +4021,7 @@ sp_rename_internal(PG_FUNCTION_ARGS)
 		/* Advance cmd counter to make the delete visible */
 		CommandCounterIncrement();
 
-		parsetree_list = gen_sp_rename_subcmds(obj_name, new_name, schema_name, objtype_code, curr_relname);
+		parsetree_list = gen_sp_rename_subcmds(obj_name, new_name, schema_name, objtype_code, curr_relname, pg_index_name, constraint_has_index);
 
 		/* 5. run all commands */
 		foreach(parsetree_item, parsetree_list)
@@ -4033,7 +4185,7 @@ extern const char *ATTOPTION_BBF_ORIGINAL_TABLE_NAME;
 extern const char *ATTOPTION_BBF_ORIGINAL_NAME;
 
 static List *
-gen_sp_rename_subcmds(const char *objname, const char *newname, const char *schemaname, ObjectType objtype, const char *curr_relname)
+gen_sp_rename_subcmds(const char *objname, const char *newname, const char *schemaname, ObjectType objtype, const char *curr_relname, const char *pg_index_name, bool constraint_has_index)
 {
 	StringInfoData query;
 	List	   *res;
@@ -4051,6 +4203,11 @@ gen_sp_rename_subcmds(const char *objname, const char *newname, const char *sche
 		case OBJECT_INDEX:
 			appendStringInfo(&query, "ALTER INDEX dummy RENAME TO dummy; ");
 			appendStringInfo(&query, "ALTER INDEX dummy SET (dummy = 'dummy'); ");
+			break;
+		case OBJECT_TABCONSTRAINT:
+			appendStringInfo(&query, "ALTER TABLE dummy RENAME CONSTRAINT dummy TO dummy; ");
+			if (constraint_has_index)
+				appendStringInfo(&query, "ALTER INDEX dummy SET (dummy = 'dummy'); ");
 			break;
 		case OBJECT_VIEW:
 			appendStringInfo(&query, "ALTER VIEW dummy RENAME TO dummy; ");
@@ -4091,6 +4248,7 @@ gen_sp_rename_subcmds(const char *objname, const char *newname, const char *sche
 
 	if ((objtype != OBJECT_TABLE) &&
 		(objtype != OBJECT_INDEX) &&
+		(objtype != OBJECT_TABCONSTRAINT) &&
 		(objtype != OBJECT_COLUMN) &&
 		(objtype != OBJECT_TRIGGER) &&
 		(list_length(res) != 1))
@@ -4119,7 +4277,9 @@ gen_sp_rename_subcmds(const char *objname, const char *newname, const char *sche
 			newobjname = construct_unique_index_name(newobjname, lower_relname);
 			renamestmt->subname = NULL;
 			renamestmt->newname = newobjname;
-			renamestmt->relation->relname = construct_unique_index_name(downcase_truncate_identifier(objname, strlen(objname), false), lower_relname);
+			/* the name the index really has (a table rename or the constraint it belongs to can change it) */
+			renamestmt->relation->relname = pg_index_name != NULL ? pstrdup(pg_index_name) :
+				construct_unique_index_name(downcase_truncate_identifier(objname, strlen(objname), false), lower_relname);
 		}
 		else
 		{
@@ -4148,6 +4308,36 @@ gen_sp_rename_subcmds(const char *objname, const char *newname, const char *sche
 			cmd = (AlterTableCmd *) lfirst(lc);
 			cmd->def = (Node *) list_make1(makeDefElem(pstrdup(ATTOPTION_BBF_ORIGINAL_TABLE_NAME), (Node *) makeString(pstrdup(newname)), -1));
 		}
+	}
+	else if (objtype == OBJECT_TABCONSTRAINT)
+	{
+		char *newlower = downcase_truncate_identifier(newname, strlen(newname), false);
+
+		renamestmt->renameType = OBJECT_TABCONSTRAINT;
+		renamestmt->relationType = OBJECT_TABLE;
+		renamestmt->relation->schemaname = str_tolower(schemaname, strlen(schemaname), DEFAULT_COLLATION_OID);
+		renamestmt->relation->relname = downcase_truncate_identifier(curr_relname, strlen(curr_relname), false);
+		renamestmt->subname = downcase_truncate_identifier(objname, strlen(objname), false);
+		renamestmt->newname = newlower;
+		rewrite_object_refs(stmt);
+
+		if (constraint_has_index)
+		{
+			AlterTableStmt *altertablestmt;
+			AlterTableCmd *cmd;
+
+			/* the index takes the new name of the constraint; keep the spelling of it */
+			stmt = parsetree_nth_stmt(res, 1);
+			altertablestmt = (AlterTableStmt *) stmt;
+			if (!IsA(altertablestmt, AlterTableStmt))
+				ereport(ERROR, (errcode(ERRCODE_SYNTAX_ERROR), errmsg("query is not a AlterTableStmt")));
+			altertablestmt->relation->schemaname = str_tolower(schemaname, strlen(schemaname), DEFAULT_COLLATION_OID);
+			altertablestmt->relation->relname = newlower;
+			cmd = (AlterTableCmd *) linitial(altertablestmt->cmds);
+			cmd->def = (Node *) list_make1(makeDefElem(pstrdup(ATTOPTION_BBF_ORIGINAL_TABLE_NAME), (Node *) makeString(pstrdup(newname)), -1));
+		}
+		else
+			res = list_make1(linitial(res));
 	}
 	else if ((objtype == OBJECT_PROCEDURE) || (objtype == OBJECT_FUNCTION))
 	{

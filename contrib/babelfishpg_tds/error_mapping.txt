@@ -199,3 +199,5 @@ XX000 ERRCODE_INTERNAL_ERROR	"The table-valued parameter \"%s\" must be declared
 42501 ERRCODE_INSUFFICIENT_PRIVILEGE "You do not have permission to run the RECONFIGURE statement." SQL_ERROR_5812 14
 25001 ERRCODE_ACTIVE_SQL_TRANSACTION "CONFIG statement cannot be used inside a user transaction." SQL_ERROR_574 16
 25001 ERRCODE_ACTIVE_SQL_TRANSACTION "The procedure 'sys.sp_configure' cannot be executed within a transaction." SQL_ERROR_15002 16
+42704 ERRCODE_UNDEFINED_OBJECT	"Invalid collation '%s'."	SQL_ERROR_448	16
+42704 ERRCODE_UNDEFINED_OBJECT	"No item by the name of '%s' could be found in the current database '%s', given that @itemtype was input as '%s'."	SQL_ERROR_15225	11
