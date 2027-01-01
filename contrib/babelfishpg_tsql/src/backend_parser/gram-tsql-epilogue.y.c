@@ -263,11 +263,15 @@ TsqlFunctionConvert(TypeName *typename, Node *arg, Node *style, bool try, int lo
 		result = makeTypeCast(helperFuncCall, typename, location);
 	}
 	else if ((strcmp(typename_string, "varchar") == 0) || (strcmp(typename_string, "bpchar") == 0)
-			|| (strcmp(typename_string, "nvarchar") == 0) || (strcmp(typename_string, "nchar") == 0))
+			|| (strcmp(typename_string, "nvarchar") == 0) || (strcmp(typename_string, "nchar") == 0)
+			|| (style != NULL && strcmp(typename_string, "sysname") == 0))
 	{
 		Node	   *helperFuncCall;
 
-		if((strcmp(typename_string, "nvarchar") == 0) || (strcmp(typename_string, "nchar") == 0))
+		/* sysname is nvarchar(128); without a style the plain cast does */
+		if (strcmp(typename_string, "sysname") == 0)
+			typename_string = "nvarchar(128)";
+		else if((strcmp(typename_string, "nvarchar") == 0) || (strcmp(typename_string, "nchar") == 0))
 		{
 			typename_string = format_type_extended(typenameTypeId(NULL, makeTypeName("nvarchar")), typmod, FORMAT_TYPE_TYPEMOD_GIVEN);
 		}

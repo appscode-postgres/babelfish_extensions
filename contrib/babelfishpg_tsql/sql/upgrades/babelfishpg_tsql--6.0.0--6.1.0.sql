@@ -7301,6 +7301,184 @@ GRANT EXECUTE ON PROCEDURE sys.sp_server_info(INT) TO PUBLIC;
 
 /* End of server state: functions, views and procedures */
 
+-- begin: CONVERT between binary and text in hexadecimal notation
+-- The bytes that a text in hexadecimal notation means, with 0x before it (style 1)
+-- or without (style 2). Blanks at the end do not count, as in SQL Server.
+CREATE OR REPLACE FUNCTION sys.babelfish_hex_to_bytes(IN input_value TEXT, IN style INTEGER, IN target TEXT)
+RETURNS bytea
+AS
+$BODY$
+DECLARE
+    hex TEXT COLLATE "C" := PG_CATALOG.rtrim(input_value, ' ');
+BEGIN
+    IF style = 1 THEN
+        IF PG_CATALOG.lower(PG_CATALOG.left(hex, 2)) <> '0x' COLLATE "C" THEN
+            RAISE EXCEPTION 'Error converting data type varchar to %.', target;
+        END IF;
+        hex := PG_CATALOG.substr(hex, 3);
+    END IF;
+    IF PG_CATALOG.length(hex) % 2 <> 0 OR hex ~ '[^0-9A-Fa-f]' COLLATE "C" THEN
+        RAISE EXCEPTION 'Error converting data type varchar to %.', target;
+    END IF;
+    RETURN PG_CATALOG.decode(hex, 'hex');
+END;
+$BODY$
+LANGUAGE plpgsql
+IMMUTABLE
+STRICT;
+
+CREATE OR REPLACE FUNCTION sys.babelfish_conv_string_to_binary(IN input_value ANYELEMENT, IN style NUMERIC DEFAULT 0)
+RETURNS sys.binary
+AS
+$BODY$
+DECLARE
+    result bytea;
+BEGIN
+    IF style = 0 THEN
+        CASE pg_typeof(input_value)
+			WHEN 'sys.nvarchar'::regtype THEN
+				RETURN sys.nvarcharbinary(input_value, -1, true);
+			WHEN 'sys.nchar'::regtype THEN
+				RETURN sys.ncharbinary(input_value, -1, true);
+			ELSE
+                RETURN CAST(input_value AS sys.binary);
+        END CASE;
+    ELSIF style IN (1, 2) THEN
+        result := sys.babelfish_hex_to_bytes(input_value::TEXT, style::INTEGER, 'binary');
+    ELSE
+        RAISE EXCEPTION 'The style % is not supported for conversions from varchar to binary.', style;
+    END IF;
+
+    RETURN CAST(result AS sys.binary);
+END;
+$BODY$
+LANGUAGE plpgsql
+IMMUTABLE
+STRICT;
+
+CREATE OR REPLACE FUNCTION sys.babelfish_conv_string_to_varbinary(IN input_value anyelement, IN style NUMERIC DEFAULT 0) 
+RETURNS sys.varbinary 
+AS 
+$BODY$
+DECLARE
+    result bytea; 
+BEGIN
+    IF style = 0 THEN
+        CASE pg_typeof(input_value)
+			WHEN 'sys.nvarchar'::regtype THEN
+				RETURN sys.nvarcharvarbinary(input_value, -1, true);
+			WHEN 'sys.nchar'::regtype THEN
+				RETURN sys.ncharvarbinary(input_value, -1, true);
+			ELSE
+                RETURN CAST(input_value AS sys.varbinary);
+        END CASE;
+    ELSIF style IN (1, 2) THEN
+        result := sys.babelfish_hex_to_bytes(input_value::TEXT, style::INTEGER, 'varbinary');
+    ELSE
+        RAISE EXCEPTION 'The style % is not supported for conversions from varchar to varbinary.', style;
+    END IF;
+
+    RETURN CAST(result AS sys.varbinary);
+END;
+$BODY$ 
+LANGUAGE plpgsql
+IMMUTABLE
+STRICT;
+
+CREATE OR REPLACE FUNCTION sys.babelfish_conv_to_varchar(IN typename TEXT,
+														IN arg anyelement,
+														IN p_style NUMERIC DEFAULT -1,
+                                                        IN p_style_specified BOOLEAN DEFAULT FALSE)
+RETURNS sys.VARCHAR
+AS
+$BODY$
+DECLARE
+	v_style SMALLINT;
+	v_hex TEXT COLLATE "C";
+	v_binary BOOL;
+	v_length INTEGER;
+BEGIN
+	v_style := floor(p_style)::SMALLINT;
+
+	-- hexadecimal notation, with 0x (1) or without (2); only whole bytes of what fits
+	IF p_style_specified AND v_style IN (1, 2) THEN
+		v_binary := pg_typeof(arg) IN ('bytea'::regtype, 'sys.varbinary'::regtype, 'sys.bbf_varbinary'::regtype,
+			'sys.binary'::regtype, 'sys.bbf_binary'::regtype);
+		-- a statement of its own, as not every type can be cast to sql_variant
+		IF pg_typeof(arg) = 'sys.sql_variant'::regtype THEN
+			v_binary := sys.sql_variant_property(arg::sys.sql_variant, 'BaseType')::TEXT IN ('varbinary', 'binary');
+		END IF;
+		IF v_binary THEN
+			v_hex := PG_CATALOG.upper(PG_CATALOG.encode(arg::sys.bbf_varbinary::bytea, 'hex'));
+			IF v_style = 1 THEN
+				v_hex := '0x' || v_hex;
+			END IF;
+			v_length := PG_CATALOG.substring(typename, '[(]([0-9]+)[)]')::INTEGER;
+			IF v_length IS NOT NULL THEN
+				v_hex := PG_CATALOG.left(v_hex, v_length - v_length % 2);
+			END IF;
+			RETURN CAST(v_hex AS sys.VARCHAR);
+		END IF;
+	END IF;
+
+    CASE pg_typeof(arg)
+	WHEN 'date'::regtype THEN
+		IF NOT p_style_specified AND v_style = -1 THEN
+			RETURN sys.babelfish_conv_date_to_string(typename, arg);
+		ELSE
+			RETURN sys.babelfish_conv_date_to_string(typename, arg, p_style);
+		END IF;
+	WHEN 'time'::regtype THEN
+		IF NOT p_style_specified AND v_style = -1 THEN
+			RETURN sys.babelfish_conv_time_to_string(typename, 'TIME', arg);
+		ELSE
+			RETURN sys.babelfish_conv_time_to_string(typename, 'TIME', arg, p_style);
+		END IF;
+	WHEN 'sys.datetime'::regtype THEN
+		IF NOT p_style_specified AND v_style = -1 THEN
+			RETURN sys.babelfish_conv_datetime_to_string(typename, 'DATETIME', arg::timestamp);
+		ELSE
+			RETURN sys.babelfish_conv_datetime_to_string(typename, 'DATETIME', arg::timestamp, p_style);
+		END IF;
+	WHEN 'float'::regtype THEN
+		IF NOT p_style_specified AND v_style = -1 THEN
+			RETURN sys.babelfish_conv_float_to_string(typename, arg);
+		ELSE
+			RETURN sys.babelfish_conv_float_to_string(typename, arg, p_style);
+		END IF;
+	WHEN 'sys.money'::regtype THEN
+        IF NOT p_style_specified AND v_style = -1 THEN
+            RETURN sys.babelfish_conv_money_to_string(typename, arg::numeric(19,4));
+        ELSE
+            RETURN sys.babelfish_conv_money_to_string(typename, arg::numeric(19,4), p_style);
+        END IF;
+	WHEN 'bytea'::regtype, 'sys.varbinary'::regtype THEN
+		IF lower(typename) LIKE 'nvarchar%' THEN
+			RETURN (sys.varbinarysysnvarchar(arg, -1, true));
+		ELSE
+			RETURN CAST(arg AS sys.VARCHAR);
+		END IF;
+	WHEN 'sys.binary'::regtype THEN
+		IF lower(typename) LIKE 'nvarchar%' THEN
+			RETURN (sys.binarysysnvarchar(arg, -1, true));
+		ELSE
+			RETURN CAST(arg AS sys.VARCHAR);
+		END IF;
+    WHEN 'sys.smallmoney'::regtype THEN 
+        IF NOT p_style_specified AND v_style = -1 THEN
+            RETURN sys.babelfish_conv_money_to_string(typename, arg::numeric(10,4));
+        ELSE
+            RETURN sys.babelfish_conv_money_to_string(typename, arg::numeric(10,4), p_style);
+        END IF;
+	ELSE
+		RETURN CAST(arg AS sys.VARCHAR);
+	END CASE;
+END;
+$BODY$
+LANGUAGE plpgsql
+STABLE;
+-- end: CONVERT between binary and text
+
 -- Drops the temporary procedure used by the upgrade script.
 -- Please have this be one of the last statements executed in this upgrade script.
 DROP PROCEDURE sys.babelfish_drop_deprecated_object(varchar, varchar, varchar, varchar);

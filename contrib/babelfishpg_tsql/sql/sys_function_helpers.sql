@@ -10089,6 +10089,31 @@ LANGUAGE plpgsql
 IMMUTABLE;
 
 
+-- The bytes that a text in hexadecimal notation means, with 0x before it (style 1)
+-- or without (style 2). Blanks at the end do not count, as in SQL Server.
+CREATE OR REPLACE FUNCTION sys.babelfish_hex_to_bytes(IN input_value TEXT, IN style INTEGER, IN target TEXT)
+RETURNS bytea
+AS
+$BODY$
+DECLARE
+    hex TEXT COLLATE "C" := PG_CATALOG.rtrim(input_value, ' ');
+BEGIN
+    IF style = 1 THEN
+        IF PG_CATALOG.lower(PG_CATALOG.left(hex, 2)) <> '0x' COLLATE "C" THEN
+            RAISE EXCEPTION 'Error converting data type varchar to %.', target;
+        END IF;
+        hex := PG_CATALOG.substr(hex, 3);
+    END IF;
+    IF PG_CATALOG.length(hex) % 2 <> 0 OR hex ~ '[^0-9A-Fa-f]' COLLATE "C" THEN
+        RAISE EXCEPTION 'Error converting data type varchar to %.', target;
+    END IF;
+    RETURN PG_CATALOG.decode(hex, 'hex');
+END;
+$BODY$
+LANGUAGE plpgsql
+IMMUTABLE
+STRICT;
+
 -- Binary conversion helper functions
 CREATE OR REPLACE FUNCTION sys.babelfish_conv_helper_to_binary(IN typmod INTEGER,
                                                                IN arg anyelement,
@@ -10194,18 +10219,8 @@ BEGIN
 			ELSE
                 RETURN CAST(input_value AS sys.binary);
         END CASE;
-    ELSIF style = 1 THEN
-        IF (PG_CATALOG.left(input_value, 2) = '0x' COLLATE "C" AND PG_CATALOG.length(input_value) % 2 = 0) THEN
-            result := decode(substring(input_value from 3), 'hex');
-        ELSE
-            RAISE EXCEPTION 'Error converting data type varchar to binary.';
-        END IF;
-    ELSIF style = 2 THEN
-        IF PG_CATALOG.left(input_value, 2) = '0x' COLLATE "C" THEN
-            RAISE EXCEPTION 'Error converting data type varchar to binary.';
-        ELSE
-            result := decode(input_value, 'hex');
-        END IF;
+    ELSIF style IN (1, 2) THEN
+        result := sys.babelfish_hex_to_bytes(input_value::TEXT, style::INTEGER, 'binary');
     ELSE
         RAISE EXCEPTION 'The style % is not supported for conversions from varchar to binary.', style;
     END IF;
@@ -10288,19 +10303,8 @@ BEGIN
 			ELSE
                 RETURN CAST(input_value AS sys.varbinary);
         END CASE;
-    ELSIF style = 1 THEN
-        -- Handle hexadecimal conversion
-        IF (PG_CATALOG.left(input_value, 2) = '0x' COLLATE "C" AND PG_CATALOG.length(input_value) % 2 = 0) THEN
-            result := decode(substring(input_value from 3), 'hex');
-        ELSE
-            RAISE EXCEPTION 'Error converting data type varchar to varbinary.';
-        END IF;
-    ELSIF style = 2 THEN
-        IF PG_CATALOG.left(input_value, 2) = '0x' COLLATE "C" THEN
-            RAISE EXCEPTION 'Error converting data type varchar to varbinary.';
-        ELSE
-            result := decode(input_value, 'hex');
-        END IF;
+    ELSIF style IN (1, 2) THEN
+        result := sys.babelfish_hex_to_bytes(input_value::TEXT, style::INTEGER, 'varbinary');
     ELSE
         RAISE EXCEPTION 'The style % is not supported for conversions from varchar to varbinary.', style;
     END IF;
@@ -10794,8 +10798,32 @@ AS
 $BODY$
 DECLARE
 	v_style SMALLINT;
+	v_hex TEXT COLLATE "C";
+	v_binary BOOL;
+	v_length INTEGER;
 BEGIN
 	v_style := floor(p_style)::SMALLINT;
+
+	-- hexadecimal notation, with 0x (1) or without (2); only whole bytes of what fits
+	IF p_style_specified AND v_style IN (1, 2) THEN
+		v_binary := pg_typeof(arg) IN ('bytea'::regtype, 'sys.varbinary'::regtype, 'sys.bbf_varbinary'::regtype,
+			'sys.binary'::regtype, 'sys.bbf_binary'::regtype);
+		-- a statement of its own, as not every type can be cast to sql_variant
+		IF pg_typeof(arg) = 'sys.sql_variant'::regtype THEN
+			v_binary := sys.sql_variant_property(arg::sys.sql_variant, 'BaseType')::TEXT IN ('varbinary', 'binary');
+		END IF;
+		IF v_binary THEN
+			v_hex := PG_CATALOG.upper(PG_CATALOG.encode(arg::sys.bbf_varbinary::bytea, 'hex'));
+			IF v_style = 1 THEN
+				v_hex := '0x' || v_hex;
+			END IF;
+			v_length := PG_CATALOG.substring(typename, '[(]([0-9]+)[)]')::INTEGER;
+			IF v_length IS NOT NULL THEN
+				v_hex := PG_CATALOG.left(v_hex, v_length - v_length % 2);
+			END IF;
+			RETURN CAST(v_hex AS sys.VARCHAR);
+		END IF;
+	END IF;
 
     CASE pg_typeof(arg)
 	WHEN 'date'::regtype THEN
