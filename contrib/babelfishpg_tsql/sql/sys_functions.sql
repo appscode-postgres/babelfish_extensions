@@ -5292,6 +5292,15 @@ CREATE OR REPLACE FUNCTION sys.pltsql_assign_var(dno INT, val ANYELEMENT)
 RETURNS ANYELEMENT
 AS 'babelfishpg_tsql', 'pltsql_assign_var' LANGUAGE C PARALLEL UNSAFE;
 
+/* Helpers of MERGE TOP (n): see bbf_merge_top_begin in pltsql_utils.c */
+CREATE OR REPLACE FUNCTION sys.bbf_merge_top_begin(bigint)
+RETURNS bigint
+AS 'babelfishpg_tsql', 'bbf_merge_top_begin' LANGUAGE C VOLATILE PARALLEL UNSAFE;
+
+CREATE OR REPLACE FUNCTION sys.bbf_merge_top_take(bigint)
+RETURNS boolean
+AS 'babelfishpg_tsql', 'bbf_merge_top_take' LANGUAGE C VOLATILE PARALLEL UNSAFE;
+
 CREATE OR REPLACE FUNCTION sys.babelfish_broken_view_function()
 RETURNS INT
 AS $$
