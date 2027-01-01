@@ -3759,6 +3759,64 @@ bbf_record_default_names(RangeVar *relation, List *names, const char *query)
 	}
 }
 
+/*
+ * The scanner shortens an identifier longer than NAMEDATALEN - 1 bytes (with
+ * a hash, so that two of them differ), and the statement only carries the
+ * shortened name. SQL Server allows 128 characters and scripts compare the
+ * name in sys.indexes with the full one, so find the full one in the text of
+ * the statement: the identifier that is shortened into "truncated".
+ */
+static char *
+bbf_recover_long_identifier(const char *query, const char *truncated)
+{
+	const char *p = query;
+
+	if (query == NULL || truncated == NULL || strlen(truncated) < NAMEDATALEN - 1)
+		return NULL;
+
+	while (*p)
+	{
+		const char *start;
+		const char *end;
+		char	   *plain;
+		char	   *cut;
+		size_t		len;
+
+		if (*p == '[' || *p == '"')
+		{
+			char		close = (*p == '[') ? ']' : '"';
+
+			start = ++p;
+			while (*p && *p != close)
+				p++;
+			end = p;
+			if (*p)
+				p++;
+		}
+		else if (isalpha((unsigned char) *p) || *p == '_')
+		{
+			start = p;
+			while (isalnum((unsigned char) *p) || *p == '_' || *p == '$' || *p == '#')
+				p++;
+			end = p;
+		}
+		else
+		{
+			p++;
+			continue;
+		}
+
+		len = end - start;
+		if (len < NAMEDATALEN)
+			continue;
+		plain = pnstrdup(start, len);
+		cut = downcase_truncate_identifier(plain, len, false);
+		if (strcmp(cut, truncated) == 0)
+			return downcase_identifier(plain, len, false, false);
+	}
+	return NULL;
+}
+
 static void
 bbf_ProcessUtility(PlannedStmt *pstmt,
 				   const char *queryString,
@@ -6197,7 +6255,10 @@ bbf_ProcessUtility_inner(PlannedStmt *pstmt,
 					if (original_name && !stmt->isconstraint)
 					{
 						/* Store the original index name in reloptions */
-						exec_add_original_index_name(stmt->idxname, stmt->relation->schemaname, original_name);
+						char	   *full_name = bbf_recover_long_identifier(queryString, original_name);
+
+						exec_add_original_index_name(stmt->idxname, stmt->relation->schemaname,
+													 full_name ? full_name : original_name);
 						/* Restore the original index name so that cached plan remains valid */
 						stmt->idxname = original_name;
 					}
