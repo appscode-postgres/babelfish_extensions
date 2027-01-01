@@ -3292,3 +3292,54 @@ restrict_alter_table_stmt(AlterTableStmt *stmt)
         }
     }
 }
+/*
+ * MERGE TOP (n): at most n rows are inserted, updated or deleted by the
+ * statement, as a whole and not per WHEN clause. The translated statement runs
+ * bbf_merge_top_begin(n) once (in a materialized CTE), which hands out a token,
+ * and ends every WHEN condition with bbf_merge_top_take(token): true for the
+ * first n calls and false after that, so that the clauses of a row that is over
+ * the limit all fail. The state is a few slots, one per MERGE that is running
+ * at the same time (a trigger may run another).
+ */
+#define BBF_MERGE_TOP_SLOTS 8
+static struct
+{
+	int64		token;
+	int64		limit;
+	int64		taken;
+}			bbf_merge_top_state[BBF_MERGE_TOP_SLOTS];
+static int64 bbf_merge_top_last_token = 0;
+
+PG_FUNCTION_INFO_V1(bbf_merge_top_begin);
+PG_FUNCTION_INFO_V1(bbf_merge_top_take);
+
+Datum
+bbf_merge_top_begin(PG_FUNCTION_ARGS)
+{
+	int64		limit = PG_GETARG_INT64(0);
+	int			slot = (int) (++bbf_merge_top_last_token % BBF_MERGE_TOP_SLOTS);
+
+	if (PG_ARGISNULL(0) || limit < 0)
+		ereport(ERROR,
+				(errcode(ERRCODE_INVALID_PARAMETER_VALUE),
+				 errmsg("A TOP or FETCH clause contains an invalid value.")));
+
+	bbf_merge_top_state[slot].token = bbf_merge_top_last_token;
+	bbf_merge_top_state[slot].limit = limit;
+	bbf_merge_top_state[slot].taken = 0;
+	PG_RETURN_INT64(bbf_merge_top_last_token);
+}
+
+Datum
+bbf_merge_top_take(PG_FUNCTION_ARGS)
+{
+	int64		token = PG_GETARG_INT64(0);
+	int			slot = (int) (token % BBF_MERGE_TOP_SLOTS);
+
+	if (bbf_merge_top_state[slot].token != token)
+		elog(ERROR, "MERGE TOP state was lost");
+	if (bbf_merge_top_state[slot].taken >= bbf_merge_top_state[slot].limit)
+		PG_RETURN_BOOL(false);
+	bbf_merge_top_state[slot].taken++;
+	PG_RETURN_BOOL(true);
+}

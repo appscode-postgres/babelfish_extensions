@@ -8427,6 +8427,19 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 			}
 		}
 
+		if (mctx->TOP() && !nested)
+		{
+			auto		cond = wm->search_condition();
+			bool		wrapped = ct && cond && !wm->merge_not_matched();
+
+			if (cond && !wrapped)
+			{
+				merge_replace_tok(wm->AND(), "AND (");
+				merge_insert_at(cond->getStop()->getStopIndex() + 1, ")", wm);
+			}
+			merge_insert_at(wm->THEN()->getSymbol()->getStartIndex(), std::string(" AND sys.bbf_merge_top_take((SELECT bbf_top.t FROM bbf_top)) "), wm);
+		}
+
 		if (!mm || mm->DELETE())
 			continue;
 
@@ -8536,8 +8549,31 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 		if (!mctx->INTO())
 			head += " INTO";
 		if (mctx->TOP())
-			throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "MERGE TOP (n) is not supported in Babelfish yet.", getLineAndPos(mctx->TOP()));
-		if (head != "MERGE")
+		{
+			/*
+			 * TOP (n): at most n rows are inserted, updated or deleted in all. The
+			 * original "(n)" stays where it is (so that a variable in it is still
+			 * found) and becomes the argument of a function that is run once, in a
+			 * materialized CTE. Every WHEN condition ends with a call that counts.
+			 */
+			tree::ParseTree *close = nullptr;
+
+			for (size_t i = 0; i + 1 < mctx->children.size(); i++)
+				if (mctx->children[i] == mctx->expression())
+					close = mctx->children[i + 1];
+			if (!close || nested)
+				throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "MERGE TOP (n) is not supported in this place in Babelfish.", getLineAndPos(mctx->TOP()));
+			merge_replace_tok(mctx->TOP(), "");
+			head = std::string(mctx->with_expression() ? ", " : "WITH ") + "bbf_top AS MATERIALIZED ( SELECT sys.bbf_merge_top_begin";
+			/* the text up to the closing bracket is the argument list; what follows is the MERGE itself */
+			merge_replace_tok(mctx->MERGE(), head);
+			std::string rest = output_to_table ? " , bbf_merge_out AS ( MERGE" : " MERGE";
+
+			if (!mctx->INTO())
+				rest += " INTO";
+			merge_insert_at(dynamic_cast<TerminalNode *>(close)->getSymbol()->getStopIndex() + 1, " AS t )" + rest, baseCtx);
+		}
+		else if (head != "MERGE")
 			merge_replace_tok(mctx->MERGE(), head);
 	}
 
