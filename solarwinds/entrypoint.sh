@@ -42,6 +42,11 @@ babelfishpg_tsql.database_name = '$DB_NAME'
 babelfishpg_tsql.migration_mode = 'multi-db'
 babelfishpg_tsql.server_collation_name = 'sql_latin1_general_cp1_ci_as'
 max_connections = 200
+# .NET TransactionScope (nopCommerce setup) begins its transaction with isolation level SERIALIZABLE,
+# which Babelfish refuses by default. PostgreSQL serializable (SSI) gives the guarantee SQL Server's
+# SERIALIZABLE gives (no phantoms); the price is that a conflict can surface as a serialization
+# failure (SQLSTATE 40001) where SQL Server would block or deadlock.
+babelfishpg_tsql.isolation_level_serializable = 'pg_isolation'
 # The TDS listener cannot do SCRAM (tdslogin.c rejects uaSCRAM), only md5/password,
 # so passwords must be stored as md5 verifiers. md5 in pg_hba still means
 # "md5 or scram" for plain libpq clients.
