@@ -382,7 +382,19 @@ stripQuoteFromId(TSqlParser::IdContext *ctx)
 		Assert(val.length() >= 2);
 		return val.substr(1, val.length()-2);
 	}
-	return getFullText(ctx);
+	else
+	{
+		/*
+		 * Bracketed names that equal a spatial property or a keyword ([M],
+		 * [Z], [Lat], [Long], [PRIMARY]...) are lexed as tokens of their own,
+		 * not as SQUARE_BRACKET_ID. Without this a column called [m] was
+		 * looked up as "[m]" by INSERT BULK.
+		 */
+		std::string val = getFullText(ctx);
+		if (val.length() >= 2 && val.front() == '[' && val.back() == ']')
+			return val.substr(1, val.length()-2);
+		return val;
+	}
 }
 
 std::string
