@@ -1825,12 +1825,14 @@ create_database
 create_index
     : CREATE UNIQUE? clustered? COLUMNSTORE? INDEX id ON table_name (LR_BRACKET column_name_list_with_order RR_BRACKET)?
     (INCLUDE LR_BRACKET column_name_list RR_BRACKET )?
+    columnstore_order?
     (WHERE where=search_condition)?
     with_index_options?
     (ON storage_partition_clause)?
  SEMI?
     |CREATE UNIQUE? clustered? COLUMNSTORE? INDEX id ON table_name (USING vector_index_method)? (LR_BRACKET column_name_list_with_order_for_vector RR_BRACKET)?
     (INCLUDE LR_BRACKET column_name_list RR_BRACKET )?
+    columnstore_order?
     (WHERE where=search_condition)?
     with_index_options?
     (ON storage_partition_clause)?
@@ -1843,6 +1845,11 @@ vector_index_method
     | IVFFLAT
     ;
 
+/* ORDER (...) clause of a columnstore index */
+columnstore_order
+    : ORDER LR_BRACKET column_name_list RR_BRACKET
+    ;
+
 alter_index
     : ALTER INDEX (id | ALL) ON table_name alter_index_options
  SEMI?
@@ -1851,7 +1858,7 @@ alter_index
 alter_index_options
     : REBUILD ( PARTITION EQUAL (ALL | (DECIMAL|LOCAL_ID)) )? (WITH LR_BRACKET index_option (COMMA index_option)* RR_BRACKET )?
     | DISABLE
-    | REORGANIZE
+    | REORGANIZE ( PARTITION EQUAL (DECIMAL|LOCAL_ID) )? (WITH LR_BRACKET index_option (COMMA index_option)* RR_BRACKET )?
     | SET LR_BRACKET index_option (COMMA index_option)* RR_BRACKET
     | RESUME (WITH LR_BRACKET index_option (COMMA index_option)* RR_BRACKET)?
     | PAUSE
@@ -3255,6 +3262,7 @@ insert_bulk_column_definition
 
 inline_index
     : INDEX id UNIQUE? clustered? COLUMNSTORE? (LR_BRACKET column_name_list_with_order RR_BRACKET)?
+      columnstore_order?
       (WHERE where=search_condition)?
       with_index_options?
       (ON storage_partition_clause)?
@@ -3366,7 +3374,7 @@ index_option_list
 // Id runtime checking. Id in (PAD_INDEX, FILLFACTOR, IGNORE_DUP_KEY, STATISTICS_NORECOMPUTE, ALLOW_ROW_LOCKS,
 // ALLOW_PAGE_LOCKS, SORT_IN_TEMPDB, ONLINE, MAXDOP, DATA_COMPRESSION).
 index_option
-    : option_id=id (EQUAL (set_id=id | on_off | DECIMAL))?  sub_options?
+    : option_id=id (EQUAL (set_id=id | on_off | DECIMAL (MINUTE | MINUTES)?))?  sub_options?
     ;
 
 sub_options

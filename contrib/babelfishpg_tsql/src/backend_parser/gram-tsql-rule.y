@@ -3530,7 +3530,7 @@ opt_from:	FROM									{}
 		;
 
 tsql_IndexStmt:
-			CREATE opt_unique tsql_opt_cluster tsql_opt_columnstore
+			CREATE opt_unique tsql_opt_cluster
 			INDEX opt_concurrently opt_single_name
 			ON relation_expr access_method_clause '(' index_params ')'
 			opt_include where_clause opt_reloptions
@@ -3538,16 +3538,16 @@ tsql_IndexStmt:
 				{
 					IndexStmt *n = makeNode(IndexStmt);
 					n->unique = $2;
-					n->concurrent = $6;
-					n->idxname = $7;
-					n->relation = $9;
-					n->accessMethod = $10;
-					n->indexParams = $12;
-					n->indexIncludingParams = $14;
+					n->concurrent = $5;
+					n->idxname = $6;
+					n->relation = $8;
+					n->accessMethod = $9;
+					n->indexParams = $11;
+					n->indexIncludingParams = $13;
 					n->nulls_not_distinct = $2;
-					n->whereClause = $15;
-					n->options = $16;
-					n->excludeOpNames = $17;
+					n->whereClause = $14;
+					n->options = $15;
+					n->excludeOpNames = $16;
 					n->idxcomment = NULL;
 					n->indexOid = InvalidOid;
 					n->oldNumber = InvalidOid;
@@ -3559,6 +3559,42 @@ tsql_IndexStmt:
 					n->if_not_exists = false;
 
 					tsql_index_nulls_order(n->indexParams, n->accessMethod);
+					$$ = (Node *)n;
+				}
+		/*
+		 * Emulated COLUMNSTORE index. ProcessUtility replaces the key with
+		 * something that never indexes anything, see columnstore.c.
+		 */
+			| CREATE opt_unique tsql_opt_cluster TSQL_COLUMNSTORE
+			INDEX opt_single_name ON relation_expr
+			tsql_opt_columnstore_params opt_reloptions
+				{
+					IndexStmt *n = makeNode(IndexStmt);
+					n->idxname = $6;
+					n->relation = $8;
+					n->accessMethod = DEFAULT_INDEX_TYPE;
+					n->indexParams = $9;
+					n->options = lappend($10, makeDefElem("bbf_columnstore_request",
+														  (Node *) makeString($3 ? "clustered" : "nonclustered"), @4));
+					$$ = (Node *)n;
+				}
+		;
+
+tsql_opt_columnstore_params:
+			'(' index_params ')'					{ $$ = $2; }
+			| /*EMPTY*/								{ $$ = NIL; }
+		;
+
+/* inline columnstore index of CREATE TABLE, as rewritten by the ANTLR side */
+TableElement:
+			CONSTRAINT name tsql_cluster TSQL_COLUMNSTORE tsql_opt_columnstore_params
+				{
+					IndexStmt *n = makeNode(IndexStmt);
+					n->idxname = $2;
+					n->accessMethod = DEFAULT_INDEX_TYPE;
+					n->indexParams = $5;
+					n->options = list_make1(makeDefElem("bbf_columnstore_request",
+														(Node *) makeString($3 ? "clustered" : "nonclustered"), @4));
 					$$ = (Node *)n;
 				}
 		;
@@ -3579,16 +3615,6 @@ tsql_cluster:
 tsql_opt_cluster:
 			  tsql_cluster { $$ = $1; }
 			| /*EMPTY*/ { $$ = false; }
-		;
-
-tsql_opt_columnstore:
-			TSQL_COLUMNSTORE
-			{
-				ereport(NOTICE,
-						(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
-						 errmsg("The COLUMNSTORE option is currently ignored")));
-			}
-			| /*EMPTY*/
 		;
 
 /*

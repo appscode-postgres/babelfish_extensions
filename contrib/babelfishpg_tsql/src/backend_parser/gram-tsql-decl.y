@@ -67,6 +67,7 @@
 %type <list> columnListWithOptAscDesc
 
 %type <boolean> tsql_cluster tsql_opt_cluster
+%type <list> tsql_opt_columnstore_params
 
 %type <list> tsql_OptParenthesizedIdentList tsql_IdentList
 

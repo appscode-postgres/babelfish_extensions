@@ -208,7 +208,8 @@ typedef enum PLtsql_stmt_type
 	PLTSQL_STMT_FULLTEXTINDEX,
 	PLTSQL_STMT_GRANTSCHEMA,
 	PLTSQL_STMT_PARTITION_FUNCTION,
-	PLTSQL_STMT_PARTITION_SCHEME
+	PLTSQL_STMT_PARTITION_SCHEME,
+	PLTSQL_STMT_ALTERINDEX
 } PLtsql_stmt_type;
 
 /*
@@ -1088,6 +1089,19 @@ typedef struct PLtsql_stmt_fulltextindex
 	char		*db_name;      /* database name */
 	bool		is_create;     /* flag for create index */		
 } PLtsql_stmt_fulltextindex;
+
+/*
+ *	ALTER INDEX ... REBUILD | REORGANIZE of an emulated columnstore index
+ */
+typedef struct PLtsql_stmt_alterindex
+{
+	PLtsql_stmt_type cmd_type;
+	int			lineno;
+	char	   *db_name;		/* "" if not specified */
+	char	   *schema_name;	/* "" if not specified */
+	char	   *table_name;
+	char	   *index_name;		/* NULL for ALTER INDEX ALL */
+} PLtsql_stmt_alterindex;
 
 /*
  *	Grant on schema stmt

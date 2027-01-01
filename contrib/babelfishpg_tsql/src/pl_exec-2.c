@@ -21,6 +21,10 @@
 #include "table_variable_mvcc.h"
 
 #include "catalog.h"
+#include "catalog/index.h"
+#include "commands/tablecmds.h"
+#include "nodes/makefuncs.h"
+#include "columnstore.h"
 #include "dbcmds.h"
 #include "rolecmds.h"
 #include "pl_explain.h"
@@ -65,6 +69,7 @@ static int	exec_stmt_usedb(PLtsql_execstate *estate, PLtsql_stmt_usedb *stmt);
 static int	exec_stmt_usedb_explain(PLtsql_execstate *estate, PLtsql_stmt_usedb *stmt, bool shouldRestoreDb);
 static int	exec_stmt_grantdb(PLtsql_execstate *estate, PLtsql_stmt_grantdb *stmt);
 static int	exec_stmt_fulltextindex(PLtsql_execstate *estate, PLtsql_stmt_fulltextindex *stmt);
+static int	exec_stmt_alterindex(PLtsql_execstate *estate, PLtsql_stmt_alterindex *stmt);
 static int	exec_stmt_grantschema(PLtsql_execstate *estate, PLtsql_stmt_grantschema *stmt);
 static int	exec_stmt_partition_function(PLtsql_execstate *estate, PLtsql_stmt_partition_function *stmt);
 static int	exec_stmt_partition_scheme(PLtsql_execstate *estate, PLtsql_stmt_partition_scheme *stmt);
@@ -4735,4 +4740,58 @@ set_search_path_for_sp_procs(char *schema)
 
 	pfree(new_search_path);
 	pfree(dbo_schema);
+}
+
+/*
+ * ALTER INDEX { name | ALL } ON table { REBUILD | REORGANIZE }, only reachable
+ * with escape_hatch_index_columnstore = ignore.  There is nothing to rebuild
+ * in an emulated columnstore index, so this only checks that the statement is
+ * about one.  Other indexes get the same error as without the escape hatch.
+ */
+static int
+exec_stmt_alterindex(PLtsql_execstate *estate, PLtsql_stmt_alterindex *stmt)
+{
+	RangeVar   *table = makeRangeVar(NULL, stmt->table_name, -1);
+	bool		need_snapshot = !ActiveSnapshotSet();
+	bool		is_columnstore;
+	Oid			relid;
+
+	if (need_snapshot)
+		PushActiveSnapshot(GetTransactionSnapshot());
+
+	if (stmt->schema_name[0] != '\0' || stmt->db_name[0] != '\0')
+	{
+		char	   *db_name = stmt->db_name[0] != '\0' ? stmt->db_name : get_cur_db_name();
+		const char *schema_name = stmt->schema_name[0] != '\0' ? stmt->schema_name : "dbo";
+
+		table->schemaname = get_physical_schema_name(db_name, schema_name);
+	}
+
+	relid = RangeVarGetRelidExtended(table, ShareUpdateExclusiveLock, 0,
+									 RangeVarCallbackOwnsRelation, NULL);
+
+	if (stmt->index_name)
+	{
+		char	   *name = construct_unique_index_name(stmt->index_name, stmt->table_name);
+		Oid			indexid = get_relname_relid(name, get_rel_namespace(relid));
+
+		if (!OidIsValid(indexid) || IndexGetRelation(indexid, true) != relid)
+			ereport(ERROR,
+					(errcode(ERRCODE_UNDEFINED_OBJECT),
+					 errmsg("index \"%s\" does not exist on table \"%s\"",
+							stmt->index_name, stmt->table_name)));
+		is_columnstore = bbf_is_columnstore_index(indexid);
+	}
+	else
+		is_columnstore = bbf_table_has_columnstore_index(relid);
+
+	if (!is_columnstore)
+		ereport(ERROR,
+				(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+				 errmsg("\'%s\' is not currently supported in Babelfish", "ALTER INDEX")));
+
+	if (need_snapshot)
+		PopActiveSnapshot();
+
+	return PLTSQL_RC_OK;
 }
