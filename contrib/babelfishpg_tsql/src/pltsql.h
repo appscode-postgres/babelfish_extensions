@@ -1206,6 +1206,16 @@ typedef struct PLtsql_stmt_execsql
 	bool		is_set_tran_isolation; /* SET TRANSACTION ISOLATION? */
 	char	   *original_query; /* Only for batch level statement. */
 	bool        is_schemabinding; /* Is schema binding? */
+
+	/*
+	 * INSERT ... EXEC sp_executesql.  exec_sp is the sp_executesql call, and
+	 * exec_sp_insert the same INSERT reading from it the way it would from
+	 * EXEC of a string.  exec_sp_name_dno is the variable holding the
+	 * procedure name in EXEC @name, else -1.
+	 */
+	PLtsql_stmt *exec_sp;
+	struct PLtsql_stmt_execsql *exec_sp_insert;
+	int			exec_sp_name_dno;
 } PLtsql_stmt_execsql;
 
 /*
@@ -1568,6 +1578,9 @@ typedef struct PLtsql_execstate
 	 * EXECUTE, and can behave differently.
 	 */
 	bool		insert_exec;
+
+	/* INSERT to run around the sp_executesql call being made */
+	PLtsql_stmt_execsql *pending_insert;
 
 	List	   *explain_infos;
 	instr_time	planning_start;
@@ -2436,5 +2449,17 @@ extern char *tsql_format_type_extended(Oid type_oid, int32 typemod, bits16 flags
 #define NUM_DB_OBJECTS 11
 
 extern const char *shipped_objects_not_in_sys_db[NUM_DB_OBJECTS][2];
+
+/*
+ * INSERT ... EXEC sp_executesql: the call of the inline handler to make in
+ * place of the INSERT's EXEC(''), and the OUTPUT values it returns.
+ */
+extern FunctionCallInfo pltsql_insert_exec_call;
+extern MemoryContext pltsql_insert_exec_cxt;
+extern Datum pltsql_insert_exec_retval;
+extern Datum execute_call_insert_exec_retval;
+
+/* INSERT ... EXEC procedure: its plan, until the call handler picks it up */
+extern CachedPlanSource *pltsql_insert_exec_plan;
 
 #endif							/* PLTSQL_H */

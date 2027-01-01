@@ -751,8 +751,14 @@ pltsql_exec_function(PLtsql_function *func, FunctionCallInfo fcinfo,
 			/* Obtain output parameters for Insert Execute */
 			if (estate.insert_exec)
 			{
-				/* Switch to function's memory context */
-				oldcontext = MemoryContextSwitchTo(estate.func->fn_cxt);
+				/*
+				 * Switch to function's memory context, or for the block of
+				 * INSERT ... EXEC sp_executesql, which is freed before the
+				 * values are used, to that of the sp_executesql call.
+				 */
+				oldcontext = MemoryContextSwitchTo(pltsql_insert_exec_cxt ?
+												   pltsql_insert_exec_cxt :
+												   estate.func->fn_cxt);
 
 				if (OidIsValid(estate.rettype))
 				{
@@ -4409,7 +4415,8 @@ pltsql_estate_setup(PLtsql_execstate *estate,
 	estate->insert_exec = (func->fn_prokind == PROKIND_PROCEDURE ||
 						   strcmp(func->fn_signature, "inline_code_block") == 0)
 		&& rsi;
-	
+	estate->pending_insert = NULL;
+
 	estate->explain_infos = NIL;
 
 	/*
@@ -4476,6 +4483,10 @@ execute_txn_command(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt)
 		return exec_stmt_commit(estate, NULL);
 	else if (stmt->txn_data->stmt_kind == TRANS_STMT_ROLLBACK && NestedTranCount == 0)
 		return exec_stmt_rollback(estate, NULL);
+	else if (estate->insert_exec && stmt->txn_data->stmt_kind == TRANS_STMT_ROLLBACK)
+		ereport(ERROR,
+				(errcode(ERRCODE_INVALID_TRANSACTION_TERMINATION),
+				 errmsg("Cannot use the ROLLBACK statement within an INSERT-EXEC statement.")));
 	else
 		ereport(ERROR,
 				(errcode(ERRCODE_INVALID_TRANSACTION_TERMINATION),
@@ -4845,6 +4856,11 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 						  (estate->func->fn_is_trigger == PLTSQL_NOT_TRIGGER) &&
 						  (strcmp(estate->func->fn_signature, "inline_code_block") != 0);
 
+	if (stmt->exec_sp &&
+		(stmt->exec_sp_name_dno < 0 ||
+		 names_sp_executesql(estate, stmt->exec_sp_name_dno)))
+		return exec_insert_exec_sp(estate, stmt);
+
 	original_query_string = stmt->original_query ? stmt->original_query : NULL;
 	is_schemabinding_view = stmt->is_schemabinding;
 
@@ -4932,6 +4948,9 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 		{
 			Query *q = (Query *) lfirst(lc);
 
+			if (stmt->insert_exec && q->utilityStmt && IsA(q->utilityStmt, CallStmt))
+				pltsql_insert_exec_plan = (CachedPlanSource *) linitial(SPI_plan_get_plan_sources(expr->plan));
+
 			if (q->returningList != NIL)
 			{
 				is_returning = true;
@@ -4939,6 +4958,7 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 				break;
 			}
 			updateColumnUpdatedList(q);
+
 		}
 
 		/*
@@ -5273,6 +5293,8 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 	}
 	PG_FINALLY();
 	{
+		if (stmt->insert_exec)
+			pltsql_insert_exec_plan = NULL;
 		original_query_string = NULL;
 		is_schemabinding_view = true;
 

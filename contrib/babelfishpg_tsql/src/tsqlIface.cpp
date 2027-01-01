@@ -167,6 +167,7 @@ static PLtsql_var *build_cursor_variable(const char *curname, int lineno);
 static int read_extended_cursor_option(TSqlParser::Declare_cursor_optionsContext *ctx, int current_cursor_option);
 static PLtsql_stmt *makeDeclTableStmt(PLtsql_variable *var, PLtsql_type *type, int lineno);
 static void *makeReturnQueryStmt(TSqlParser::Select_statement_standaloneContext *ctx, bool itvf);
+static PLtsql_stmt *makeSpExecutesqlAlternative(TSqlParser::Execute_bodyContext *body, int lineno, int *name_dno);
 static PLtsql_stmt *makeSpStatement(const std::string& sp_name, TSqlParser::Execute_statement_argContext *sp_args, int lineno, int return_code_dno);
 static void makeSpParams(TSqlParser::Execute_statement_argContext *ctx, std::vector<tsql_exec_param *> &params);
 static tsql_exec_param *makeSpParam(TSqlParser::Execute_statement_arg_namedContext *ctx);
@@ -610,6 +611,10 @@ public:
 	PLtsql_expr *expr;
 	ParserRuleContext* ctx;
 
+public:
+	/* Apply the rewrites before antlr_pos to the text up to there, plus tail. */
+	PLtsql_expr *rewrittenHead(size_t antlr_pos, const char *tail);
+
 protected:
 	// intentionally use std::map to iterate it via sorted order.
 	std::map<int, std::pair<std::string, std::string>> m; // pos -> (orig_text, repl_text)
@@ -690,6 +695,24 @@ void PLtsql_expr_query_mutator::add(int antlr_pos, std::string orig_text, std::s
 	}
 
 	m.emplace(std::make_pair(offset, std::make_pair(orig_text, repl_text)));
+}
+
+PLtsql_expr *PLtsql_expr_query_mutator::rewrittenHead(size_t antlr_pos, const char *tail)
+{
+	int			cut = (int) antlr_pos - base_idx;
+	std::u32string head = utf8_to_utf32(expr->query).substr(0, cut);
+	std::string text = antlrcpp::Utf8::lenientEncode(std::u32string_view(head)) + tail;
+	PLtsql_expr *result = makeTsqlExpr(text, false);
+	PLtsql_expr_query_mutator head_mutator(result, ctx);
+
+	for (const auto &entry : m)
+	{
+		if (entry.first < cut)
+			head_mutator.m.insert(entry);
+	}
+	head_mutator.run();
+
+	return result;
 }
 
 void PLtsql_expr_query_mutator::run()
@@ -2103,7 +2126,38 @@ public:
 			clear_query_hints();
 		}
 
+		/*
+		 * INSERT ... EXEC sp_executesql: sp_executesql is not a procedure, so
+		 * the INSERT reads from an EXEC of a string, and the executor hands
+		 * it the sp_executesql call.  This must precede run().
+		 */
+		PLtsql_expr *insert_query = nullptr;
+
+		if (stmt->insert_exec)
+		{
+			auto	   *es = ctx->insert_statement()->insert_statement_value()->execute_statement();
+
+			stmt->exec_sp = makeSpExecutesqlAlternative(es->execute_body(), getLineNo(ctx), &stmt->exec_sp_name_dno);
+			if (stmt->exec_sp)
+				insert_query = statementMutator->rewrittenHead(es->getStart()->getStartIndex(), "EXEC('')");
+		}
+
 		statementMutator->run();
+
+		if (insert_query)
+		{
+			PLtsql_stmt_execsql *insert = (PLtsql_stmt_execsql *) palloc(sizeof(PLtsql_stmt_execsql));
+
+			/* the text before the rewrites is of no use as it stands */
+			if (stmt->exec_sp_name_dno < 0)
+				stmt->sqlstmt = insert_query;
+			memcpy(insert, stmt, sizeof(PLtsql_stmt_execsql));
+			insert->sqlstmt = insert_query;
+			insert->exec_sp = NULL;
+			insert->exec_sp_insert = NULL;
+			stmt->exec_sp_insert = insert;
+		}
+
 		statementMutator = nullptr;
 		clear_rewritten_query_fragment();
 		clear_tables_info();
@@ -7074,6 +7128,10 @@ makeExecuteProcedure(ParserRuleContext *ctx, std::string call_type)
 	result->params = NIL;
 	result->exec_with_recompile = exec_with_recompile;	
 
+	/* EXEC @name may name sp_executesql, which is not a procedure */
+	if (execute_statement && body->proc_var)
+		result->exec_sp = makeSpExecutesqlAlternative(body, lineno, &result->exec_sp_name_dno);
+
 	// Handle name parts
 	if (!proc_name.empty())
 	{
@@ -8534,6 +8592,42 @@ read_extended_cursor_option(TSqlParser::Declare_cursor_optionsContext *ctx, int 
 		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "OPTIMISTIC is not supported", getLineAndPos(ctx->OPTIMISTIC()));
 
 	return option;
+}
+
+/*
+ * For an EXEC that is, or may turn out to be, a call of sp_executesql: the
+ * statement making that call, else nullptr.  name_dno is set to the variable
+ * holding the procedure name in EXEC @name, else -1.
+ */
+static PLtsql_stmt *
+makeSpExecutesqlAlternative(TSqlParser::Execute_bodyContext *body, int lineno, int *name_dno)
+{
+	int			return_code_dno = -1;
+	auto	   *name = body->func_proc_name_server_database_schema();
+
+	*name_dno = -1;
+
+	if (!body->execute_statement_arg())
+		return nullptr;
+
+	if (name)
+	{
+		std::string proc = name->procedure ? stripQuoteFromId(name->procedure) : "";
+		std::string schema = name->schema ? stripQuoteFromId(name->schema) : "";
+
+		if (!string_matches(proc.c_str(), "sp_executesql") ||
+			!(schema.empty() || string_matches(schema.c_str(), "sys") || string_matches(schema.c_str(), "dbo")))
+			return nullptr;
+	}
+	else if (body->proc_var)
+		*name_dno = getVarno(body->return_status ? body->LOCAL_ID()[1] : body->LOCAL_ID()[0]);
+	else
+		return nullptr;
+
+	if (body->return_status)
+		return_code_dno = getVarno(body->LOCAL_ID()[0]);
+
+	return makeSpStatement("sp_executesql", body->execute_statement_arg(), lineno, return_code_dno);
 }
 
 static PLtsql_stmt *

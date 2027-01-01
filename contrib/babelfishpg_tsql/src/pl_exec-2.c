@@ -58,6 +58,8 @@ static int	exec_stmt_query_set(PLtsql_execstate *estate, PLtsql_stmt_query_set *
 static int	exec_stmt_try_catch(PLtsql_execstate *estate, PLtsql_stmt_try_catch *stmt);
 static int	exec_stmt_push_result(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt);
 static int	exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt);
+static bool names_sp_executesql(PLtsql_execstate *estate, int dno);
+static int	exec_insert_exec_sp(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt);
 static int	exec_stmt_decl_table(PLtsql_execstate *estate, PLtsql_stmt_decl_table *stmt);
 static int	exec_stmt_return_table(PLtsql_execstate *estate, PLtsql_stmt_return_query *stmt);
 static int	exec_stmt_exec_batch(PLtsql_execstate *estate, PLtsql_stmt_exec_batch *stmt);
@@ -854,6 +856,9 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 
 	/* whether procedure was created WITH RECOMPILE */
 	bool created_with_recompile = false;		
+
+	if (stmt->exec_sp && names_sp_executesql(estate, stmt->exec_sp_name_dno))
+		return exec_stmt_exec_sp(estate, (PLtsql_stmt_exec_sp *) stmt->exec_sp);
 
 	/*
 	 * We need to disable the explain gucs incase of sp_reset_connection
@@ -1689,6 +1694,7 @@ execute_batch(PLtsql_execstate *estate, char *batch, InlineCodeBlockArgs *args, 
 	volatile LocalTransactionId before_lxid;
 	LocalTransactionId after_lxid;
 	SimpleEcontextStackEntry *topEntry;
+	bool		inserting;
 	PLtsql_row *row = NULL;
 	FmgrInfo	flinfo;
 	InlineCodeBlock *codeblock = makeNode(InlineCodeBlock);
@@ -1758,28 +1764,54 @@ execute_batch(PLtsql_execstate *estate, char *batch, InlineCodeBlockArgs *args, 
 	before_lxid = MyProc->vxid.lxid;
 	topEntry = simple_econtext_stack;
 
+	inserting = estate && estate->pending_insert;
+
 	/*
 	 * 4. Call inline handler to execute the whole statement
 	 */
 	fcinfo->isnull = true;
-	PG_TRY();
+	if (inserting)
 	{
-		create_queryEnv2(CacheMemoryContext, false);
-		retval = pltsql_inline_handler(fcinfo);
-		if (fcinfo->isnull)
-			elog(ERROR, "pltsql_inline_handler failed");
+		PLtsql_stmt_execsql *insert = estate->pending_insert;
+
+		/* the INSERT calls the inline handler, which uses fcinfo */
+		estate->pending_insert = NULL;
+		pltsql_insert_exec_call = fcinfo;
+		pltsql_insert_exec_cxt = CurrentMemoryContext;
+		pltsql_insert_exec_retval = (Datum) 0;
+		PG_TRY();
+		{
+			exec_stmt_execsql(estate, insert);
+		}
+		PG_FINALLY();
+		{
+			pltsql_insert_exec_call = NULL;
+			pltsql_insert_exec_cxt = NULL;
+		}
+		PG_END_TRY();
+		retval = pltsql_insert_exec_retval;
 	}
-	PG_CATCH();
+	else
 	{
+		PG_TRY();
+		{
+			create_queryEnv2(CacheMemoryContext, false);
+			retval = pltsql_inline_handler(fcinfo);
+			if (fcinfo->isnull)
+				elog(ERROR, "pltsql_inline_handler failed");
+		}
+		PG_CATCH();
+		{
+			/* Delete temporary tables as ENR */
+			pltsql_remove_current_query_env();
+
+			PG_RE_THROW();
+		}
+		PG_END_TRY();
+
 		/* Delete temporary tables as ENR */
 		pltsql_remove_current_query_env();
-
-		PG_RE_THROW();
 	}
-	PG_END_TRY();
-
-	/* Delete temporary tables as ENR */
-	pltsql_remove_current_query_env();
 
 	after_lxid = MyProc->vxid.lxid;
 
@@ -1787,13 +1819,15 @@ execute_batch(PLtsql_execstate *estate, char *batch, InlineCodeBlockArgs *args, 
 	if (!estate)
 		return PLTSQL_RC_OK;
 
-	if (before_lxid != after_lxid ||
-		simple_econtext_stack == NULL ||
-		topEntry != simple_econtext_stack)
+	if (!inserting &&
+		(before_lxid != after_lxid ||
+		 simple_econtext_stack == NULL ||
+		 topEntry != simple_econtext_stack))
 	{
 		/*
 		 * If we are in a new transaction after the call, we need to build new
-		 * simple-expression infrastructure.
+		 * simple-expression infrastructure.  Under an INSERT,
+		 * exec_stmt_execsql() has seen to that.
 		 */
 		if (estate->use_shared_simple_eval_state)
 			estate->simple_eval_estate = NULL;
@@ -2360,8 +2394,13 @@ run_exec_sp(PLtsql_execstate *estate, PLtsql_stmt *pstmt)
 					}
 				}
 
-				save_nestlevel = pltsql_new_guc_nest_level();
-				scope_level = pltsql_new_scope_identity_nest_level();
+				/*
+				 * Under an INSERT the string's own scope starts only when the
+				 * INSERT calls for it, so that SCOPE_IDENTITY() sees the
+				 * rows inserted; see pltsql_inline_handler().
+				 */
+				save_nestlevel = estate->pending_insert ? -1 : pltsql_new_guc_nest_level();
+				scope_level = estate->pending_insert ? -1 : pltsql_new_scope_identity_nest_level();
 
 				PG_TRY();
 				{
@@ -2382,8 +2421,11 @@ run_exec_sp(PLtsql_execstate *estate, PLtsql_stmt *pstmt)
 				}
 				PG_FINALLY();
 				{
-					pltsql_revert_guc(save_nestlevel);
-					pltsql_revert_last_scope_identity(scope_level);
+					if (save_nestlevel >= 0)
+					{
+						pltsql_revert_guc(save_nestlevel);
+						pltsql_revert_last_scope_identity(scope_level);
+					}
 				}
 				PG_END_TRY();
 				break;
@@ -3406,6 +3448,35 @@ bool called_from_tsql_insert_exec()
 }
 
 /*
+ * A row of an INSERT ... EXEC did not fit the types of the table.  SQL Server
+ * has one error for that, 8114, whatever the types are, and the older 8152 for
+ * a string that is too long.  The message stays as it is, only what the error
+ * is mapped by changes.  Returns if it is some other error.
+ */
+static void
+rethrow_insert_exec_conversion(MemoryContext cxt)
+{
+	ErrorData  *edata;
+	MemoryContext oldcxt = MemoryContextSwitchTo(cxt);
+
+	edata = CopyErrorData();
+	if (ERRCODE_TO_CATEGORY(edata->sqlerrcode) != ERRCODE_DATA_EXCEPTION &&
+		edata->sqlerrcode != ERRCODE_CHECK_VIOLATION)
+	{
+		MemoryContextSwitchTo(oldcxt);
+		return;
+	}
+	FlushErrorState();
+
+	if (edata->sqlerrcode == ERRCODE_STRING_DATA_RIGHT_TRUNCATION)
+		edata->message_id = "string of INSERT EXEC too long";
+	else
+		edata->message_id = "conversion of INSERT EXEC failed";
+	edata->sqlerrcode = ERRCODE_DATA_EXCEPTION;
+	ReThrowError(edata);
+}
+
+/*
  * For naked SELECT stmt in INSERT ... EXECUTE, instead of pushing the result to
  * the client, we accumulate the result in estate->tuple_store (similar to
  * exec_stmt_return_query). Finally the EXECUTE stmt will return the result to
@@ -3433,36 +3504,47 @@ exec_stmt_insert_execute_select(PLtsql_execstate *estate, PLtsql_expr *query)
 										estate->tuple_store_desc,
 										gettext_noop("structure of query does not match function result type"));
 	called_from_tsql_insert_execute = false;
-	while (true)
+
+	PG_TRY();
 	{
-		uint64		i;
-
-		SPI_cursor_fetch(portal, true, 50);
-
-		/* SPI will have changed CurrentMemoryContext */
-		MemoryContextSwitchTo(get_eval_mcontext(estate));
-
-		if (SPI_processed == 0)
-			break;
-
-		for (i = 0; i < SPI_processed; i++)
+		while (true)
 		{
-			HeapTuple	tuple = SPI_tuptable->vals[i];
+			uint64		i;
 
-			if (tupmap)
+			SPI_cursor_fetch(portal, true, 50);
+
+			/* SPI will have changed CurrentMemoryContext */
+			MemoryContextSwitchTo(get_eval_mcontext(estate));
+
+			if (SPI_processed == 0)
+				break;
+
+			for (i = 0; i < SPI_processed; i++)
 			{
-				called_from_tsql_insert_execute = true;
-				tuple = execute_attr_map_tuple(tuple, tupmap);
-				called_from_tsql_insert_execute = false;
-			}
-			tuplestore_puttuple(estate->tuple_store, tuple);
-			if (tupmap)
-				heap_freetuple(tuple);
-			processed++;
-		}
+				HeapTuple	tuple = SPI_tuptable->vals[i];
 
-		SPI_freetuptable(SPI_tuptable);
+				if (tupmap)
+				{
+					called_from_tsql_insert_execute = true;
+					tuple = execute_attr_map_tuple(tuple, tupmap);
+					called_from_tsql_insert_execute = false;
+				}
+				tuplestore_puttuple(estate->tuple_store, tuple);
+				if (tupmap)
+					heap_freetuple(tuple);
+				processed++;
+			}
+
+			SPI_freetuptable(SPI_tuptable);
+		}
 	}
+	PG_CATCH();
+	{
+		if (called_from_tsql_insert_execute)
+			rethrow_insert_exec_conversion(get_eval_mcontext(estate));
+		PG_RE_THROW();
+	}
+	PG_END_TRY();
 
 	SPI_freetuptable(SPI_tuptable);
 	SPI_cursor_close(portal);
@@ -4978,4 +5060,61 @@ exec_stmt_alterindex(PLtsql_execstate *estate, PLtsql_stmt_alterindex *stmt)
 		PopActiveSnapshot();
 
 	return PLTSQL_RC_OK;
+}
+
+/* Whether the variable of an EXEC @name holds the name of sp_executesql. */
+static bool
+names_sp_executesql(PLtsql_execstate *estate, int dno)
+{
+	Oid			typeid;
+	int32		typmod;
+	Datum		value;
+	bool		isnull;
+	char	   *name;
+	char	   *rest;
+	char	   *end;
+	bool		result;
+	MemoryContext oldcontext;
+
+	oldcontext = MemoryContextSwitchTo(get_eval_mcontext(estate));
+	exec_eval_datum(estate, estate->datums[dno], &typeid, &typmod, &value, &isnull);
+	if (isnull)
+	{
+		MemoryContextSwitchTo(oldcontext);
+		return false;
+	}
+	name = convert_value_to_string(estate, value, typeid);
+
+	/* [sys].[sp_executesql], dbo.sp_executesql, master..sp_executesql, ... */
+	rest = strrchr(name, '.');
+	rest = rest ? rest + 1 : name;
+	if (*rest == '[' || *rest == '"')
+		rest++;
+	end = rest + strlen(rest);
+	while (end > rest && (end[-1] == ' ' || end[-1] == ']' || end[-1] == '"'))
+		end--;
+	result = (end - rest == strlen("sp_executesql") &&
+			  pg_strncasecmp(rest, "sp_executesql", end - rest) == 0);
+
+	MemoryContextSwitchTo(oldcontext);
+	return result;
+}
+
+static int
+exec_insert_exec_sp(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt)
+{
+	volatile int rc = PLTSQL_RC_OK;
+
+	estate->pending_insert = stmt->exec_sp_insert;
+	PG_TRY();
+	{
+		rc = exec_stmt_exec_sp(estate, (PLtsql_stmt_exec_sp *) stmt->exec_sp);
+	}
+	PG_FINALLY();
+	{
+		estate->pending_insert = NULL;
+	}
+	PG_END_TRY();
+
+	return rc;
 }

@@ -760,6 +760,12 @@ static void
 free_execsql(PLtsql_stmt_execsql *stmt)
 {
 	free_expr(stmt->sqlstmt);
+	if (stmt->exec_sp_insert)
+	{
+		if (stmt->exec_sp_insert->sqlstmt != stmt->sqlstmt)
+			free_expr(stmt->exec_sp_insert->sqlstmt);
+		free_stmt(stmt->exec_sp);
+	}
 }
 
 static void

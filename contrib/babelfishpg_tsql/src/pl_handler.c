@@ -50,6 +50,9 @@
 #include "nodes/nodeFuncs.h"
 #include "nodes/pg_list.h"
 #include "optimizer/optimizer.h"
+#include "executor/tstoreReceiver.h"
+#include "rewrite/rewriteHandler.h"
+#include "executor/executor.h"
 #include "parser/analyze.h"
 #include "parser/parser.h"
 #include "parser/parsetree.h"
@@ -66,6 +69,7 @@
 #include "tcop/utility.h"
 #include "utils/acl.h"
 #include "utils/builtins.h"
+#include "utils/datum.h"
 #include "utils/guc_tables.h"
 #include "utils/inval.h"
 #include "utils/lsyscache.h"
@@ -243,6 +247,10 @@ extern char *pltsql_language;
 extern int	pltsql_lock_timeout;
 
 PG_FUNCTION_INFO_V1(pltsql_inline_handler);
+
+FunctionCallInfo pltsql_insert_exec_call = NULL;
+MemoryContext pltsql_insert_exec_cxt = NULL;
+Datum		pltsql_insert_exec_retval = (Datum) 0;
 
 static Oid	lang_handler_oid = InvalidOid;	/* Oid of language handler
 											 * function */
@@ -6453,6 +6461,8 @@ pltsql_sys_function_pop(void)
  * call this function for execution of PL/tsql procedures.
  * ----------
  */
+static Tuplestorestate *map_insert_exec_rows(Tuplestorestate *rows, Oid relid, List *attrnos, TupleDesc *rowdesc);
+
 PG_FUNCTION_INFO_V1(pltsql_call_handler);
 
 Datum
@@ -6475,12 +6485,37 @@ pltsql_call_handler(PG_FUNCTION_ARGS)
 	char 		*saved_search_path = MemoryContextStrdup(TopMemoryContext, namespace_search_path);
 	int16		saved_dbid = get_cur_db_id();
 	bool		save_suppress = suppress_string_truncation_error;
+	Oid			insert_relid = InvalidOid;
+	List	   *insert_attrnos = NIL;
 
 	/*
 	 * An assignment may be what called us.  Only its own conversion cuts long
 	 * strings silently, not the statements of this function.
 	 */
 	suppress_string_truncation_error = false;
+
+	/*
+	 * Is this the procedure of an INSERT ... EXEC?  Read the table from the
+	 * plan only now: it has just been revalidated, and a temporary table of
+	 * the last run is another one than that of this run.
+	 */
+	if (pltsql_insert_exec_plan && fcinfo->resultinfo)
+	{
+		ListCell   *lc;
+
+		foreach(lc, pltsql_insert_exec_plan->query_list)
+		{
+			CallStmt   *call = (CallStmt *) lfirst_node(Query, lc)->utilityStmt;
+
+			if (call && IsA(call, CallStmt) && call->funcexpr->funcid == fcinfo->flinfo->fn_oid)
+			{
+				insert_relid = call->relation;
+				insert_attrnos = list_copy(call->attrnos);
+				pltsql_insert_exec_plan = NULL;
+				break;
+			}
+		}
+	}
 
 	nonatomic = support_tsql_trans ||
 		(fcinfo->context &&
@@ -6617,6 +6652,212 @@ pltsql_call_handler(PG_FUNCTION_ARGS)
 	terminate_batch(send_error /* send_error */ , false /* compile_error */ , current_spi_stack_depth);
 	suppress_string_truncation_error = save_suppress;
 
+	if (OidIsValid(insert_relid) && ((ReturnSetInfo *) fcinfo->resultinfo)->setResult)
+	{
+		ReturnSetInfo *rsi = (ReturnSetInfo *) fcinfo->resultinfo;
+		MemoryContext oldcontext = MemoryContextSwitchTo(rsi->econtext->ecxt_per_query_memory);
+
+		sql_dialect = SQL_DIALECT_TSQL;
+		rsi->setResult = map_insert_exec_rows(rsi->setResult, insert_relid,
+											  insert_attrnos, &rsi->expectedDesc);
+		sql_dialect = saved_dialect;
+		MemoryContextSwitchTo(oldcontext);
+	}
+
+	return retval;
+}
+
+/*
+ * Rows of an INSERT ... EXEC, as the INSERT wants them.
+ *
+ * rows holds one column for each entry of attrnos, in that order.  The engine
+ * reads what it is given as complete rows of the table, so unless that is what
+ * they are, return a new tuplestore (and free rows) with the values in the
+ * columns they belong to and the other columns set to their defaults,
+ * identity included.  The layout of the result is put in rowdesc.
+ */
+static Tuplestorestate *
+map_insert_exec_rows(Tuplestorestate *rows, Oid relid, List *attrnos, TupleDesc *rowdesc)
+{
+	Relation	rel = table_open(relid, AccessShareLock);
+	TupleDesc	tabledesc = CreateTupleDescCopy(RelationGetDescr(rel));
+	TupleDesc	indesc = CreateTemplateTupleDesc(list_length(attrnos));
+	bool		complete = list_length(attrnos) == tabledesc->natts;
+	ExprState **defaults;
+	bool	   *given;
+	Tuplestorestate *result;
+	TupleTableSlot *in;
+	TupleTableSlot *out;
+	EState	   *estate;
+	ExprContext *econtext;
+	ListCell   *lc;
+	int			i = 0;
+
+	foreach(lc, attrnos)
+	{
+		i++;
+		TupleDescCopyEntry(indesc, i, RelationGetDescr(rel), lfirst_int(lc));
+		if (lfirst_int(lc) != i)
+			complete = false;
+	}
+
+	*rowdesc = tabledesc;
+	if (complete)
+	{
+		table_close(rel, NoLock);
+		return rows;
+	}
+
+	estate = CreateExecutorState();
+	econtext = GetPerTupleExprContext(estate);
+	given = (bool *) palloc0(sizeof(bool) * tabledesc->natts);
+	defaults = (ExprState **) palloc0(sizeof(ExprState *) * tabledesc->natts);
+	foreach(lc, attrnos)
+		given[lfirst_int(lc) - 1] = true;
+
+	for (i = 0; i < tabledesc->natts; i++)
+	{
+		Form_pg_attribute att = TupleDescAttr(tabledesc, i);
+		Node	   *expr;
+
+		if (given[i] || att->attisdropped ||
+			TupleDescAttr(RelationGetDescr(rel), i)->attgenerated)
+			continue;
+		expr = build_column_default(rel, i + 1);
+		if (expr)
+			defaults[i] = ExecInitExpr(expression_planner((Expr *) expr), NULL);
+	}
+
+	result = tuplestore_begin_heap(false, false, work_mem);
+	in = MakeSingleTupleTableSlot(indesc, &TTSOpsMinimalTuple);
+	out = MakeSingleTupleTableSlot(tabledesc, &TTSOpsVirtual);
+
+	while (tuplestore_gettupleslot(rows, true, false, in))
+	{
+		CHECK_FOR_INTERRUPTS();
+		ResetExprContext(econtext);
+		ExecClearTuple(out);
+		slot_getallattrs(in);
+
+		for (i = 0; i < tabledesc->natts; i++)
+		{
+			out->tts_isnull[i] = true;
+			out->tts_values[i] = (Datum) 0;
+			if (defaults[i])
+				out->tts_values[i] = ExecEvalExprSwitchContext(defaults[i], econtext,
+															   &out->tts_isnull[i]);
+		}
+		i = 0;
+		foreach(lc, attrnos)
+		{
+			out->tts_values[lfirst_int(lc) - 1] = in->tts_values[i];
+			out->tts_isnull[lfirst_int(lc) - 1] = in->tts_isnull[i];
+			i++;
+		}
+		ExecStoreVirtualTuple(out);
+		tuplestore_puttupleslot(result, out);
+	}
+
+	ExecDropSingleTupleTableSlot(in);
+	ExecDropSingleTupleTableSlot(out);
+	FreeExecutorState(estate);
+	tuplestore_end(rows);
+	table_close(rel, NoLock);
+	return result;
+}
+
+/* The plan of the INSERT ... EXEC procedure being started; see exec_stmt_execsql() */
+CachedPlanSource *pltsql_insert_exec_plan = NULL;
+
+/* The block insert_exec_block() has already given a scope. */
+static InlineCodeBlock *scoped_insert_block = NULL;
+
+/*
+ * The EXEC of an INSERT ... EXEC.  Give the string a scope of its own, as
+ * EXEC of a string has elsewhere: its temporary tables go away with it and its
+ * SET options revert.
+ *
+ * For INSERT ... EXEC sp_executesql the INSERT reads from EXEC(''), and the
+ * call to make instead is in pltsql_insert_exec_call; its rows go to the
+ * INSERT.
+ */
+static Datum
+insert_exec_block(InlineCodeBlock *insert, FunctionCallInfo fcinfo)
+{
+	FunctionCallInfo call = pltsql_insert_exec_call;
+	InlineCodeBlock *codeblock = insert;
+	InlineCodeBlock *save_scoped_block = scoped_insert_block;
+	volatile Datum retval = 0;
+	int			save_nestlevel;
+	int			scope_level;
+	int			save_dialect = sql_dialect;
+	Tuplestorestate *rows;
+	TupleDesc	rowdesc;
+	TupleTableSlot *slot;
+	DestReceiver *collect;
+
+	pltsql_insert_exec_call = NULL;
+	if (call)
+	{
+		codeblock = castNode(InlineCodeBlock, DatumGetPointer(call->args[0].value));
+		codeblock->relation = insert->relation;
+		codeblock->attrnos = insert->attrnos;
+		codeblock->atomic = insert->atomic;
+	}
+	else
+		call = fcinfo;
+
+	/* Collect the rows here; they are sent on below. */
+	rows = tuplestore_begin_heap(false, false, work_mem);
+	collect = CreateTuplestoreDestReceiver();
+	SetTuplestoreDestReceiverParams(collect, rows, CurrentMemoryContext, false, NULL, NULL);
+	codeblock = memcpy(makeNode(InlineCodeBlock), codeblock, sizeof(InlineCodeBlock));
+	codeblock->dest = (void *) collect;
+	call->args[0].value = PointerGetDatum(codeblock);
+
+	/* The fmgr has set the dialect to postgres; temporary tables need ours. */
+	sql_dialect = SQL_DIALECT_TSQL;
+
+	save_nestlevel = pltsql_new_guc_nest_level();
+	scope_level = pltsql_new_scope_identity_nest_level();
+	create_queryEnv2(CacheMemoryContext, false);
+	scoped_insert_block = codeblock;
+
+	PG_TRY();
+	{
+		retval = pltsql_inline_handler(call);
+		if (call->isnull)
+			elog(ERROR, "pltsql_inline_handler failed");
+		fcinfo->isnull = false;
+
+		/* the OUTPUT values of sp_executesql go to execute_batch() */
+		if (call != fcinfo)
+		{
+			pltsql_insert_exec_retval = execute_call_insert_exec_retval;
+			execute_call_insert_exec_retval = (Datum) 0;
+		}
+	}
+	PG_FINALLY();
+	{
+		scoped_insert_block = save_scoped_block;
+		sql_dialect = SQL_DIALECT_TSQL;
+		pltsql_remove_current_query_env();
+		pltsql_revert_guc(save_nestlevel);
+		pltsql_revert_last_scope_identity(scope_level);
+		sql_dialect = save_dialect;
+	}
+	PG_END_TRY();
+
+	/* In the caller's scope again, whose SCOPE_IDENTITY() this sets */
+	sql_dialect = SQL_DIALECT_TSQL;
+	rows = map_insert_exec_rows(rows, insert->relation, insert->attrnos, &rowdesc);
+	sql_dialect = save_dialect;
+	slot = MakeSingleTupleTableSlot(rowdesc, &TTSOpsMinimalTuple);
+	while (tuplestore_gettupleslot(rows, true, false, slot))
+		((DestReceiver *) insert->dest)->receiveSlot(slot, (DestReceiver *) insert->dest);
+	ExecDropSingleTupleTableSlot(slot);
+	tuplestore_end(rows);
+
 	return retval;
 }
 
@@ -6653,6 +6894,9 @@ pltsql_inline_handler(PG_FUNCTION_ARGS)
 		pltsql_reset_statement_flags();
 		batch_error_procedure = NULL;
 	}
+
+	if (codeblock->dest && codeblock != scoped_insert_block)
+		return insert_exec_block(codeblock, fcinfo);
 
 	/*
 	 * FIXME: We leak sp_describe_first_result_set_inprogress if CREATE VIEW

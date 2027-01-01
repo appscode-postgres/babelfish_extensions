@@ -563,6 +563,8 @@ free_stmt2(PLtsql_stmt *stmt)
 				PLtsql_stmt_exec *exec = (PLtsql_stmt_exec *) stmt;
 
 				free_expr(exec->expr);
+				if (exec->exec_sp)
+					free_stmt2(exec->exec_sp);
 				break;
 			}
 		case PLTSQL_STMT_EXEC_BATCH:
