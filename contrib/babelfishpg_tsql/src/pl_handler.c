@@ -429,6 +429,62 @@ bbf_rename_table_indexes(RenameStmt *stmt)
 	list_free(indexes);
 }
 
+/*
+ * The parser downcases the index name before it reaches ProcessUtility, but
+ * SQL Server keeps the case it was given (mssql-jdbc and Liquibase compare
+ * index names from sys.indexes case-sensitively).  Take the spelling from the
+ * statement text: CREATE [UNIQUE] [CLUSTERED] INDEX <name> ON ...
+ * Returns NULL unless the text agrees with the parsed name apart from case.
+ */
+static char *
+bbf_original_index_name(const char *query, const char *parsed)
+{
+	const char *p = query;
+	StringInfoData buf;
+
+	while (*p)
+	{
+		if ((p == query || isspace((unsigned char) p[-1])) &&
+			pg_strncasecmp(p, "index", 5) == 0 && isspace((unsigned char) p[5]))
+			break;
+		p++;
+	}
+	if (*p == '\0')
+		return NULL;
+	p += 5;
+	while (isspace((unsigned char) *p))
+		p++;
+
+	initStringInfo(&buf);
+	if (*p == '[')
+	{
+		for (p++; *p; p++)
+		{
+			if (*p == ']' && p[1] == ']')
+				p++;
+			else if (*p == ']')
+				break;
+			appendStringInfoChar(&buf, *p);
+		}
+	}
+	else if (*p == '"')
+	{
+		for (p++; *p && *p != '"'; p++)
+			appendStringInfoChar(&buf, *p);
+	}
+	else
+	{
+		while (*p && !isspace((unsigned char) *p) && *p != '(' && *p != ';' && *p != ',')
+			appendStringInfoChar(&buf, *p++);
+	}
+	if (buf.len == 0 || pg_strcasecmp(buf.data, parsed) != 0)
+	{
+		pfree(buf.data);
+		return NULL;
+	}
+	return buf.data;
+}
+
 static void
 set_procid(Oid oid)
 {
@@ -5169,6 +5225,8 @@ bbf_ProcessUtility(PlannedStmt *pstmt,
 					strcmp(queryString, CREATE_FULLTEXT_INDEX) != 0) /* Skip fulltext indexes since they don't even have an original name */
 				{
 					char    	*original_name = stmt->idxname != NULL ? stmt->idxname : NULL;
+
+					char	   *cased_name = original_name != NULL ? bbf_original_index_name(queryString, original_name) : NULL;
 					List    	*partition_schemes = stmt->excludeOpNames;
 
 					stmt->excludeOpNames = NIL;
@@ -5198,7 +5256,7 @@ bbf_ProcessUtility(PlannedStmt *pstmt,
 					if (original_name && !stmt->isconstraint)
 					{
 						/* Store the original index name in reloptions */
-						exec_add_original_index_name(stmt->idxname, stmt->relation->schemaname, original_name);
+						exec_add_original_index_name(stmt->idxname, stmt->relation->schemaname, cased_name != NULL ? cased_name : original_name);
 						/* Restore the original index name so that cached plan remains valid */
 						stmt->idxname = original_name;
 					}
