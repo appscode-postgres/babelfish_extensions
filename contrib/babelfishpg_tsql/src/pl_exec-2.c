@@ -967,8 +967,18 @@ exec_merge_holdlock(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt,
 			}
 			else
 			{
-				FreeErrorData(edata);
-				PG_RE_THROW();
+				/*
+				 * Any other error: end our subtransaction before the error
+				 * goes on. A TRY/CATCH around this statement rolls back the
+				 * subtransaction that it opened, and it must find its own as
+				 * the current one (leaving ours open ended the session with
+				 * "unexpected state SUBABORT_PENDING").
+				 */
+				FlushErrorState();
+				RollbackAndReleaseCurrentSubTransaction();
+				MemoryContextSwitchTo(oldcontext);
+				CurrentResourceOwner = oldowner;
+				ReThrowError(edata);
 			}
 		}
 		PG_END_TRY();
