@@ -1340,7 +1340,6 @@ tsql_UpdateStmt: opt_with_clause UPDATE opt_top_clause relation_expr_opt_alias
 				{
 					UpdateStmt *n = makeNode(UpdateStmt);
 					SelectLimit *top_stmt = (SelectLimit *)$3;
-					tsql_reset_update_delete_globals();
 					n->withClause = $1;
 					n->limitCount = top_stmt->limitCount;
 					tsql_check_top_percent_support(top_stmt, "UPDATE", @3, yyscanner);
@@ -1360,10 +1359,7 @@ tsql_UpdateStmt: opt_with_clause UPDATE opt_top_clause relation_expr_opt_alias
 				where_or_current_clause
 					{
 						UpdateStmt *n = makeNode(UpdateStmt);
-						tsql_reset_update_delete_globals();
 						n->relation = $4;
-						if (!tsql_update_from_clause_joins($9))
-							tsql_update_delete_stmt_from_clause_alias(n->relation, $9);
 						n->targetList = $7;
 						/*
 						 * The join stays in the FROM clause, as for an UPDATE without
@@ -1377,7 +1373,6 @@ tsql_UpdateStmt: opt_with_clause UPDATE opt_top_clause relation_expr_opt_alias
 							n->fromClause = $9;
 							n->whereClause = $10;
 						}
-						tsql_check_update_output_transformation(((ReturningClause *)$8)->exprs);
 						n->returningClause = (ReturningClause *) $8;
 						n->withClause = $1;
 						$$ = (Node *)n;
@@ -3833,7 +3828,6 @@ tsql_DeleteStmt: opt_with_clause DELETE_P opt_top_clause opt_from relation_expr_
 				{
 					DeleteStmt *n = makeNode(DeleteStmt);
 					SelectLimit *top_stmt = (SelectLimit *)$3;
-					tsql_reset_update_delete_globals();
 					n->relation = $5;
 					n->limitCount = top_stmt->limitCount;
 					tsql_check_top_percent_support(top_stmt, "DELETE", @3, yyscanner);
