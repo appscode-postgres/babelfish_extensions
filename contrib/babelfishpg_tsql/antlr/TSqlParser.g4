@@ -3748,7 +3748,15 @@ select_list_elem
 
 table_sources
     : table_source_item (COMMA table_source_item)*
-    | LR_BRACKET table_source_item_dml as_table_alias column_alias_list?
+    | LR_BRACKET table_source_item_dml as_table_alias column_alias_list? table_source_dml_more*
+    ;
+
+// A nested DML statement is only valid as the sole source of an INSERT ... SELECT. These are accepted so that the
+// builder can refuse them with the error SQL Server gives (10727) instead of a syntax error.
+table_source_dml_more
+    : ((INNER | LEFT | RIGHT | FULL | CROSS) OUTER?)? JOIN table_source_item (ON search_condition)?
+    | (CROSS | OUTER) APPLY table_source_item
+    | COMMA table_source_item
     ;
 
 // these DML statements must have an OUTPUT clause to be used in INSERT-SELECT FROM ()

@@ -50,6 +50,8 @@
 #include "utils/lsyscache.h"
 #include "utils/memutils.h"
 #include "utils/rel.h"
+#include "parser/parsetree.h"
+#include "access/table.h"
 #include "utils/snapmgr.h"
 #include "utils/syscache.h"
 #include "utils/typcache.h"
@@ -4811,6 +4813,53 @@ setup_procedure_output_target_for_insert_exec(PLtsql_execstate *estate, PLtsql_s
 }
 
 
+/*
+ * Error 355: the target of an INSERT whose source is a nested data-modifying
+ * statement must not have an enabled trigger. The target is the result
+ * relation of the (single) statement of the plan.
+ */
+static void
+check_composable_dml_target_triggers(PLtsql_expr *expr)
+{
+	ListCell   *lc;
+
+	foreach(lc, SPI_plan_get_plan_sources(expr->plan))
+	{
+		CachedPlanSource *plansource = (CachedPlanSource *) lfirst(lc);
+		ListCell   *ql;
+
+		foreach(ql, plansource->query_list)
+		{
+			Query	   *query = lfirst_node(Query, ql);
+			Relation	rel;
+			bool		has_trigger = false;
+
+			if (query->commandType != CMD_INSERT || query->resultRelation <= 0)
+				continue;
+
+			rel = table_open(rt_fetch(query->resultRelation, query->rtable)->relid, AccessShareLock);
+			if (rel->trigdesc != NULL)
+			{
+				int			i;
+
+				for (i = 0; i < rel->trigdesc->numtriggers; i++)
+				{
+					Trigger    *t = &rel->trigdesc->triggers[i];
+
+					if (!t->tgisinternal && t->tgenabled != TRIGGER_DISABLED)
+						has_trigger = true;
+				}
+			}
+			table_close(rel, AccessShareLock);
+
+			if (has_trigger)
+				ereport(ERROR,
+						(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+						 errmsg("The target table of the INSERT statement cannot have any enabled triggers if the statement contains a nested INSERT, UPDATE, DELETE, or MERGE statement.")));
+		}
+	}
+}
+
 /* ----------
  * exec_stmt_execsql			Execute an SQL statement (possibly with INTO).
  *
@@ -4895,6 +4944,13 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 			}
 			prepare_stmt_execsql(estate, estate->func, stmt, true);
 		}
+
+		/*
+		 * INSERT ... SELECT FROM (<DML> OUTPUT ...): T-SQL refuses it when the
+		 * target of the INSERT has an enabled trigger (error 355).
+		 */
+		if (stmt->is_composable_dml)
+			check_composable_dml_target_triggers(expr);
 
 		/*
 		 * Set up ParamListInfo to pass to executor
