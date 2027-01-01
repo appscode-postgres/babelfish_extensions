@@ -287,6 +287,8 @@ P0001#!#%s#!#Conversion failed when converting date and/or time from character s
 22007#!#Incorrect time syntax in time string '%s' used with WAITFOR.#!##!#148
 2BP01#!#ALTER TABLE ALTER COLUMN %s failed because one or more objects access this column.#!##!#4922
 2BP01#!#ALTER TABLE DROP COLUMN %s failed because one or more objects access this column.#!##!#4922
+42704#!#Invalid collation '%s'.#!##!#448
+42704#!#No item by the name of '%s' could be found in the current database '%s', given that @itemtype was input as '%s'.#!##!#15225
 ~~END~~
 
 

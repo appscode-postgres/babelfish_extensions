@@ -3204,7 +3204,8 @@ BEGIN
 				END
 			IF @objtype IS NULL
 				BEGIN
-					THROW 33557097, N'No item by the given @objname could be found in the current database', 1;
+					-- error 15225, as SQL Server reports it
+					EXEC sys.babelfish_sp_rename_internal @objname, @newname, NULL, NULL, NULL;
 				END
 		END
 	IF @objtype = 'STATISTICS'

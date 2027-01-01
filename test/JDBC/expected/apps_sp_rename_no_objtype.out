@@ -42,15 +42,15 @@ apps_rn_t3
 -- nothing of that name
 EXEC sp_rename 'apps_rn_missing', 'apps_rn_other'
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 15225)~~
 
-~~ERROR (Message: No item by the given @objname could be found in the current database)~~
+~~ERROR (Message: No item by the name of 'apps_rn_missing' could be found in the current database 'master', given that @itemtype was input as '(null)'.)~~
 
 EXEC sp_rename 'apps_rn_t3.nocolumn', 'other'
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 15225)~~
 
-~~ERROR (Message: No item by the given @objname could be found in the current database)~~
+~~ERROR (Message: No item by the name of 'apps_rn_t3.nocolumn' could be found in the current database 'master', given that @itemtype was input as '(null)'.)~~
 
 
 -- a procedure
