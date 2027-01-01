@@ -1905,19 +1905,21 @@ post_transform_delete(ParseState *pstate, DeleteStmt *stmt, Query *query)
 }
 
 /*
- * OUTPUT of an UPDATE: deleted and inserted are the old and the new row, which
- * is RETURNING WITH (OLD AS deleted, NEW AS inserted). It is decided here, each
+ * OUTPUT: deleted and inserted are the old and the new row, which is RETURNING
+ * WITH (OLD AS deleted, NEW AS inserted), in any expression. An INSERT has no
+ * deleted and a DELETE no inserted. It is decided here, each
  * time the statement is analyzed, and not by a flag the parser leaves behind:
  * a plan that was made again showed the new row as deleted.
  */
 static void
-output_update_old_new(Query *query, ReturningClause *returningClause, ParseState *pstate)
+output_old_new(Query *query, ReturningClause *returningClause, ParseState *pstate)
 {
 	static const struct
 	{
 		ReturningOptionKind kind;
 		const char *name;
-	}			rows[] = {{RETURNING_OPTION_OLD, "deleted"}, {RETURNING_OPTION_NEW, "inserted"}};
+		CmdType		not_for;
+	}			rows[] = {{RETURNING_OPTION_OLD, "deleted", CMD_INSERT}, {RETURNING_OPTION_NEW, "inserted", CMD_DELETE}};
 	RangeTblEntry *target = rt_fetch(query->resultRelation, pstate->p_rtable);
 
 	/* the target can be one of the tables of the FROM clause: see pltsql_set_target_table_alternative */
@@ -1948,7 +1950,8 @@ output_update_old_new(Query *query, ReturningClause *returningClause, ParseState
 			have |= o->option == rows[i].kind;
 
 		/* in a trigger, the FROM clause can name the table inserted or deleted */
-		if (have || refnameNamespaceItem(pstate, NULL, rows[i].name, -1, NULL) != NULL)
+		if (have || query->commandType == rows[i].not_for ||
+			refnameNamespaceItem(pstate, NULL, rows[i].name, -1, NULL) != NULL)
 			continue;
 
 		option = makeNode(ReturningOption);
@@ -1962,13 +1965,6 @@ output_update_old_new(Query *query, ReturningClause *returningClause, ParseState
 static void
 handle_returning_qualifiers(Query *query, ReturningClause *returningClause, ParseState *pstate)
 {
-	ListCell   *o_target,
-			   *expr;
-	Node	   *field1;
-	char	   *qualifier = NULL;
-	ParseNamespaceItem *nsitem = NULL;
-	int			levels_up;
-	List	   *queue = NIL;
 	CmdType		command = query->commandType;
 
 	if (prev_pre_transform_returning_hook)
@@ -1990,76 +1986,11 @@ handle_returning_qualifiers(Query *query, ReturningClause *returningClause, Pars
 	if (returningClause == NULL)
 		return;
 
-	if (command == CMD_INSERT || command == CMD_DELETE)
-	{
-		foreach(o_target, returningClause->exprs)
-		{
-			ResTarget  *res = (ResTarget *) lfirst(o_target);
-
-			queue = NIL;
-			queue = list_make1(res->val);
-
-			foreach(expr, queue)
-			{
-				Node	   *node = (Node *) lfirst(expr);
-
-				if (IsA(node, ColumnRef))
-				{
-					ColumnRef  *cref = (ColumnRef *) node;
-
-					if (command == CMD_INSERT)
-						nsitem = refnameNamespaceItem(pstate, NULL, "inserted",
-													  cref->location,
-													  &levels_up);
-
-					if (command == CMD_DELETE)
-						nsitem = refnameNamespaceItem(pstate, NULL, "deleted",
-													  cref->location,
-													  &levels_up);
-
-					if (nsitem)
-						return;
-
-					if (list_length(cref->fields) == 2)
-					{
-						field1 = (Node *) linitial(cref->fields);
-						qualifier = strVal(field1);
-
-						if (command == CMD_INSERT && !strcmp(qualifier, "inserted"))
-							cref->fields = list_delete_first(cref->fields);
-						else if (command == CMD_DELETE && !strcmp(qualifier, "deleted"))
-						{
-							Assert(pstate->p_target_nsitem->p_names->aliasname);
-							linitial(cref->fields) = makeString(pstate->p_target_nsitem->p_names->aliasname);
-						}
-					}
-				}
-				else if (IsA(node, A_Expr))
-				{
-					A_Expr	   *a_expr = (A_Expr *) node;
-
-					if (a_expr->lexpr)
-						queue = lappend(queue, a_expr->lexpr);
-					if (a_expr->rexpr)
-						queue = lappend(queue, a_expr->rexpr);
-				}
-				else if (IsA(node, FuncCall))
-				{
-					FuncCall   *func_call = (FuncCall *) node;
-
-					if (func_call->args)
-						queue = list_concat(queue, func_call->args);
-				}
-			}
-		}
-	}
-	else if (command == CMD_UPDATE)
-	{
-		output_update_old_new(query, returningClause, pstate);
-		/* OUTPUT INTO: the UPDATE is in a common table expression */
-		if (pstate->parentParseState != NULL)
-			bbf_fold_assignments(returningClause, pstate->p_target_relation);
-	}
+	if (command == CMD_INSERT || command == CMD_UPDATE || command == CMD_DELETE)
+		output_old_new(query, returningClause, pstate);
+	/* OUTPUT INTO: the UPDATE is in a common table expression */
+	if (command == CMD_UPDATE && pstate->parentParseState != NULL)
+		bbf_fold_assignments(returningClause, pstate->p_target_relation);
 }
 
 static void
