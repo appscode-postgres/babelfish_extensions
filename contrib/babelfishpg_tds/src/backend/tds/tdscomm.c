@@ -34,12 +34,14 @@
 #include "utils/guc.h"
 #include "utils/memutils.h"
 
+#include "../../contrib/babelfishpg_tsql/src/exec_status.h"
 #include "src/include/tds_debug.h"
 #include "src/include/tds_int.h"
 #include "src/include/faultinjection.h"
 
 /* Globals */
 MemoryContext TdsMemoryContext = NULL;
+extern BbfNetCounts *my_net_counts; /* tds.c */
 
 
 static uint32_t TdsBufferSize;
@@ -276,6 +278,12 @@ TdsProcessHeader(void)
 				(errcode(ERRCODE_PROTOCOL_VIOLATION),
 				 errmsg("TDS packet with insufficient data")));
 
+	if (my_net_counts)
+	{
+		my_net_counts->reads++;
+		my_net_counts->last_read = GetCurrentTimestamp();
+	}
+
 	TdsDoProcessHeader = false;
 	TDS_DEBUG(TDS_DEBUG3, "TDS packet MessageType %d LeftInPacket %d Status %d",
 			  TdsRecvMessageType, TdsLeftInPacket, TdsRecvPacketStatus);
@@ -454,6 +462,12 @@ InternalFlush(bool lastPacket)
 		lastReportedSendErrno = 0;	/* reset after any successful send */
 		bufptr += r;
 		TdsSendStart += r;
+	}
+
+	if (my_net_counts)
+	{
+		my_net_counts->writes++;
+		my_net_counts->last_write = GetCurrentTimestamp();
 	}
 
 	TdsSendStart = 0;

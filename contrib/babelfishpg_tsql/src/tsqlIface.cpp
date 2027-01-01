@@ -100,6 +100,10 @@ extern "C"
 	extern instr_time antlr_parse_time;
 
 	extern bool is_classic_catalog(const char *name);
+
+	/* exec_status.c */
+	extern void bbf_stmt_positions_reset(void);
+	extern void bbf_stmt_position_note(PLtsql_stmt *stmt, int start, int end, const char **names);
 }
 
 static void toDotRecursive(ParseTree *t, const std::vector<std::string> &ruleNames, const std::string &sourceText);
@@ -550,11 +554,156 @@ recordSelectFragmentOffsets(ParseTree *ctx, ParserRuleContext *expr)
 	recordSelectFragmentOffsets(ctx, expr->getStart()->getStartIndex(), expr->getStop()->getStopIndex(), 0);		
 }
 
+static bool
+containsRule(ParseTree *node, size_t rule)
+{
+	auto		ctx = dynamic_cast<ParserRuleContext *>(node);
+
+	if (!ctx)
+		return false;
+	if (ctx->getRuleIndex() == rule)
+		return true;
+	for (ParseTree *child : ctx->children)
+		if (containsRule(child, rule))
+			return true;
+	return false;
+}
+
+static bool
+selectsInto(ParseTree *node)
+{
+	if (auto qs = dynamic_cast<TSqlParser::Query_specificationContext *>(node))
+		return qs->into != nullptr;
+	for (ParseTree *child : node->children)
+		if (!dynamic_cast<TSqlParser::SubqueryContext *>(child) && selectsInto(child))
+			return true;
+	return false;
+}
+
+/* the last token, without the semicolon */
+static Token *
+lastToken(ParseTree *node)
+{
+	if (auto leaf = dynamic_cast<tree::TerminalNode *>(node))
+		return leaf->getSymbol()->getType() == TSqlParser::SEMI ? nullptr : leaf->getSymbol();
+	for (auto child = node->children.rbegin(); child != node->children.rend(); ++child)
+		if (Token *token = lastToken(*child))
+			return token;
+	return nullptr;
+}
+
+/* the first tokens of the statement, in upper case */
+static void
+firstWords(ParseTree *node, std::vector<std::string> &words)
+{
+	if (words.size() >= 6)
+		return;
+	if (auto leaf = dynamic_cast<tree::TerminalNode *>(node))
+	{
+		std::string word = leaf->getText();
+
+		for (char &c : word)
+			c = pg_toupper((unsigned char) c);
+		words.push_back(word == "PROC" ? "PROCEDURE" : word == "TRAN" ? "TRANSACTION" : word);
+		return;
+	}
+	for (ParseTree *child : node->children)
+		firstWords(child, words);
+}
+
+/*
+ * Note where the statement stands in the source, and the name that SQL Server
+ * has for it in sys.dm_exec_requests.
+ */
+static void
+noteStatementPosition(ParseTree *node, PLtsql_stmt *fragment)
+{
+	auto		ctx = dynamic_cast<ParserRuleContext *>(node);
+	std::string command;
+	std::vector<std::string> words;
+	std::vector<std::string> names;
+	std::vector<const char *> pointers;
+	size_t		start;
+	size_t		stop;
+
+	if (!ctx || !ctx->getStart() || !lastToken(ctx))
+		return;
+	start = ctx->getStart()->getStartIndex();
+	stop = lastToken(ctx)->getStopIndex();
+
+	/* of these only the condition runs as the statement */
+	auto		inner = ctx;
+
+	for (;;)
+	{
+		if (auto stmt = dynamic_cast<TSqlParser::If_statementContext *>(inner))
+		{
+			stop = lastToken(stmt->search_condition())->getStopIndex();
+			command = "CONDITIONAL";
+		}
+		else if (auto stmt = dynamic_cast<TSqlParser::While_statementContext *>(inner))
+		{
+			stop = lastToken(stmt->search_condition())->getStopIndex();
+			command = "CONDITIONAL";
+		}
+		else if (dynamic_cast<TSqlParser::Select_statement_standaloneContext *>(inner))
+			command = selectsInto(inner) ? "SELECT INTO" : "SELECT";
+		else if (dynamic_cast<TSqlParser::Insert_statementContext *>(inner))
+			command = "INSERT";
+		else if (dynamic_cast<TSqlParser::Update_statementContext *>(inner))
+			command = "UPDATE";
+		else if (dynamic_cast<TSqlParser::Delete_statementContext *>(inner))
+			command = "DELETE";
+		else if (dynamic_cast<TSqlParser::Merge_statementContext *>(inner))
+			command = "MERGE";
+		else if (dynamic_cast<TSqlParser::Execute_statementContext *>(inner) ||
+				 dynamic_cast<TSqlParser::Execute_body_batchContext *>(inner))
+			command = "EXECUTE";
+		else if (dynamic_cast<TSqlParser::Set_statementContext *>(inner) ||
+				 dynamic_cast<TSqlParser::Declare_statementContext *>(inner) ||
+				 dynamic_cast<TSqlParser::Return_statementContext *>(inner))
+			command = containsRule(inner, TSqlParser::RuleSubquery) ? "SELECT" : "";
+		else if (inner->children.size() >= 1 && dynamic_cast<ParserRuleContext *>(inner->children[0]) &&
+				 (inner->children.size() == 1 ||
+				  (inner->children.size() == 2 && dynamic_cast<tree::TerminalNode *>(inner->children[1]))))
+		{
+			inner = dynamic_cast<ParserRuleContext *>(inner->children[0]);
+			continue;
+		}
+		break;
+	}
+
+	if (!command.empty())
+		names.push_back(command);
+	else
+	{
+		firstWords(ctx, words);
+		if (words.empty())
+			return;
+		if (words[0] == "COMMIT" || words[0] == "ROLLBACK" || words[0] == "SAVE" ||
+			(words[0] == "BEGIN" && words.size() > 1 && words[1] == "DISTRIBUTED"))
+			names.push_back(words[0] + " TRANSACTION");
+		if (words[0] == "OPEN" || words[0] == "FETCH" || words[0] == "CLOSE")
+			names.push_back(words[0] + " CURSOR");
+		/* CREATE OR ALTER PROCEDURE, CREATE UNIQUE INDEX, DECLARE c CURSOR */
+		for (size_t i = 1; i < words.size(); i++)
+			names.push_back(words[0] + " " + words[i]);
+		names.push_back(words[0]);
+	}
+	for (const std::string &name : names)
+		pointers.push_back(name.c_str());
+	pointers.push_back(nullptr);
+
+	/* two bytes for each character, as SUBSTRING counts them: see exec_status.c */
+	bbf_stmt_position_note(fragment, (int) start * 2, (int) stop * 2, pointers.data());
+}
+
 void
 attachPLtsql_fragment(ParseTree *node, PLtsql_stmt *fragment)
 {
 	if (fragment)
 	{
+		noteStatementPosition(node, fragment);
 		if (pltsql_enable_antlr_detailed_log)
 		{
 			const char *tsqlDesc = pltsql_stmt_typename(fragment);
@@ -4214,6 +4363,8 @@ antlr_parse_query(const char *sourceText, bool useSLLParsing) {
 	/* initialize line number. Correspoding to location_lineno_init() in non-antlr path */
 	CurrentLineNumber = 1;
 
+	bbf_stmt_positions_reset();
+
 	/* a statement that was refused half way through its translation leaves its rewrites behind */
 	clear_rewritten_query_fragment();
 
@@ -4264,6 +4415,13 @@ antlr_parse_query(const char *sourceText, bool useSLLParsing) {
 			 */
 			auto ssm = std::make_unique<tsqlSelectStatementMutator>();
 			handleBatchLevelStatement(tsql_file->batch_level_statement(), ssm.get(), sourceText);
+			if (pltsql_parse_result)
+			{
+				ListCell   *lc;
+
+				foreach(lc, pltsql_parse_result->body)
+					noteStatementPosition(tsql_file->batch_level_statement(), (PLtsql_stmt *) lfirst(lc));
+			}
 
 			/* If PARSEONLY is enabled, replace with empty statement */
 			if (pltsql_parseonly)

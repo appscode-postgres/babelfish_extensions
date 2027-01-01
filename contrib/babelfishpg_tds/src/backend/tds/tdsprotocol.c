@@ -52,6 +52,7 @@
 #include "utils/resowner.h"
 #include "utils/snapmgr.h"
 
+#include "../../contrib/babelfishpg_tsql/src/exec_status.h"
 #include "src/include/tds_debug.h"
 #include "src/include/tds_int.h"
 #include "src/include/tds_protocol.h"
@@ -554,6 +555,11 @@ ProcessTDSRequest(TDSRequest request)
 	if (IsAbortedTransactionBlockState())
 		elog(FATAL, "terminating connection due to unexpected TSQL transaction state");
 
+	if (request->reqType != TDS_REQUEST_ATTN)
+		pltsql_plugin_handler_ptr->exec_request_begin(request->reqType == TDS_REQUEST_SP_NUMBER ? BBF_EVENT_RPC :
+													  request->reqType == TDS_REQUEST_SQL_BATCH ? BBF_EVENT_LANGUAGE : BBF_EVENT_OTHER,
+													  NULL, request->reqType == TDS_REQUEST_BULK_LOAD ? "BULK INSERT" : NULL);
+
 	PG_TRY();
 	{
 		StartTransactionCommand();
@@ -657,6 +663,8 @@ ProcessTDSRequest(TDSRequest request)
 		TdsSendDone(token_type, TDS_DONE_ERROR, command_type, 0);
 	}
 	PG_END_TRY();
+
+	pltsql_plugin_handler_ptr->exec_request_end();
 }
 
 void

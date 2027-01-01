@@ -283,3 +283,4 @@ P0001 ERRCODE_RAISE_EXCEPTION	"%s"	SQL_ERROR_241	16	"Conversion failed when conv
 2BP01 ERRCODE_DEPENDENT_OBJECTS_STILL_EXIST "ALTER TABLE DROP COLUMN %s failed because one or more objects access this column." SQL_ERROR_4922 16
 42704 ERRCODE_UNDEFINED_OBJECT	"Invalid collation '%s'."	SQL_ERROR_448	16
 42704 ERRCODE_UNDEFINED_OBJECT	"No item by the name of '%s' could be found in the current database '%s', given that @itemtype was input as '%s'."	SQL_ERROR_15225	11
+22023 ERRCODE_INVALID_PARAMETER_VALUE "The handle that was passed to %s was invalid." SQL_ERROR_569 16

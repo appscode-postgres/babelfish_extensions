@@ -3276,6 +3276,7 @@ read_param_def(InlineCodeBlockArgs *args, const char *paramdefstr)
 				 errmsg("Too many arguments were provided: %d. The maximum allowed limit is %d",
 						list_length(params), PREPARE_STMT_MAX_ARGS)));
 
+	args->param_text = MemoryContextStrdup(callercontext, paramdefstr);
 	args->numargs = list_length(params);
 	args->argtypes = (Oid *) MemoryContextAlloc(callercontext, sizeof(Oid) * args->numargs);
 	args->argtypmods = (int32 *) MemoryContextAlloc(callercontext, sizeof(int32) * args->numargs);
@@ -3347,6 +3348,7 @@ clone_inline_args(InlineCodeBlockArgs *args)
 		clone->argnames[i] = args->argnames[i] ? pstrdup(args->argnames[i]) : NULL;
 
 	memcpy(clone->argmodes, args->argmodes, sizeof(char) * args->numargs);
+	clone->param_text = args->param_text ? pstrdup(args->param_text) : NULL;
 
 	return clone;
 }

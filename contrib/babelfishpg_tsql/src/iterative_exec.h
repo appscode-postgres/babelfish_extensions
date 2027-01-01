@@ -17,6 +17,8 @@ typedef struct ExecCodes
 
 	char	   *proc_namespace;
 	char	   *proc_name;
+
+	struct BbfStmtInfo *stmt_info;	/* one for each of codes, see exec_frame.h */
 } ExecCodes;
 
 #define TRACE_EXEC_CODES   0x0001

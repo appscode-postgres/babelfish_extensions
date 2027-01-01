@@ -6,6 +6,7 @@
 #include "dynastack.h"
 #include "utils/elog.h"
 #include "utils/lsyscache.h"
+#include "exec_frame.h"
 
 #define LOOP_BEGIN_LABEL_FORMAT  "$LOOP_BEGIN_%d_-0x%p"
 #define LOOP_END_LABEL_FORMAT    "$LOOP_END_%d_-0x%p"
@@ -71,6 +72,7 @@ make_codegen_context(CompileContext *cmpl_ctx)
 	generator->exec_codes->codes = create_vector(sizeof(PLtsql_stmt *));
 	generator->exec_codes->proc_namespace = NULL;
 	generator->exec_codes->proc_name = NULL;
+	generator->exec_codes->stmt_info = NULL;
 	MemSet(&hashCtl, 0, sizeof(hashCtl));
 	hashCtl.keysize = LABEL_LEN;
 	hashCtl.entrysize = sizeof(LabelIndexEntry);
@@ -358,6 +360,7 @@ stmt_if_act(Walker_context *ctx, PLtsql_stmt_if *stmt)
 	PLtsql_stmt_goto *goto1 = create_goto(stmt->lineno);
 
 	goto1->cond = stmt->cond;
+	bbf_stmt_positions_alias((PLtsql_stmt *) goto1, (PLtsql_stmt *) stmt);
 
 	if (stmt->else_body)
 		snprintf(goto1->target_label, LABEL_LEN,
@@ -496,6 +499,7 @@ stmt_while_act(Walker_context *ctx, PLtsql_stmt_while *stmt)
 
 	/* add conditional goto */
 	stmt_goto->cond = stmt->cond;
+	bbf_stmt_positions_alias((PLtsql_stmt *) stmt_goto, (PLtsql_stmt *) stmt);
 	snprintf(stmt_goto->target_label, LABEL_LEN,
 			 LOOP_END_LABEL_FORMAT, stmt->lineno, stmt);	/* goto loop begin */
 	add_stmt(codegen_ctx, (PLtsql_stmt *) stmt_goto);
@@ -673,6 +677,10 @@ gen_exec_code(PLtsql_function *func, CompileContext *cmpl_ctx)
 		exec_codes = codegen_ctx->exec_codes;
 		exec_codes->proc_name = get_func_name(func->fn_oid);
 		exec_codes->proc_namespace = get_namespace_name(namespace);
+		if (vec_size(exec_codes->codes) > 0)
+			exec_codes->stmt_info = bbf_stmt_positions_get((PLtsql_stmt **) vec_at(exec_codes->codes, 0),
+														   vec_size(exec_codes->codes),
+														   func->source_shift);
 		func->exec_codes_valid = true;
 		func->exec_codes = exec_codes;	/* ownership transfered */
 	}

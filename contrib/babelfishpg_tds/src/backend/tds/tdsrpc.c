@@ -196,6 +196,8 @@ DeclareVariables(TDSRequestSP req, FunctionCallInfo *fcinfo, unsigned long optio
 	args = (InlineCodeBlockArgs *) palloc0(sizeof(InlineCodeBlockArgs));
 	args->numargs = req->nTotalParams;
 	args->options = options;
+	if (req->metaDataParameterValue && req->metaDataParameterValue->len > 0)
+		args->param_text = pnstrdup(req->metaDataParameterValue->data, req->metaDataParameterValue->len);
 
 	if (fcinfo)
 	{

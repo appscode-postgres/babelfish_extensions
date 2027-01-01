@@ -1356,6 +1356,7 @@ typedef struct InlineCodeBlockArgs
 	int		   *varnos;
 	unsigned long options;
 	int			handle;
+	char	   *param_text;		/* the declaration of the parameters, or NULL */
 } InlineCodeBlockArgs;
 
 #define OPTION_ENABLED(args, option) \
@@ -1425,6 +1426,11 @@ typedef struct PLtsql_function
 	/* execution codes for new executor */
 	struct ExecCodes *exec_codes;
 	bool		exec_codes_valid;
+
+	/* of a batch: its text and the hash of it, see exec_status.c */
+	char	   *source_text;
+	int			source_shift;	/* bytes of UTF-16 before the batch in it */
+	uint64		source_hash[2];
 
 	/* arguments for inline code block */
 	InlineCodeBlockArgs *inline_args;
@@ -1934,6 +1940,10 @@ typedef struct PLtsql_protocol_plugin
 	/* like send_info, for an error token that does not end the statement */
 	void		(*send_error) (int number, int state, int error_class,
 							   char *message, const char *proc_name, int line_no);
+
+	/* a request begins and ends, for the views on running work (exec_status.c) */
+	void		(*exec_request_begin) (int event, const char *text, const char *command);
+	void		(*exec_request_end) (void);
 } PLtsql_protocol_plugin;
 
 /*

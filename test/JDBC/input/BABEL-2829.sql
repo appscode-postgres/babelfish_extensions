@@ -2,39 +2,39 @@
 -- should show us the logical database name of the process.
 -- We are showing multiple rows in sys.sysprocesses for the
 -- current SPID (BABEL-2828), so doing a SELECT DISTINCT
-SELECT DISTINCT db_name(dbid), loginname FROM sys.sysprocesses WHERE spid = @@SPID
+SELECT DISTINCT db_name(dbid), loginame FROM sys.sysprocesses WHERE spid = @@SPID
 GO
 
-SELECT DISTINCT db_name(dbid), loginname FROM dbo.sysprocesses WHERE spid = @@SPID
+SELECT DISTINCT db_name(dbid), loginame FROM dbo.sysprocesses WHERE spid = @@SPID
 GO
 
-SELECT DISTINCT db_name(dbid), loginname FROM [sys].[sysprocesses] WHERE spid = @@SPID
+SELECT DISTINCT db_name(dbid), loginame FROM [sys].[sysprocesses] WHERE spid = @@SPID
 GO
 
-SELECT DISTINCT db_name(dbid), loginname FROM [DbO].[SySProcESSeS] WHERE spid = @@SPID
+SELECT DISTINCT db_name(dbid), loginame FROM [DbO].[SySProcESSeS] WHERE spid = @@SPID
 GO
 
 CREATE DATABASE db_2829
 GO
 USE db_2829
 GO
-SELECT DISTINCT db_name(dbid), loginname FROM sys.sysprocesses WHERE spid = @@SPID
+SELECT DISTINCT db_name(dbid), loginame FROM sys.sysprocesses WHERE spid = @@SPID
 GO
-SELECT DISTINCT db_name(dbid), loginname FROM dbo.sysprocesses WHERE spid = @@SPID
+SELECT DISTINCT db_name(dbid), loginame FROM dbo.sysprocesses WHERE spid = @@SPID
 GO
 USE master
 GO
 
-SELECT DISTINCT db_name(dbid), loginname FROM db_2829.sys.sysprocesses WHERE spid = @@SPID
+SELECT DISTINCT db_name(dbid), loginame FROM db_2829.sys.sysprocesses WHERE spid = @@SPID
 GO
-SELECT DISTINCT db_name(dbid), loginname FROM db_2829.dbo.sysprocesses WHERE spid = @@SPID
+SELECT DISTINCT db_name(dbid), loginame FROM db_2829.dbo.sysprocesses WHERE spid = @@SPID
 GO
 
 -- These below test cases are just to validate the schema rewrite from dbo to sys in different scenarios.
 select (select DISTINCT db_name(dbid) from dbo.sysprocesses WHERE spid = @@SPID) as a, count(*) from (select * from (select DISTINCT * from [DbO].[SySProcESSeS] WHERE spid = @@SPID) as a) as b;
 go
 
-create procedure procedure_2829 as select DISTINCT db_name(dbid), loginname from [DbO].[SySProcESSeS] WHERE spid = @@SPID;
+create procedure procedure_2829 as select DISTINCT db_name(dbid), loginame from [DbO].[SySProcESSeS] WHERE spid = @@SPID;
 go
 
 exec procedure_2829
@@ -69,5 +69,5 @@ SELECT CASE WHEN (select count(status) from sys.sysprocesses where status='activ
 GO
 SELECT CASE WHEN (select count(program_name) from sys.sysprocesses where program_name='sqlcmd') = (select count(program_name) from sys.sysprocesses where program_name='SQLCMD') THEN 1 ELSE 0 END AS result;
 GO
-SELECT CASE WHEN (select count(loginname) from sys.sysprocesses where loginname='jdbc_user') = (select count(loginname) from sys.sysprocesses where loginname='JDBC_user') THEN 1 ELSE 0 END AS result;
+SELECT CASE WHEN (select count(loginame) from sys.sysprocesses where loginame='jdbc_user') = (select count(loginame) from sys.sysprocesses where loginame='JDBC_user') THEN 1 ELSE 0 END AS result;
 GO

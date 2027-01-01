@@ -3585,42 +3585,8 @@ BEGIN
 	-- Take a copy of sysprocesses so that we reference it only once
 	SELECT DISTINCT * INTO #sp_who_sysprocesses FROM sys.sysprocesses
 
-	-- Get the executing statement for each spid and extract the main stmt type
-	-- This is for informational purposes only
-	SELECT pid, CAST(query AS sys.VARCHAR(MAX)) INTO #sp_who_tmp FROM pg_stat_activity pgsa
-	
-	UPDATE #sp_who_tmp SET query = ' ' + sys.TRIM(CAST(pg_catalog.UPPER(query) AS sys.VARCHAR(MAX)))
-	UPDATE #sp_who_tmp SET query = sys.REPLACE(query,  chr(9), ' ')
-	UPDATE #sp_who_tmp SET query = sys.REPLACE(query,  chr(10), ' ')
-	UPDATE #sp_who_tmp SET query = sys.REPLACE(query,  chr(13), ' ')
-	WHILE (SELECT count(*) FROM #sp_who_tmp WHERE sys.CHARINDEX('  ',query)>0) > 0 
-	BEGIN
-		UPDATE #sp_who_tmp SET query = sys.REPLACE(query, '  ', ' ')
-	END
-
-	-- Determine type of stmt to report by sp_who: very basic only
-	-- NB: not handling presence of comments in the query string
-	UPDATE #sp_who_tmp 
-	SET query = 
-	    CASE 
-			WHEN PATINDEX('%[^a-zA-Z0-9_]UPDATE[^a-zA-Z0-9_]%', query) > 0 THEN 'UPDATE'
-			WHEN PATINDEX('%[^a-zA-Z0-9_]DELETE[^a-zA-Z0-9_]%', query) > 0 THEN 'DELETE'
-			WHEN PATINDEX('%[^a-zA-Z0-9_]INSERT[^a-zA-Z0-9_]%', query) > 0 THEN 'INSERT'
-			WHEN PATINDEX('%[^a-zA-Z0-9_]SELECT[^a-zA-Z0-9_]%', query) > 0 THEN 'SELECT'
-			WHEN PATINDEX('%[^a-zA-Z0-9_]WAITFOR[^a-zA-Z0-9_]%', query) > 0 THEN 'WAITFOR'
-			WHEN PATINDEX('%[^a-zA-Z0-9_]CREATE ]%', query) > 0 THEN sys.SUBSTRING(query,1,sys.CHARINDEX('CREATE ', query))
-			WHEN PATINDEX('%[^a-zA-Z0-9_]ALTER ]%', query) > 0 THEN sys.SUBSTRING(query,1,sys.CHARINDEX('ALTER ', query))
-			WHEN PATINDEX('%[^a-zA-Z0-9_]DROP ]%', query) > 0 THEN sys.SUBSTRING(query,1,sys.CHARINDEX('DROP ', query))
-			ELSE sys.SUBSTRING(query, 1, sys.CHARINDEX(' ', query))
-		END
-
-	UPDATE #sp_who_tmp 
-	SET query = sys.SUBSTRING(query,1, 8-1 + sys.CHARINDEX(' ', sys.SUBSTRING(query,8,99)))
-	WHERE query LIKE 'CREATE %' OR query LIKE 'ALTER %' OR query LIKE 'DROP %'	
-
-	-- The executing spid is always shown as doing a SELECT
-	UPDATE #sp_who_tmp SET query = 'SELECT' WHERE pid = @@spid
-	UPDATE #sp_who_tmp SET query = sys.TRIM(query)
+	-- The command that each session runs
+	SELECT DISTINCT spid AS pid, CAST(sys.RTRIM(cmd) AS sys.VARCHAR(30)) AS query INTO #sp_who_tmp FROM #sp_who_sysprocesses
 
 	-- Get all current connections
 	SELECT 
@@ -3643,7 +3609,7 @@ BEGIN
 	UPDATE #sp_who_proc
 	SET ecid = sp.ecid,
 		status = sp.status,
-		loginname = sp.loginname,
+		loginname = sp.loginame,
 		hostname = sp.hostname,
 		dbid = sp.dbid,
 		request_id = sp.request_id
@@ -3703,9 +3669,9 @@ BEGIN
 		BEGIN	
 			IF (pg_catalog.lower(@loginame) = 'active')
 			BEGIN
-				-- Remove all 'idle' connections 
+				-- Remove all idle connections 
 				DELETE #sp_who_proc
-				WHERE status = 'idle'
+				WHERE status IN ('sleeping', 'idle')
 			END
 			ELSE 
 			BEGIN
@@ -3746,7 +3712,7 @@ BEGIN
 	-- Patch up remaining cases
 	UPDATE #sp_who_tmp2
 	SET cmd = 'AWAITING COMMAND'
-	WHERE sys.TRIM(ISNULL(cmd,'')) = '' AND status = 'idle'
+	WHERE sys.TRIM(ISNULL(cmd,'')) = '' AND status IN ('sleeping', 'idle')
 	
 	UPDATE #sp_who_tmp2
 	SET cmd = 'UNKNOWN'

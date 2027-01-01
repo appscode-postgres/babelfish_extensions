@@ -1092,57 +1092,187 @@ where c.contype = 'f'
 and (c.connamespace in (select schema_id from sys.schemas));
 GRANT SELECT ON sys.sysforeignkeys TO PUBLIC;
 
+-- begin: functions for running work, see src/exec_status.c
+-- What the T-SQL sessions run, for the views on running work (src/exec_status.c).
+-- A caller who is not a sysadmin gets the row of the own session only.
+CREATE OR REPLACE FUNCTION sys.babelfish_exec_status(
+  OUT pid int,
+  OUT running bool,
+  OUT event int,
+  OUT command text,
+  OUT nest_level int,
+  OUT request_start timestamptz,
+  OUT request_end timestamptz,
+  OUT elapsed_ms bigint,
+  OUT wait_ms bigint,
+  OUT sql_handle bytea,
+  OUT statement_start int,
+  OUT statement_end int,
+  OUT input_handle bytea,
+  OUT session_cpu_ms bigint,
+  OUT session_reads bigint,
+  OUT session_writes bigint,
+  OUT session_logical_reads bigint,
+  OUT cpu_ms bigint,
+  OUT reads bigint,
+  OUT writes bigint,
+  OUT logical_reads bigint,
+  OUT wait_event_type text,
+  OUT wait_event text,
+  OUT blocker int,
+  OUT xact_start timestamptz,
+  OUT dbid int,
+  OUT session_start timestamptz,
+  OUT login text,
+  OUT num_reads bigint,
+  OUT num_writes bigint,
+  OUT last_read timestamptz,
+  OUT last_write timestamptz,
+  OUT client_addr text,
+  OUT client_port int,
+  OUT slot int,
+  OUT statement_start_time timestamptz,
+  OUT objid oid,
+  OUT own bool,
+  OUT session_elapsed_ms bigint,
+  OUT local_addr text,
+  OUT local_port int,
+  OUT transaction_id bigint,
+  OUT connection_id sys.uniqueidentifier)
+RETURNS SETOF RECORD
+AS 'babelfishpg_tsql', 'bbf_exec_status'
+LANGUAGE C VOLATILE STRICT PARALLEL RESTRICTED ROWS 20;
+GRANT EXECUTE ON FUNCTION sys.babelfish_exec_status() TO PUBLIC;
+
+-- No row for a text that is not there any more, or that the caller may not see.
+CREATE OR REPLACE FUNCTION sys.babelfish_sql_text(
+  IN handle bytea,
+  OUT dbid int,
+  OUT objectid int,
+  OUT text text)
+RETURNS SETOF RECORD
+AS 'babelfishpg_tsql', 'bbf_sql_text'
+LANGUAGE C VOLATILE PARALLEL RESTRICTED ROWS 1;
+GRANT EXECUTE ON FUNCTION sys.babelfish_sql_text(bytea) TO PUBLIC;
+
+-- The handle of a plan names the same batch or module as the one of the text:
+-- in SQL Server they begin with 5 for a module and with 6 for a batch.
+CREATE OR REPLACE FUNCTION sys.babelfish_plan_handle(sql_handle bytea) RETURNS bytea AS
+$$ SELECT pg_catalog.set_byte(sql_handle, 0, CASE pg_catalog.get_byte(sql_handle, 0) WHEN 3 THEN 5 ELSE 6 END); $$
+LANGUAGE SQL IMMUTABLE STRICT PARALLEL SAFE;
+GRANT EXECUTE ON FUNCTION sys.babelfish_plan_handle(bytea) TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.dm_exec_sql_text(
+  IN "@handle" sys.varbinary,
+  OUT dbid smallint,
+  OUT objectid int,
+  OUT number smallint,
+  OUT encrypted sys.bit,
+  OUT text sys.nvarchar)
+RETURNS SETOF RECORD AS
+$$
+SELECT CAST(t.dbid AS smallint), t.objectid, CAST(CASE WHEN t.objectid IS NOT NULL THEN 1 END AS smallint),
+  CAST(0 AS sys.bit), CAST(t.text AS sys.nvarchar)
+FROM sys.babelfish_sql_text(CAST($1 AS bytea)) t;
+$$ LANGUAGE SQL VOLATILE PARALLEL RESTRICTED ROWS 1;
+GRANT EXECUTE ON FUNCTION sys.dm_exec_sql_text(sys.varbinary) TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.dm_exec_input_buffer(
+  IN "@session_id" int,
+  IN "@request_id" int,
+  OUT event_type sys.nvarchar,
+  OUT parameters smallint,
+  OUT event_info sys.nvarchar)
+RETURNS SETOF RECORD AS
+$$
+SELECT CAST(CASE e.event WHEN 2 THEN 'RPC Event' ELSE 'Language Event' END AS sys.nvarchar), CAST(0 AS smallint),
+  CAST(t.text AS sys.nvarchar)
+FROM sys.babelfish_exec_status() e
+LEFT JOIN LATERAL sys.babelfish_sql_text(e.input_handle) t ON true
+WHERE e.pid = $1 AND COALESCE($2, 0) = 0;
+$$ LANGUAGE SQL VOLATILE PARALLEL RESTRICTED ROWS 1;
+GRANT EXECUTE ON FUNCTION sys.dm_exec_input_buffer(int, int) TO PUBLIC;
+
+-- The principal_id of the user that a login is in a database.
+CREATE OR REPLACE FUNCTION sys.babelfish_login_user_id(login name, dbid int) RETURNS int AS
+$$
+SELECT CAST(r.oid AS int) FROM sys.babelfish_sysdatabases d
+JOIN sys.babelfish_authid_user_ext u ON u.database_name = d.name COLLATE sys.database_default
+JOIN pg_catalog.pg_roles r ON r.rolname = u.rolname
+WHERE d.dbid = $2 AND (u.login_name = $1 OR u.orig_username = 'dbo')
+ORDER BY (u.login_name = $1) DESC, r.oid LIMIT 1;
+$$ LANGUAGE SQL STABLE PARALLEL SAFE;
+GRANT EXECUTE ON FUNCTION sys.babelfish_login_user_id(name, int) TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.babelfish_task_address(pid int) RETURNS bytea AS
+$$ SELECT pg_catalog.int8send(CAST($1 AS bigint)); $$
+LANGUAGE SQL IMMUTABLE STRICT PARALLEL SAFE;
+GRANT EXECUTE ON FUNCTION sys.babelfish_task_address(int) TO PUBLIC;
+
+-- end: functions for running work
+
 create or replace view sys.sysprocesses as
 select
   a.pid as spid
-  , null::smallint as kpid
-  , coalesce(blocking_activity.pid, 0) as blocked
-  , null::sys.binary(2) as waittype
-  , 0::bigint as waittime
-  , CAST(a.wait_event_type as sys.nchar(32)) as lastwaittype
-  , null::sys.nchar(256) as waitresource
+  , 0::smallint as kpid
+  , coalesce(e.blocker, case when a.wait_event_type = 'Lock' then (pg_catalog.pg_blocking_pids(a.pid))[1] end, 0) as blocked
+  , cast(case
+      when w.wait_type is null then '\x0000'::bytea
+      when w.wait_type = 'LCK_M_SCH_S' then '\x0001'::bytea
+      when w.wait_type = 'LCK_M_SCH_M' then '\x0002'::bytea
+      when w.wait_type = 'LCK_M_S' then '\x0003'::bytea
+      when w.wait_type = 'LCK_M_U' then '\x0004'::bytea
+      when w.wait_type = 'LCK_M_X' then '\x0005'::bytea
+      when w.wait_type = 'LCK_M_IS' then '\x0006'::bytea
+      when w.wait_type = 'LCK_M_IU' then '\x0007'::bytea
+      when w.wait_type = 'LCK_M_IX' then '\x0008'::bytea
+      when w.wait_type = 'LCK_M_RIn_NL' then '\x000f'::bytea
+      when w.wait_type = 'WAITFOR' then '\x0128'::bytea
+    end as sys.binary(2)) as waittype
+  , case when w.wait_type is null then 0 else coalesce(e.wait_ms, 0) end::bigint as waittime
+  , cast(coalesce(w.wait_type, 'MISCELLANEOUS') as sys.nchar(32)) as lastwaittype
+  , cast('' as sys.nchar(256)) as waitresource
   , coalesce(t.database_id, 0)::int as dbid
-  , a.usesysid as uid
-  , 0::int as cpu
-  , 0::bigint as physical_io
-  , 0::int as memusage
+  , sys.babelfish_login_user_id(a.usename, t.database_id) as uid
+  , least(coalesce(e.session_cpu_ms, 0), 2147483647)::int as cpu
+  , coalesce(e.session_reads + e.session_writes, 0)::bigint as physical_io
+  , 4::int as memusage
   , cast(a.backend_start as sys.datetime) as login_time
-  , cast(a.query_start as sys.datetime) as last_batch
+  , cast(coalesce(e.request_start, a.query_start, a.backend_start) as sys.datetime) as last_batch
   , 0::smallint as ecid
-  , 0::smallint as open_tran
-  , CAST(a.state as sys.nchar(30)) as status
-  , null::sys.binary(86) as sid
-  , CAST(t.host_name AS sys.nchar(128)) as hostname
-  , CAST(a.application_name as sys.nchar(128)) as program_name
+  , coalesce(t.trancount, 0)::smallint as open_tran
+  , cast(case
+      when e.own then 'runnable'
+      when e.running and w.wait_type is null then 'running'
+      when e.running then 'suspended'
+      when t.procid is not null then 'sleeping'
+      else a.state
+    end as sys.nchar(30)) as status
+  , cast(cast(cast(a.usesysid as int) as sys.varbinary(85)) as sys.binary(86)) as sid
+  , cast(t.host_name as sys.nchar(128)) as hostname
+  , cast(a.application_name as sys.nchar(128)) as program_name
   , t.client_pid::sys.nchar(10) as hostprocess
-  , CAST(a.query as sys.nchar(52)) as cmd
-  , null::sys.nchar(128) as nt_domain
-  , null::sys.nchar(128) as nt_username
-  , null::sys.nchar(12) as net_address
-  , null::sys.nchar(12) as net_library
-  , CAST(a.usename as sys.nchar(128)) as loginname
-  , t.context_info as context_info
-  , null::sys.binary(20) as sql_handle
-  , 0::int as stmt_start
-  , 0::int as stmt_end
+  , cast(case when e.running then e.command when t.procid is not null then 'AWAITING COMMAND' else a.query end as sys.nchar(26)) as cmd
+  , cast(case when l.type = 'U' then split_part(l.orig_loginname::text, chr(92), 1) else '' end as sys.nchar(128)) as nt_domain
+  , cast(case when l.type = 'U' then split_part(l.orig_loginname::text, chr(92), 2) else '' end as sys.nchar(128)) as nt_username
+  , cast('' as sys.nchar(12)) as net_address
+  , cast('TCP/IP' as sys.nchar(12)) as net_library
+  , cast(coalesce(l.orig_loginname::text, a.usename::text) as sys.nchar(128)) as loginame
+  , cast(t.context_info as sys.binary(128)) as context_info
+  , cast(pg_catalog.substring(case when e.running then e.sql_handle else e.input_handle end, 1, 20) as sys.binary(20)) as sql_handle
+  , case when e.running then e.statement_start else 0 end as stmt_start
+  , case when e.running then e.statement_end else 0 end as stmt_end
   , 0::int as request_id
-from pg_stat_activity a
+  , cast(null as sys.varbinary(8)) as page_resource
+from pg_catalog.pg_stat_activity a
 left join sys.tsql_stat_get_activity('sessions') as t on a.pid = t.procid
-left join pg_catalog.pg_locks as blocked_locks on a.pid = blocked_locks.pid
-left join pg_catalog.pg_locks         blocking_locks
-        ON blocking_locks.locktype = blocked_locks.locktype
-        AND blocking_locks.DATABASE IS NOT DISTINCT FROM blocked_locks.DATABASE
-        AND blocking_locks.relation IS NOT DISTINCT FROM blocked_locks.relation
-        AND blocking_locks.page IS NOT DISTINCT FROM blocked_locks.page
-        AND blocking_locks.tuple IS NOT DISTINCT FROM blocked_locks.tuple
-        AND blocking_locks.virtualxid IS NOT DISTINCT FROM blocked_locks.virtualxid
-        AND blocking_locks.transactionid IS NOT DISTINCT FROM blocked_locks.transactionid
-        AND blocking_locks.classid IS NOT DISTINCT FROM blocked_locks.classid
-        AND blocking_locks.objid IS NOT DISTINCT FROM blocked_locks.objid
-        AND blocking_locks.objsubid IS NOT DISTINCT FROM blocked_locks.objsubid
-        AND blocking_locks.pid != blocked_locks.pid
- left join pg_catalog.pg_stat_activity blocking_activity ON blocking_activity.pid = blocking_locks.pid
- where a.datname = current_database(); /* current physical database will always be babelfish database */
+left join sys.babelfish_exec_status() as e on a.pid = e.pid
+left join sys.babelfish_authid_login_ext as l on l.rolname = a.usename
+cross join lateral (select case when e.running or t.procid is null and a.state = 'active'
+  then sys.babelfish_wait_type(a.wait_event_type, a.wait_event) end as wait_type) w
+where a.datname = current_database() /* current physical database will always be babelfish database */
+-- a caller who is not a sysadmin sees the own session only
+and (a.pid = pg_catalog.pg_backend_pid() or pg_catalog.pg_has_role(session_user, 'sysadmin', 'USAGE'));
 GRANT SELECT ON sys.sysprocesses TO PUBLIC;
 
 create or replace view sys.types As
@@ -2389,30 +2519,30 @@ GRANT SELECT ON sys.syscolumns TO PUBLIC;
 
 create or replace view sys.dm_exec_sessions
   as
-  select a.pid as session_id
+  select d.procid as session_id
     , a.backend_start::sys.datetime as login_time
     , d.host_name::sys.nvarchar(128) as host_name
     , a.application_name::sys.nvarchar(128) as program_name
     , d.client_pid as host_process_id
     , d.client_version as client_version
     , d.library_name::sys.nvarchar(32) as client_interface_name
-    , null::sys.varbinary(85) as security_id
-    , a.usename::sys.nvarchar(128) as login_name
-    , (select sys.default_domain())::sys.nvarchar(128) as nt_domain
-    , null::sys.nvarchar(128) as nt_user_name
-    , a.state::sys.nvarchar(30) as status
+    , CAST(CAST(a.usesysid AS int) AS sys.varbinary(85)) as security_id
+    , COALESCE(l.orig_loginname::text, a.usename::text)::sys.nvarchar(128) as login_name
+    , (CASE WHEN l.type = 'U' THEN split_part(l.orig_loginname::text, chr(92), 1) END)::sys.nvarchar(128) as nt_domain
+    , (CASE WHEN l.type = 'U' THEN split_part(l.orig_loginname::text, chr(92), 2) END)::sys.nvarchar(128) as nt_user_name
+    , (CASE WHEN e.running THEN 'running' ELSE 'sleeping' END)::sys.nvarchar(30) as status
     , d.context_info::sys.varbinary(128) as context_info
-    , null::integer as cpu_time
-    , null::integer as memory_usage
-    , null::integer as total_scheduled_time
-    , null::integer as total_elapsed_time
-    , a.client_port as endpoint_id
-    , a.query_start::sys.datetime as last_request_start_time
-    , a.state_change::sys.datetime as last_request_end_time
-    , null::bigint as "reads"
-    , null::bigint as "writes"
-    , null::bigint as logical_reads
-    , CAST(a.client_port > 0 as sys.bit) as is_user_process
+    , LEAST(COALESCE(e.session_cpu_ms, 0), 2147483647)::integer as cpu_time
+    , 4::integer as memory_usage
+    , LEAST(COALESCE(e.session_cpu_ms, 0), 2147483647)::integer as total_scheduled_time
+    , LEAST(COALESCE(e.session_elapsed_ms, 0), 2147483647)::integer as total_elapsed_time
+    , 4::integer as endpoint_id
+    , COALESCE(e.request_start, a.backend_start)::sys.datetime as last_request_start_time
+    , e.request_end::sys.datetime as last_request_end_time
+    , COALESCE(e.session_reads, 0)::bigint as "reads"
+    , COALESCE(e.session_writes, 0)::bigint as "writes"
+    , COALESCE(e.session_logical_reads, 0)::bigint as logical_reads
+    , CAST(1 as sys.bit) as is_user_process
     , d.textsize as text_size
     , d.language::sys.nvarchar(128) as language
     , 'ymd'::sys.nvarchar(3) as date_format-- Bld 173 lacks support for SET DATEFORMAT and always expects ymd
@@ -2430,46 +2560,129 @@ create or replace view sys.dm_exec_sessions
     , 0 as deadlock_priority
     , d.row_count as row_count
     , d.error as prev_error
-    , null::sys.varbinary(85) as original_security_id
-    , a.usename::sys.nvarchar(128) as original_login_name
+    , CAST(CAST(a.usesysid AS int) AS sys.varbinary(85)) as original_security_id
+    , COALESCE(l.orig_loginname::text, a.usename::text)::sys.nvarchar(128) as original_login_name
     , null::sys.datetime as last_successful_logon
     , null::sys.datetime as last_unsuccessful_logon
     , null::bigint as unsuccessful_logons
-    , null::int as group_id
+    , 2::int as group_id
     , d.database_id::smallint as database_id
-    , 0 as authenticating_database_id
+    , 1 as authenticating_database_id
     , d.trancount as open_transaction_count
-  from pg_catalog.pg_stat_activity AS a
-  RIGHT JOIN sys.tsql_stat_get_activity('sessions') AS d ON (a.pid = d.procid);
+    , 0::bigint as page_server_reads
+    , null::sys.uniqueidentifier as contained_availability_group_id
+  from sys.tsql_stat_get_activity('sessions') AS d
+  LEFT JOIN pg_catalog.pg_stat_activity AS a ON (a.pid = d.procid)
+  LEFT JOIN sys.babelfish_exec_status() AS e ON (e.pid = d.procid)
+  LEFT JOIN sys.babelfish_authid_login_ext AS l ON (l.rolname = a.usename);
   GRANT SELECT ON sys.dm_exec_sessions TO PUBLIC;
 
 create or replace view sys.dm_exec_connections
  as
- select a.pid as session_id
-   , a.pid as most_recent_session_id
+ select d.procid as session_id
+   , d.procid as most_recent_session_id
    , a.backend_start::sys.datetime as connect_time
    , 'TCP'::sys.nvarchar(40) as net_transport
    , 'TSQL'::sys.nvarchar(40) as protocol_type
    , d.protocol_version as protocol_version
    , CAST(4 as int) as endpoint_id
    , d.encrypyt_option::sys.nvarchar(40) as encrypt_option
-   , null::sys.nvarchar(40) as auth_scheme
-   , null::smallint as node_affinity
-   , null::int as num_reads
-   , null::int as num_writes
-   , null::sys.datetime as last_read
-   , null::sys.datetime as last_write
+   , (CASE WHEN l.type = 'U' THEN 'KERBEROS' ELSE 'SQL' END)::sys.nvarchar(40) as auth_scheme
+   , 0::smallint as node_affinity
+   , LEAST(COALESCE(e.num_reads, 0), 2147483647)::int as num_reads
+   , LEAST(COALESCE(e.num_writes, 0), 2147483647)::int as num_writes
+   , e.last_read::sys.datetime as last_read
+   , e.last_write::sys.datetime as last_write
    , d.packet_size as net_packet_size
-   , a.client_addr::sys.varchar(48) as client_net_address
+   , pg_catalog.host(a.client_addr)::sys.nvarchar(48) as client_net_address
    , a.client_port as client_tcp_port
-   , null::sys.varchar(48) as local_net_address
-   , null::int as local_tcp_port
-   , null::sys.uniqueidentifier as connection_id
+   , e.local_addr::sys.nvarchar(48) as local_net_address
+   , e.local_port as local_tcp_port
+   , e.connection_id as connection_id
    , null::sys.uniqueidentifier as parent_connection_id
-   , a.pid::sys.varbinary(64) as most_recent_sql_handle
- from pg_catalog.pg_stat_activity AS a
- RIGHT JOIN sys.tsql_stat_get_activity('connections') AS d ON (a.pid = d.procid);
+   , e.input_handle::sys.varbinary(64) as most_recent_sql_handle
+ from sys.tsql_stat_get_activity('connections') AS d
+ LEFT JOIN pg_catalog.pg_stat_activity AS a ON (a.pid = d.procid)
+ LEFT JOIN sys.babelfish_exec_status() AS e ON (e.pid = d.procid)
+ LEFT JOIN sys.babelfish_authid_login_ext AS l ON (l.rolname = a.usename);
  GRANT SELECT ON sys.dm_exec_connections TO PUBLIC;
+
+-- begin: running work, see src/exec_status.c
+-- One row for each session that runs something now. A session id is the process
+-- id of the server process, as in @@SPID, KILL and sys.dm_exec_sessions, and it
+-- can be larger than a smallint.
+CREATE OR REPLACE VIEW sys.dm_exec_requests AS
+SELECT
+  e.pid AS session_id,
+  0 AS request_id,
+  CAST(e.request_start AS sys.datetime) AS start_time,
+  CAST(CASE WHEN w.wait_type IS NULL THEN 'running' ELSE 'suspended' END AS sys.nvarchar(30)) AS status,
+  CAST(e.command AS sys.nvarchar(32)) AS command,
+  CAST(e.sql_handle AS sys.varbinary(64)) AS sql_handle,
+  e.statement_start AS statement_start_offset,
+  e.statement_end AS statement_end_offset,
+  CAST(sys.babelfish_plan_handle(e.sql_handle) AS sys.varbinary(64)) AS plan_handle,
+  CAST(d.database_id AS smallint) AS database_id,
+  COALESCE(sys.babelfish_login_user_id(CAST(e.login AS name), d.database_id), 1) AS user_id,
+  e.connection_id AS connection_id,
+  e.blocker AS blocking_session_id,
+  w.wait_type AS wait_type,
+  CAST(CASE WHEN w.wait_type IS NULL THEN 0 ELSE LEAST(e.wait_ms, 2147483647) END AS int) AS wait_time,
+  CAST(COALESCE(w.wait_type, 'MISCELLANEOUS') AS sys.nvarchar(60)) AS last_wait_type,
+  CAST('' AS sys.nvarchar(256)) AS wait_resource,
+  d.trancount AS open_transaction_count,
+  1 AS open_resultset_count,
+  e.transaction_id AS transaction_id,
+  CAST(d.context_info AS sys.varbinary(128)) AS context_info,
+  CAST(0 AS real) AS percent_complete,
+  CAST(0 AS bigint) AS estimated_completion_time,
+  CAST(LEAST(e.cpu_ms, 2147483647) AS int) AS cpu_time,
+  CAST(LEAST(e.elapsed_ms, 2147483647) AS int) AS total_elapsed_time,
+  0 AS scheduler_id,
+  CAST(sys.babelfish_task_address(e.pid) AS sys.varbinary(8)) AS task_address,
+  e.reads AS reads,
+  e.writes AS writes,
+  e.logical_reads AS logical_reads,
+  d.textsize AS text_size,
+  CAST(d.language AS sys.nvarchar(128)) AS language,
+  CAST('ymd' AS sys.nvarchar(3)) AS date_format,
+  CAST(d.datefirst AS smallint) AS date_first,
+  CAST(CAST(d.quoted_identifier AS int) AS sys.bit) AS quoted_identifier,
+  CAST(CAST(d.arithabort AS int) AS sys.bit) AS arithabort,
+  CAST(CAST(d.ansi_null_dflt_on AS int) AS sys.bit) AS ansi_null_dflt_on,
+  CAST(CAST(d.ansi_defaults AS int) AS sys.bit) AS ansi_defaults,
+  CAST(CAST(d.ansi_warnings AS int) AS sys.bit) AS ansi_warnings,
+  CAST(CAST(d.ansi_padding AS int) AS sys.bit) AS ansi_padding,
+  CAST(CAST(d.ansi_nulls AS int) AS sys.bit) AS ansi_nulls,
+  CAST(CAST(d.concat_null_yields_null AS int) AS sys.bit) AS concat_null_yields_null,
+  CAST(d.transaction_isolation AS smallint) AS transaction_isolation_level,
+  d.lock_timeout AS lock_timeout,
+  0 AS deadlock_priority,
+  d.row_count AS row_count,
+  d.error AS prev_error,
+  e.nest_level AS nest_level,
+  0 AS granted_query_memory,
+  CAST(0 AS sys.bit) AS executing_managed_code,
+  2 AS group_id,
+  CAST(NULL AS sys.binary(8)) AS query_hash,
+  CAST(NULL AS sys.binary(8)) AS query_plan_hash,
+  CAST(NULL AS sys.varbinary(64)) AS statement_sql_handle,
+  CAST(NULL AS bigint) AS statement_context_id,
+  1 AS dop,
+  CAST(NULL AS int) AS parallel_worker_count,
+  CAST(NULL AS sys.uniqueidentifier) AS external_script_request_id,
+  CAST(0 AS sys.bit) AS is_resumable,
+  CAST(NULL AS sys.varbinary(8)) AS page_resource,
+  CAST(0 AS bigint) AS page_server_reads,
+  CAST(NULL AS sys.uniqueidentifier) AS dist_statement_id,
+  CAST(NULL AS sys.nvarchar(255)) AS label
+FROM sys.babelfish_exec_status() e
+JOIN sys.tsql_stat_get_activity('sessions') d ON d.procid = e.pid
+CROSS JOIN LATERAL (SELECT sys.babelfish_wait_type(e.wait_event_type, e.wait_event) AS wait_type) w
+WHERE e.running;
+GRANT SELECT ON sys.dm_exec_requests TO PUBLIC;
+
+-- end: running work
 
 CREATE OR REPLACE VIEW sys.configurations
 AS

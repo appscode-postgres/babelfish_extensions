@@ -2,7 +2,7 @@
 -- should show us the logical database name of the process.
 -- We are showing multiple rows in sys.sysprocesses for the
 -- current SPID (BABEL-2828), so doing a SELECT DISTINCT
-SELECT DISTINCT db_name(dbid), loginname FROM sys.sysprocesses WHERE spid = @@SPID
+SELECT DISTINCT db_name(dbid), loginame FROM sys.sysprocesses WHERE spid = @@SPID
 GO
 ~~START~~
 nvarchar#!#nchar
@@ -10,7 +10,7 @@ master#!#jdbc_user
 ~~END~~
 
 
-SELECT DISTINCT db_name(dbid), loginname FROM dbo.sysprocesses WHERE spid = @@SPID
+SELECT DISTINCT db_name(dbid), loginame FROM dbo.sysprocesses WHERE spid = @@SPID
 GO
 ~~START~~
 nvarchar#!#nchar
@@ -18,7 +18,7 @@ master#!#jdbc_user
 ~~END~~
 
 
-SELECT DISTINCT db_name(dbid), loginname FROM [sys].[sysprocesses] WHERE spid = @@SPID
+SELECT DISTINCT db_name(dbid), loginame FROM [sys].[sysprocesses] WHERE spid = @@SPID
 GO
 ~~START~~
 nvarchar#!#nchar
@@ -26,7 +26,7 @@ master#!#jdbc_user
 ~~END~~
 
 
-SELECT DISTINCT db_name(dbid), loginname FROM [DbO].[SySProcESSeS] WHERE spid = @@SPID
+SELECT DISTINCT db_name(dbid), loginame FROM [DbO].[SySProcESSeS] WHERE spid = @@SPID
 GO
 ~~START~~
 nvarchar#!#nchar
@@ -38,14 +38,14 @@ CREATE DATABASE db_2829
 GO
 USE db_2829
 GO
-SELECT DISTINCT db_name(dbid), loginname FROM sys.sysprocesses WHERE spid = @@SPID
+SELECT DISTINCT db_name(dbid), loginame FROM sys.sysprocesses WHERE spid = @@SPID
 GO
 ~~START~~
 nvarchar#!#nchar
 db_2829#!#jdbc_user                                                                                                                       
 ~~END~~
 
-SELECT DISTINCT db_name(dbid), loginname FROM dbo.sysprocesses WHERE spid = @@SPID
+SELECT DISTINCT db_name(dbid), loginame FROM dbo.sysprocesses WHERE spid = @@SPID
 GO
 ~~START~~
 nvarchar#!#nchar
@@ -55,14 +55,14 @@ db_2829#!#jdbc_user
 USE master
 GO
 
-SELECT DISTINCT db_name(dbid), loginname FROM db_2829.sys.sysprocesses WHERE spid = @@SPID
+SELECT DISTINCT db_name(dbid), loginame FROM db_2829.sys.sysprocesses WHERE spid = @@SPID
 GO
 ~~START~~
 nvarchar#!#nchar
 db_2829#!#jdbc_user                                                                                                                       
 ~~END~~
 
-SELECT DISTINCT db_name(dbid), loginname FROM db_2829.dbo.sysprocesses WHERE spid = @@SPID
+SELECT DISTINCT db_name(dbid), loginame FROM db_2829.dbo.sysprocesses WHERE spid = @@SPID
 GO
 ~~START~~
 nvarchar#!#nchar
@@ -79,7 +79,7 @@ master#!#1
 ~~END~~
 
 
-create procedure procedure_2829 as select DISTINCT db_name(dbid), loginname from [DbO].[SySProcESSeS] WHERE spid = @@SPID;
+create procedure procedure_2829 as select DISTINCT db_name(dbid), loginame from [DbO].[SySProcESSeS] WHERE spid = @@SPID;
 go
 
 exec procedure_2829
@@ -138,7 +138,7 @@ int
 1
 ~~END~~
 
-SELECT CASE WHEN (select count(loginname) from sys.sysprocesses where loginname='jdbc_user') = (select count(loginname) from sys.sysprocesses where loginname='JDBC_user') THEN 1 ELSE 0 END AS result;
+SELECT CASE WHEN (select count(loginame) from sys.sysprocesses where loginame='jdbc_user') = (select count(loginame) from sys.sysprocesses where loginame='JDBC_user') THEN 1 ELSE 0 END AS result;
 GO
 ~~START~~
 int

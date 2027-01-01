@@ -7,6 +7,7 @@
 #include "pltsql.h"
 #include "pltsql-2.h"
 #include "pl_explain.h"
+#include "exec_frame.h"
 #include "iterative_exec.h"
 #include "sp_configure.h"
 #include "dynastack.h"
@@ -1627,6 +1628,7 @@ exec_stmt_iterative(PLtsql_execstate *estate, ExecCodes *exec_codes, ExecConfig_
 	int			active_non_tsql_procs = pltsql_non_tsql_proc_entry_count;
 	int			active_sys_functions = pltsql_sys_func_entry_count;
 	bool		show_antlr_parsing_time = false;
+	BbfExecFrame frame;
 
 	if (!exec_codes)
 		ereport(ERROR, (errcode(ERRCODE_INTERNAL_ERROR), errmsg("Empty execution code")));
@@ -1643,6 +1645,10 @@ exec_stmt_iterative(PLtsql_execstate *estate, ExecCodes *exec_codes, ExecConfig_
 	/* initialize error context and stacks */
 	estate->err_ctx_stack = create_vector2(sizeof(PLtsql_errctx *), INITIAL_ERR_STACK_SIZE);
 
+	/* let other sessions see what runs, see exec_status.c */
+	if (bbf_exec_slot)
+		bbf_exec_push(&frame, estate);
+
 	PG_TRY();
 	{
 
@@ -1658,6 +1664,10 @@ exec_stmt_iterative(PLtsql_execstate *estate, ExecCodes *exec_codes, ExecConfig_
 
 			/* Set the current Statement Start time at satement level and not at batch. */
 			SetCurrentStatementStartTimestamp();
+
+			/* what codegen has made belongs to the statement before */
+			if (bbf_exec_slot && exec_codes->stmt_info && exec_codes->stmt_info[cur_pc].cmd)
+				bbf_exec_set_stmt(&frame, &exec_codes->stmt_info[cur_pc]);
 
 			/*
 			 * Let the protocol plugin know that we are about to execute this
@@ -1812,6 +1822,8 @@ exec_stmt_iterative(PLtsql_execstate *estate, ExecCodes *exec_codes, ExecConfig_
 		destroy_vector(estate->err_ctx_stack);
 		/* execution ends here */
 		finalize_trace(config->trace_mode, exec_codes, stat, &proc_begin);
+		if (bbf_exec_slot)
+			bbf_exec_pop(&frame);
 		PG_RE_THROW();
 	}
 	PG_END_TRY();
@@ -1820,6 +1832,8 @@ exec_stmt_iterative(PLtsql_execstate *estate, ExecCodes *exec_codes, ExecConfig_
 		destroy_vector(estate->err_ctx_stack);
 		/* execution ends here */
 		finalize_trace(config->trace_mode, exec_codes, stat, &proc_begin);
+		if (bbf_exec_slot)
+			bbf_exec_pop(&frame);
 	}
 
 	return rc;

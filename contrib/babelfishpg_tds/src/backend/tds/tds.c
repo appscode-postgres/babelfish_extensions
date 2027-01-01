@@ -43,7 +43,9 @@
 #include "utils/pidfile.h"
 #include "utils/lsyscache.h"
 
+#include "../../contrib/babelfishpg_tsql/src/exec_status.h"
 #include "src/include/err_handler.h"
+#include "src/include/guc.h"
 
 
 /* ----------
@@ -192,6 +194,8 @@ static shmem_request_hook_type prev_shmem_request_hook = NULL;
 
 static Size tds_memsize(void);
 static void tds_shmem_request(void);
+static BbfExecShared *exec_shared = NULL;
+BbfNetCounts *my_net_counts = NULL;	/* of this connection */
 
 /* Shmem init interfaces */
 static void tds_status_shmem_startup(void);
@@ -312,6 +316,7 @@ tds_shmem_request()
 	 * resources in tds_status_shmem_startup().
 	 */
 	RequestAddinShmemSpace(tds_memsize());
+	RequestAddinShmemSpace(bbf_exec_shmem_size(NumBackendStatSlots, tds_sql_text_memory * 1024 / BBF_TEXT_BLOCK));
 }
 
 /*
@@ -418,6 +423,9 @@ tds_status_shmem_startup(void)
 		}
 	}
 
+	exec_shared = bbf_exec_shmem_init(NumBackendStatSlots, tds_sql_text_memory * 1024 / BBF_TEXT_BLOCK);
+	*(BbfExecShared **) find_rendezvous_variable(BBF_EXEC_RENDEZVOUS) = exec_shared;
+
 	LWLockRelease(AddinShmemInitLock);
 
 	/*
@@ -473,6 +481,15 @@ tdsstat_initialize(void)
 
 	/* Set up a process-exit hook to clean up */
 	on_shmem_exit(tds_stats_shmem_shutdown, 0);
+
+	if (exec_shared && MyProcNumber < exec_shared->nslots)
+	{
+		my_net_counts = &exec_shared->net[MyProcNumber];
+		my_net_counts->reads = 0;
+		my_net_counts->writes = 0;
+		my_net_counts->last_read = 0;
+		my_net_counts->last_write = 0;
+	}
 }
 
 void

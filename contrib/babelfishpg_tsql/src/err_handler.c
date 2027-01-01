@@ -161,6 +161,7 @@ is_ignorable_error(int pg_error_code, uint8_t override_flag)
 		case SQL_ERROR_13600:
 		case SQL_ERROR_15003:
 		case SQL_ERROR_650:
+		case SQL_ERROR_569:
 		case SQL_ERROR_1222:
 			{
 				elog(DEBUG1, "TSQL TXN is_ignorable_error %d", latest_error_code);

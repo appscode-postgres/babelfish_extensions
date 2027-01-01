@@ -25,6 +25,7 @@
 #include "tcop/tcopprot.h"
 #include "utils/ps_status.h"
 
+#include "../../contrib/babelfishpg_tsql/src/exec_status.h"
 #include "src/include/tds_int.h"
 #include "src/include/tds_protocol.h"
 #include "src/include/tds_request.h"
@@ -78,6 +79,8 @@ ExecuteSQLBatch(char *query)
 	TdsErrorContext->err_text = "Processing SQL Batch Request";
 	pgstat_report_activity(STATE_RUNNING, activity);
 	pfree(activity);
+
+	pltsql_plugin_handler_ptr->exec_request_begin(BBF_EVENT_LANGUAGE, query, NULL);
 
 	/* Only source text matters to handler */
 	codeblock->source_text = query;

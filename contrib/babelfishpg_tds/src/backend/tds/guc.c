@@ -27,6 +27,7 @@
 
 /* Global variables */
 int			pe_port;
+int			tds_sql_text_memory = 8192;
 char	   *pe_listen_addrs = NULL;
 char	   *pe_unix_socket_directories = NULL;
 int			pe_unix_socket_permissions = 0;
@@ -230,6 +231,16 @@ TdsDefineGucs(void)
 							   PGC_POSTMASTER,
 							   GUC_NOT_IN_SAMPLE,
 							   NULL, NULL, NULL);
+
+	DefineCustomIntVariable(
+							"babelfishpg_tds.sql_text_memory",
+							gettext_noop("Shared memory for the texts of batches that sys.dm_exec_sql_text shows."),
+							gettext_noop("The texts that were used least make room for new ones."),
+							&tds_sql_text_memory,
+							8192, 1024, 1024 * 1024,
+							PGC_POSTMASTER,
+							GUC_NOT_IN_SAMPLE | GUC_UNIT_KB,
+							NULL, NULL, NULL);
 
 	DefineCustomIntVariable(
 							"babelfishpg_tds.unix_socket_permissions",

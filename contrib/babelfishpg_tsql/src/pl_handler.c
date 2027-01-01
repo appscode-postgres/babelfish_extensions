@@ -118,6 +118,7 @@ extern const char *ATTOPTION_BBF_ORIGINAL_NAME;
 #include "schemacmds.h"
 #include "session.h"
 #include "pltsql.h"
+#include "exec_frame.h"
 #include "pltsql_partition.h"
 #include "pltsql_permissions.h"
 #include "pl_explain.h"
@@ -7716,6 +7717,8 @@ _PG_init(void)
 	{
 		(*pltsql_protocol_plugin_ptr)->pltsql_nocount_addr = &pltsql_nocount;
 		(*pltsql_protocol_plugin_ptr)->sql_batch_callback = &pltsql_inline_handler;
+		(*pltsql_protocol_plugin_ptr)->exec_request_begin = &bbf_exec_request_begin;
+		(*pltsql_protocol_plugin_ptr)->exec_request_end = &bbf_exec_request_end;
 		(*pltsql_protocol_plugin_ptr)->sp_executesql_callback = &pltsql_inline_handler;
 		(*pltsql_protocol_plugin_ptr)->sp_prepare_callback = &sp_prepare;
 		(*pltsql_protocol_plugin_ptr)->sp_execute_callback = &pltsql_inline_handler;

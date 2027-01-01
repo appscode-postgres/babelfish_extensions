@@ -1,0 +1,123 @@
+-- tsql
+CREATE LOGIN dmvx_login WITH PASSWORD = '12345678'
+GO
+CREATE DATABASE dmvx_db
+GO
+USE dmvx_db
+GO
+CREATE USER dmvx_user FOR LOGIN dmvx_login
+GO
+
+-- the asking session has a row; the text is the batch, the offsets are those of the statement
+SELECT r.request_id, r.status, r.command, r.statement_start_offset, r.statement_end_offset, r.blocking_session_id, r.wait_type, r.wait_time, r.open_transaction_count, r.nest_level, DATALENGTH(r.sql_handle), DB_NAME(r.database_id), USER_NAME(r.user_id) FROM sys.dm_exec_requests r WHERE r.session_id = @@SPID; SELECT 'next'
+GO
+SELECT 'before'; /* é */ SELECT t.dbid, t.objectid, t.number, t.encrypted, DATALENGTH(t.text), '[' + SUBSTRING(t.text, r.statement_start_offset/2+1, (CASE r.statement_end_offset WHEN -1 THEN DATALENGTH(t.text) ELSE r.statement_end_offset END - r.statement_start_offset)/2+1) + ']' FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t WHERE r.session_id = @@SPID; SELECT 'after'
+GO
+
+-- a procedure: the CREATE statement as it was sent, objectid and dbid
+CREATE PROCEDURE dmvx_p @a int AS
+-- a comment before the first statement
+DECLARE @s sys.sysname
+IF @a = (SELECT 1)
+BEGIN
+  SELECT 'é' AS e
+  SELECT r.command, r.nest_level, t.dbid - DB_ID() AS dbid, OBJECT_NAME(t.objectid) AS name, t.number, LEFT(t.text, 33) AS text,
+    '[' + SUBSTRING(t.text, r.statement_start_offset/2+1, (r.statement_end_offset - r.statement_start_offset)/2+1) + ']' AS statement
+  FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t WHERE r.session_id=@@SPID;
+END
+SELECT 'end'
+GO
+EXEC dmvx_p 1
+GO
+
+-- dynamic SQL, with and without parameters
+EXEC ('SELECT 1 AS one; SELECT r.nest_level, r.statement_start_offset, t.text, t.objectid FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t WHERE r.session_id = @@SPID')
+GO
+EXEC sp_executesql N'SELECT @x AS x, r.nest_level, r.statement_start_offset, t.text FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t WHERE r.session_id = @@SPID', N'@x int, @y varchar(10)', 5, 'a'
+GO
+
+-- the commands
+CREATE TABLE dmvx_t (n int, command nvarchar(32), txt nvarchar(200))
+GO
+CREATE TRIGGER dmvx_tr ON dmvx_t AFTER UPDATE AS
+SELECT r.command, t.text FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t WHERE r.session_id = @@SPID
+GO
+CREATE VIEW dmvx_v AS SELECT r.command, SUBSTRING(t.text, r.statement_start_offset/2+1, (r.statement_end_offset - r.statement_start_offset)/2+1) AS txt
+FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t WHERE r.session_id = @@SPID
+GO
+INSERT dmvx_t SELECT 1, * FROM dmvx_v;
+UPDATE dmvx_t SET n = 2, command = v.command, txt = v.txt FROM dmvx_v v
+DELETE t OUTPUT deleted.command, v.command, v.txt FROM dmvx_t t, dmvx_v v;
+DECLARE @c nvarchar(32); SET @c = (SELECT command FROM dmvx_v); SELECT @c
+IF (SELECT command FROM dmvx_v) = 'CONDITIONAL' SELECT 'IF is CONDITIONAL'
+WHILE (SELECT command FROM dmvx_v) = 'CONDITIONAL' BEGIN SELECT 'WHILE is CONDITIONAL'; BREAK END;
+WITH q AS (SELECT * FROM dmvx_v) SELECT * FROM q
+SELECT * INTO #into FROM dmvx_v; SELECT * FROM #into
+GO
+
+-- after an error in an inner procedure, the outer statement again
+CREATE PROCEDURE dmvx_err AS SELECT 1/0
+GO
+BEGIN TRY EXEC dmvx_err END TRY BEGIN CATCH SELECT r.nest_level, r.command, t.text FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t WHERE r.session_id = @@SPID END CATCH
+GO
+
+-- input buffer and handles
+SELECT * FROM sys.dm_exec_input_buffer(@@SPID, NULL)
+SELECT * FROM sys.dm_exec_input_buffer(@@SPID, 0)
+GO
+SELECT * FROM sys.dm_exec_input_buffer(@@SPID, 1)
+SELECT * FROM sys.dm_exec_input_buffer(NULL, NULL)
+SELECT * FROM sys.dm_exec_input_buffer(1, NULL)
+GO
+SELECT * FROM sys.dm_exec_sql_text(NULL)
+SELECT * FROM sys.dm_exec_sql_text(0x02000000AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA)
+SELECT * FROM sys.dm_exec_sql_text(0x03000100FFFFFF7F000000000000000000000000)
+GO
+SELECT * FROM sys.dm_exec_sql_text(0x01)
+GO
+
+-- the columns of sessions, connections and sysprocesses
+SELECT status, CASE WHEN cpu_time > 0 THEN 1 ELSE 0 END, CASE WHEN logical_reads > 0 THEN 1 ELSE 0 END, endpoint_id, CASE WHEN last_request_start_time >= last_request_end_time THEN 1 ELSE 0 END, login_name, CASE WHEN security_id = SUSER_SID() THEN 1 ELSE 0 END, nt_domain, is_user_process, open_transaction_count, page_server_reads
+FROM sys.dm_exec_sessions WHERE session_id = @@SPID
+GO
+SELECT auth_scheme, CASE WHEN num_reads > 0 AND num_writes > 0 THEN 1 ELSE 0 END, CASE WHEN last_read >= connect_time THEN 1 ELSE 0 END, DATALENGTH(connection_id), t.text
+FROM sys.dm_exec_connections CROSS APPLY sys.dm_exec_sql_text(most_recent_sql_handle) t WHERE session_id = @@SPID
+GO
+SELECT blocked, waittype, waittime, lastwaittype, RTRIM(status), RTRIM(cmd), RTRIM(loginame), stmt_start, open_tran, DB_NAME(dbid), USER_NAME(uid) FROM sys.sysprocesses WHERE spid = @@SPID
+SELECT t.text FROM sys.sysprocesses p CROSS APPLY sys.dm_exec_sql_text(p.sql_handle) t WHERE p.spid = @@SPID
+GO
+
+SELECT CAST(sql_handle AS varbinary(64)) AS h INTO dmvx_h FROM sys.dm_exec_requests WHERE session_id = @@SPID
+GO
+SELECT COUNT(h), COUNT(t.text) FROM dmvx_h OUTER APPLY sys.dm_exec_sql_text(h) t
+GRANT SELECT ON dmvx_h TO dmvx_user
+GO
+
+-- what a login sees that is not a sysadmin: the own session, and no text of others
+-- tsql user=dmvx_login password=12345678 database=dmvx_db
+SELECT COUNT(*), MAX(CASE WHEN session_id = @@SPID THEN 1 ELSE 0 END) FROM sys.dm_exec_requests
+SELECT COUNT(*), MAX(CASE WHEN spid = @@SPID THEN 1 ELSE 0 END) FROM sys.sysprocesses
+SELECT COUNT(*) FROM sys.dm_exec_sessions
+SELECT t.text FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t
+SELECT event_info FROM sys.dm_exec_input_buffer(@@SPID, NULL)
+GO
+SELECT COUNT(h), COUNT(t.text) FROM dmvx_h OUTER APPLY sys.dm_exec_sql_text(h) t
+GO
+SELECT * FROM sys.dm_exec_connections
+GO
+
+-- and through the other port
+-- psql
+SELECT count(*) > 0 FROM sys.babelfish_exec_status();
+GO
+
+-- psql
+SELECT pg_terminate_backend(pid) FROM pg_stat_get_activity(NULL) WHERE sys.suser_name(usesysid) = 'dmvx_login'
+GO
+-- tsql
+USE master
+GO
+DROP DATABASE dmvx_db
+GO
+DROP LOGIN dmvx_login
+GO

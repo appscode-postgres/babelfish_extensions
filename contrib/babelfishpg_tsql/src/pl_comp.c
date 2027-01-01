@@ -40,6 +40,7 @@
 #include "utils/typcache.h"
 
 #include "pltsql.h"
+#include "exec_frame.h"
 #include "pltsql-2.h"
 #include "analyzer.h"
 #include "catalog.h"
@@ -1101,6 +1102,8 @@ pltsql_compile_inline(char *proc_source, InlineCodeBlockArgs *args)
 	 */
 	function->extra_warnings = 0;
 	function->extra_errors = 0;
+
+	bbf_exec_set_source(function, proc_source, args);
 
 	pltsql_ns_init();
 	pltsql_ns_push(func_name, PLTSQL_LABEL_BLOCK);
