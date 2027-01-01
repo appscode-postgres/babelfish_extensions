@@ -3806,3 +3806,32 @@ FROM pg_catalog.pg_timezone_names
 WHERE sys.pltsql_timezone_mapping_pg_to_windows(name) IS NOT NULL
 ORDER BY name;
 GRANT SELECT ON sys.time_zone_info TO PUBLIC;
+
+CREATE OR REPLACE VIEW sys.syscomments AS
+/*
+ * Compatibility view: the text of views, procedures, defaults and check
+ * constraints in chunks of 4000 characters.  xorm (Gitea) joins default
+ * constraints to it on every start to read a column default.  Only the
+ * definition text exists here: encrypted, compressed and ctext (the binary
+ * copy) are always empty.
+ */
+SELECT
+    CAST(x.id AS int) AS id
+  , CAST(x.number AS smallint) AS number
+  , CAST(k + 1 AS smallint) AS colid
+  , CAST(0 AS smallint) AS status
+  , CAST(NULL AS sys.varbinary(8000)) AS ctext
+  , CAST(2 AS smallint) AS texttype
+  , CAST(0 AS smallint) AS language
+  , CAST(0 AS sys.bit) AS encrypted
+  , CAST(0 AS sys.bit) AS compressed
+  , CAST(pg_catalog.substr(x.text, k * 4000 + 1, 4000) AS sys.nvarchar(4000)) AS text
+FROM (
+    SELECT object_id AS id, 1 AS number, CAST(definition AS pg_catalog.text) AS text FROM sys.all_sql_modules WHERE definition IS NOT NULL
+    UNION ALL
+    SELECT object_id, 0, CAST(definition AS pg_catalog.text) FROM sys.default_constraints WHERE definition IS NOT NULL
+    UNION ALL
+    SELECT object_id, 0, CAST(definition AS pg_catalog.text) FROM sys.check_constraints WHERE definition IS NOT NULL
+) x
+CROSS JOIN LATERAL pg_catalog.generate_series(0, GREATEST(pg_catalog.length(x.text) - 1, 0) / 4000) AS k;
+GRANT SELECT ON sys.syscomments TO PUBLIC;

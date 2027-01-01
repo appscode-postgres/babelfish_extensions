@@ -56,6 +56,7 @@ select * from test_list_of_sys_catalog_present_in_dbo_func();
 go
 ~~START~~
 varchar
+syscomments
 ~~END~~
 
 
