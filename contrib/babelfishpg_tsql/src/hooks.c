@@ -1692,6 +1692,14 @@ pltsql_bbfViewHasInsteadofTrigger(Relation view, CmdType event)
 			if (trigDesc && trigDesc->trig_delete_instead_statement)
 				return true;
 			break;
+		case CMD_MERGE:
+			/* a MERGE can run any of the three actions */
+			if (trigDesc &&
+				(trigDesc->trig_insert_instead_statement ||
+				 trigDesc->trig_update_instead_statement ||
+				 trigDesc->trig_delete_instead_statement))
+				return true;
+			break;
 		default:
 			elog(ERROR, "unrecognized CmdType: %d", (int)event);
 			break;

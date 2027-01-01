@@ -1678,7 +1678,7 @@ merge_statement
       when_matches+
       output_clause?
       option_clause? 
-      final_char=(SEMI | RR_BRACKET)  /// semicolon is required for stand-alone statement, but not inside INSERT-SELECT FROM (MERGE), where we expect a bracket instead
+      final_char=(SEMI | RR_BRACKET)?  /// semicolon is required for stand-alone statement, but not inside INSERT-SELECT FROM (MERGE), where we expect a bracket instead. Its absence is reported by the builder as error 10713, not as a syntax error
     ;
 
 when_matches
