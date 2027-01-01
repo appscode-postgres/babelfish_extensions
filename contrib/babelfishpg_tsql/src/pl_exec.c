@@ -749,8 +749,14 @@ pltsql_exec_function(PLtsql_function *func, FunctionCallInfo fcinfo,
 				MemoryContextSwitchTo(oldcxt);
 			}
 
-			/* Obtain output parameters for Insert Execute */
-			if (estate.insert_exec)
+			/*
+			 * Obtain output parameters for Insert Execute.  Without any, what
+			 * RETURN left here is the return code, and not a row: the caller
+			 * has that from pltsql_proc_return_code.
+			 */
+			execute_call_insert_exec_retval = (Datum) 0;
+			if (estate.insert_exec && !estate.retisnull &&
+				OidIsValid(estate.rettype) && type_is_rowtype(estate.rettype))
 			{
 				/*
 				 * Switch to function's memory context, or for the block of
@@ -760,43 +766,11 @@ pltsql_exec_function(PLtsql_function *func, FunctionCallInfo fcinfo,
 				oldcontext = MemoryContextSwitchTo(pltsql_insert_exec_cxt ?
 												   pltsql_insert_exec_cxt :
 												   estate.func->fn_cxt);
-
-				if (OidIsValid(estate.rettype))
-				{
-					/* Get return type properties */
-					get_typlenbyval(estate.rettype, &typLen, &typByVal);
-
-					if (typByVal)
-					{
-						execute_call_insert_exec_retval = estate.retval;
-					}
-					else
-					{
-						/* Pass-by-reference, need to copy the data */
-						execute_call_insert_exec_retval = datumCopy(estate.retval,
-																	typByVal,
-																	typLen);
-					}
-				}
-				else
-				{
-					/* For cases where rettype is not properly set, handle gracefully */
-					typLen = -1;    /* Variable length */
-					typByVal = false; /* Pass by reference */
-					
-					/* Only proceed if we have a valid return value */
-					if (estate.retval != (Datum) 0)
-					{
-						execute_call_insert_exec_retval = estate.retval;
-					}
-					else
-					{
-						/* Skip the exec_move_row_from_datum call entirely */
-						execute_call_insert_exec_retval = (Datum) 0;
-					}
-				}
+				get_typlenbyval(estate.rettype, &typLen, &typByVal);
+				execute_call_insert_exec_retval = datumCopy(estate.retval,
+															typByVal,
+															typLen);
 				MemoryContextSwitchTo(oldcontext);
-
 			}
 
 			estate.retval = (Datum) 0;
@@ -5159,6 +5133,10 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 		if (stmt->insert_exec && stmt->target && execute_call_insert_exec_retval != (Datum) 0)
 		{
 			exec_move_row_from_datum(estate, stmt->target, execute_call_insert_exec_retval);
+
+			/* it was copied to the procedure's context, which stays */
+			pfree(DatumGetPointer(execute_call_insert_exec_retval));
+			execute_call_insert_exec_retval = (Datum) 0;
 		}
 
 		/* and the return code, before a trigger runs another procedure */
