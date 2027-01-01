@@ -1166,12 +1166,6 @@ tsql_update_delete_stmt_from_clause_alias_helper(RangeVar *relation, RangeVar *r
 		}
 
 		/*
-		 * Save the original alias name so that "inserted" and "deleted"
-		 * tables in OUTPUT clause can be linked to it
-		 */
-		update_delete_target_alias = relation->relname;
-
-		/*
 		 * Update the relation to have the real table name as relname, and the
 		 * original alias name as an alias
 		 */
@@ -1188,33 +1182,6 @@ tsql_update_delete_stmt_from_clause_alias_helper(RangeVar *relation, RangeVar *r
 		 */
 		rv->alias = NULL;
 	}
-}
-
-/*
- * Resets the state of two global vars used for UPDATE and DELETE queries
- * 
- * In some cases, an erroring UPDATE query can exit without resetting these
- * globals. This function is called before UPDATE and DELETE statements that
- * use these globals to ensure that they are cleared.
- */
-static void
-tsql_reset_update_delete_globals()
-{
-	output_update_transformation = false;
-	update_delete_target_alias = NULL;
-}
-
-/*
- * True if the FROM clause of an UPDATE joins several tables. The target then
- * stays in the FROM clause under its alias (an UPDATE without OUTPUT does the
- * same), so that the SET list can read the other tables.
- */
-static bool
-tsql_update_from_clause_joins(List *from_clause)
-{
-	if (from_clause == NULL)
-		return false;
-	return list_length(from_clause) > 1 || IsA(linitial(from_clause), JoinExpr);
 }
 
 static void
@@ -1414,8 +1381,6 @@ tsql_delete_output_into_cte_transformation(WithClause *opt_with_clause, Node *op
 	snprintf(ctename, NAMEDATALEN, "internal_output_cte##sys_gen##%p", (void *) i);
 	internal_ctename = pstrdup(ctename);
 
-	tsql_reset_update_delete_globals();
-
 	/* PreparableStmt inside CTE */
 	d->relation = relation_expr_opt_alias;
 	tsql_update_delete_stmt_from_clause_alias(d->relation, from_clause);
@@ -1536,36 +1501,6 @@ tsql_delete_output_into_cte_transformation(WithClause *opt_with_clause, Node *op
 	return (Node *) i;
 }
 
-static void
-tsql_check_update_output_transformation(List *tsql_output_clause)
-{
-	ListCell   *lc;
-	bool		deleted = false;
-
-	/*
-	 * Check for deleted qualifier in OUTPUT list. If there is no deleted
-	 * qualifier, there is no need for parse tree rewrite because PG already
-	 * supports returning modified (inserted) values.
-	 */
-	foreach(lc, tsql_output_clause)
-	{
-		ResTarget  *res = (ResTarget *) lfirst(lc);
-
-		if (IsA(res->val, ColumnRef))
-		{
-			ColumnRef  *cref = (ColumnRef *) res->val;
-
-			if (!strcmp(strVal((Node *) linitial(cref->fields)), "deleted"))
-			{
-				deleted = true;
-				break;
-			}
-		}
-	}
-	if (deleted)
-		output_update_transformation = true;
-}
-
 static Node *
 tsql_update_output_into_cte_transformation(WithClause *opt_with_clause, Node *opt_top_clause,
 										   RangeVar *relation_expr_opt_alias, List *set_clause_list,
@@ -1592,14 +1527,9 @@ tsql_update_output_into_cte_transformation(WithClause *opt_with_clause, Node *op
 	snprintf(ctename, NAMEDATALEN, "internal_output_cte##sys_gen##%p", (void *) i);
 	internal_ctename = pstrdup(ctename);
 
-	tsql_reset_update_delete_globals();
-
 	/* PreparableStmt inside CTE */
 	u->relation = relation_expr_opt_alias;
-	if (!tsql_update_from_clause_joins(from_clause))
-		tsql_update_delete_stmt_from_clause_alias(u->relation, from_clause);
 	u->targetList = set_clause_list;
-	/* the join stays in the FROM clause: see the UPDATE ... OUTPUT rule */
 	u->fromClause = from_clause;
 	u->whereClause = where_or_current_clause;
 	u->limitCount = top_stmt->limitCount;
@@ -1613,8 +1543,6 @@ tsql_update_output_into_cte_transformation(WithClause *opt_with_clause, Node *op
 	 * UPDATE ... OUTPUT INTO ran out of stack.
 	 */
 	u->withClause = NULL;
-
-	tsql_check_update_output_transformation(tsql_output_clause);
 
 	/*
 	 * Make sure we do not pass deleted or inserted qualifier to the SELECT

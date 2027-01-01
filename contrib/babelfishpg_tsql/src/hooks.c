@@ -55,6 +55,7 @@
 #include "optimizer/optimizer.h"
 #include "optimizer/planner.h"
 #include "parser/analyze.h"
+#include "parser/parsetree.h"
 #include "parser/parse_clause.h"
 #include "parser/parse_coerce.h"
 #include "parser/parse_expr.h"
@@ -165,9 +166,7 @@ char** fetch_func_input_arg_names(HeapTuple func_tuple);
  * 			Analyzer Hooks
  *****************************************/
 static int	pltsql_set_target_table_alternative(ParseState *pstate, Node *stmt, CmdType command);
-static void set_output_clause_transformation_info(bool enabled);
-static bool get_output_clause_transformation_info(void);
-static Node *output_update_self_join_transformation(ParseState *pstate, UpdateStmt *stmt, Query *query);
+static Node *transform_update_where_and_output(ParseState *pstate, UpdateStmt *stmt, Query *query);
 static void post_transform_delete(ParseState *pstate, DeleteStmt *stmt, Query *query);
 static void handle_returning_qualifiers(Query *query, ReturningClause *returningClause, ParseState *pstate);
 static void check_insert_row(List *icolumns, List *exprList, Oid relid);
@@ -411,8 +410,7 @@ InstallExtendedHooks(void)
 	core_yylex_hook = pgtsql_core_yylex;
 
 	set_target_table_alternative_hook = pltsql_set_target_table_alternative;
-	get_output_clause_status_hook = get_output_clause_transformation_info;
-	pre_output_clause_transformation_hook = output_update_self_join_transformation;
+	pre_output_clause_transformation_hook = transform_update_where_and_output;
 
 	post_transform_delete_hook = post_transform_delete;
 
@@ -1867,115 +1865,21 @@ pgstat_init_function_usage_wrapper(FunctionCallInfo fcinfo,
 	}
 }
 
+/* The WHERE, TOP and OUTPUT clauses of an UPDATE */
 static Node *
-output_update_self_join_transformation(ParseState *pstate, UpdateStmt *stmt, Query *query)
+transform_update_where_and_output(ParseState *pstate, UpdateStmt *stmt, Query *query)
 {
-	Node	   *qual = NULL,
-			   *pre_transform_qual = NULL;
-	RangeVar   *from_table = NULL;
-	char	   *target_name;
-	ColumnRef  *l_expr,
-			   *r_expr;
-	A_Expr	   *where_ctid = NULL;
-	Node	   *where_clone = NULL;
-
-	/*
-	 * Invoke transformWhereClause() to check for ambiguities in column name
-	 * of the original query before self-join transformation.
-	 */
-	where_clone = copyObject(stmt->whereClause);
-	pre_transform_qual = transformWhereClause(pstate, stmt->whereClause,
-											  EXPR_KIND_WHERE, "WHERE");
+	Node	   *qual = transformWhereClause(pstate, stmt->whereClause,
+											EXPR_KIND_WHERE, "WHERE");
 
 	if (sql_dialect != SQL_DIALECT_TSQL)
-		return pre_transform_qual;
+		return qual;
 
 	/* Support Update w/ TOP */
 	query->limitCount = transformLimitClause(pstate, stmt->limitCount,
 								EXPR_KIND_LIMIT, "LIMIT",
 								LIMIT_OPTION_COUNT);
 	query->limitOption = LIMIT_OPTION_COUNT;
-
-	if (get_output_clause_transformation_info())
-	{
-		/*
-		 * Unset the OUTPUT clause info variable to prevent unintended
-		 * side-effects
-		 */
-		set_output_clause_transformation_info(false);
-
-		/*
-		 * An UPDATE that joins other tables keeps them in its FROM clause
-		 * (the SET list reads them): the target is then named by its alias,
-		 * and the table with the deleted alias is added next to the join.
-		 */
-		if (stmt->fromClause != NIL &&
-			(list_length(stmt->fromClause) > 1 || IsA(linitial(stmt->fromClause), JoinExpr)))
-		{
-			Relation	target_rel = pstate->p_target_relation;
-
-			from_table = makeRangeVar(get_namespace_name(RelationGetNamespace(target_rel)),
-									  pstrdup(RelationGetRelationName(target_rel)), -1);
-			from_table->alias = makeAlias("deleted", NIL);
-			transformFromClause(pstate, list_make1(from_table));
-			target_name = pstrdup(pstate->p_target_nsitem->p_names->aliasname);
-		}
-		else
-		{
-			/* Add target table with deleted alias to the from clause */
-			from_table = makeRangeVar(NULL, stmt->relation->relname, -1);
-			from_table->alias = makeAlias("deleted", NIL);
-			stmt->fromClause = list_make1(from_table);
-			transformFromClause(pstate, stmt->fromClause);
-			target_name = stmt->relation->relname;
-		}
-
-		/* Create the self-join condition based on ctid */
-		l_expr = makeNode(ColumnRef);
-		l_expr->fields = list_make2(makeString(target_name), makeString("ctid"));
-		l_expr->location = -1;
-
-		r_expr = makeNode(ColumnRef);
-		r_expr->fields = list_make2(makeString("deleted"), makeString("ctid"));
-		r_expr->location = -1;
-		where_ctid = makeA_Expr(AEXPR_OP, list_make1(makeString("=")), (Node *) l_expr, (Node *) r_expr, -1);
-
-		/* Add the self-join condition to the where clause */
-		if (where_clone)
-		{
-			BoolExpr   *self_join_condition;
-
-			self_join_condition = (BoolExpr *) makeBoolExpr(AND_EXPR, list_make2(where_clone, where_ctid), -1);
-			stmt->whereClause = (Node *) self_join_condition;
-		}
-		else
-			stmt->whereClause = (Node *) where_ctid;
-
-		/*
-		 * Set the OUTPUT clause info variable to be used in
-		 * transformColumnRef()
-		 */
-		set_output_clause_transformation_info(true);
-
-		/*
-		 * We let transformWhereClause() be called before the invokation of
-		 * this hook to handle ambiguity errors. If there are any ambiguous
-		 * references in the query an error is thrown. At this point, we have
-		 * cleared that check and know that there are no ambiguities.
-		 * Therefore, we can go ahead with the where clause transformation
-		 * without worrying about ambiguous references.
-		 */
-		qual = transformWhereClause(pstate, stmt->whereClause,
-									EXPR_KIND_WHERE, "WHERE");
-
-		/*
-		 * Unset the OUTPUT clause info variable because we do not need it
-		 * anymore
-		 */
-		set_output_clause_transformation_info(false);
-	}
-	else
-		qual = pre_transform_qual;
 
 	handle_returning_qualifiers(query, stmt->returningClause, pstate);
 	return qual;
@@ -1995,16 +1899,59 @@ post_transform_delete(ParseState *pstate, DeleteStmt *stmt, Query *query)
 	query->limitOption = LIMIT_OPTION_COUNT;
 }
 
+/*
+ * OUTPUT of an UPDATE: deleted and inserted are the old and the new row, which
+ * is RETURNING WITH (OLD AS deleted, NEW AS inserted). It is decided here, each
+ * time the statement is analyzed, and not by a flag the parser leaves behind:
+ * a plan that was made again showed the new row as deleted.
+ */
 static void
-set_output_clause_transformation_info(bool enabled)
+output_update_old_new(Query *query, ReturningClause *returningClause, ParseState *pstate)
 {
-	output_update_transformation = enabled;
-}
+	static const struct
+	{
+		ReturningOptionKind kind;
+		const char *name;
+	}			rows[] = {{RETURNING_OPTION_OLD, "deleted"}, {RETURNING_OPTION_NEW, "inserted"}};
+	RangeTblEntry *target = rt_fetch(query->resultRelation, pstate->p_rtable);
 
-static bool
-get_output_clause_transformation_info(void)
-{
-	return output_update_transformation;
+	/* the target can be one of the tables of the FROM clause: see pltsql_set_target_table_alternative */
+	if (pstate->p_target_nsitem->p_rte != target)
+	{
+		foreach_ptr(ParseNamespaceItem, item, pstate->p_namespace)
+		{
+			if (item->p_rte == target)
+			{
+				ParseNamespaceItem *nsitem = palloc(sizeof(ParseNamespaceItem));
+
+				*nsitem = *pstate->p_target_nsitem;
+				nsitem->p_rte = target;
+				nsitem->p_rtindex = item->p_rtindex;
+				nsitem->p_nscolumns = item->p_nscolumns;
+				pstate->p_target_nsitem = nsitem;
+				break;
+			}
+		}
+	}
+
+	for (int i = 0; i < lengthof(rows); i++)
+	{
+		ReturningOption *option;
+		bool		have = false;
+
+		foreach_node(ReturningOption, o, returningClause->options)
+			have |= o->option == rows[i].kind;
+
+		/* in a trigger, the FROM clause can name the table inserted or deleted */
+		if (have || refnameNamespaceItem(pstate, NULL, rows[i].name, -1, NULL) != NULL)
+			continue;
+
+		option = makeNode(ReturningOption);
+		option->option = rows[i].kind;
+		option->value = pstrdup(rows[i].name);
+		option->location = -1;
+		returningClause->options = lappend(returningClause->options, option);
+	}
 }
 
 static void
@@ -2016,8 +1963,6 @@ handle_returning_qualifiers(Query *query, ReturningClause *returningClause, Pars
 	char	   *qualifier = NULL;
 	ParseNamespaceItem *nsitem = NULL;
 	int			levels_up;
-	bool		inserted = false,
-				deleted = false;
 	List	   *queue = NIL;
 	CmdType		command = query->commandType;
 
@@ -2104,118 +2049,7 @@ handle_returning_qualifiers(Query *query, ReturningClause *returningClause, Pars
 		}
 	}
 	else if (command == CMD_UPDATE)
-	{
-		foreach(o_target, returningClause->exprs)
-		{
-			ResTarget  *res = (ResTarget *) lfirst(o_target);
-
-			queue = NIL;
-			queue = list_make1(res->val);
-
-			foreach(expr, queue)
-			{
-				Node	   *node = (Node *) lfirst(expr);
-
-				if (IsA(node, ColumnRef))
-				{
-					/*
-					 * Checks for RTEs could have been performed outside of
-					 * the loop but we need to perform them inside the loop so
-					 * that we can pass cref->location to
-					 * refnameRangeTblEntry() and keep error messages correct.
-					 */
-					ColumnRef  *cref = (ColumnRef *) node;
-
-					nsitem = refnameNamespaceItem(pstate, NULL, "inserted",
-												  cref->location,
-												  &levels_up);
-
-					if (nsitem)
-						inserted = true;
-
-					nsitem = refnameNamespaceItem(pstate, NULL, "deleted",
-												  cref->location,
-												  &levels_up);
-					if (nsitem)
-						deleted = true;
-
-					if (inserted && deleted)
-						break;
-				}
-				else if (IsA(node, A_Expr))
-				{
-					A_Expr	   *a_expr = (A_Expr *) node;
-
-					if (a_expr->lexpr)
-						queue = lappend(queue, a_expr->lexpr);
-					if (a_expr->rexpr)
-						queue = lappend(queue, a_expr->rexpr);
-				}
-				else if (IsA(node, FuncCall))
-				{
-					FuncCall   *func_call = (FuncCall *) node;
-
-					if (func_call->args)
-						queue = list_concat(queue, func_call->args);
-				}
-			}
-		}
-		foreach(o_target, returningClause->exprs)
-		{
-			ResTarget  *res = (ResTarget *) lfirst(o_target);
-
-			queue = NIL;
-			queue = list_make1(res->val);
-
-			foreach(expr, queue)
-			{
-				Node	   *node = (Node *) lfirst(expr);
-
-				if (IsA(node, ColumnRef))
-				{
-					ColumnRef  *cref = (ColumnRef *) node;
-
-					if (list_length(cref->fields) == 2)
-					{
-						field1 = (Node *) linitial(cref->fields);
-						qualifier = strVal(field1);
-
-						if ((!inserted && !strcmp(qualifier, "inserted")) || (!deleted && !strcmp(qualifier, "deleted")))
-						{
-							if (update_delete_target_alias)
-
-								/*
-								 * If target relation is specified by an alias
-								 * in FROM clause, we should use the alias
-								 * instead of the relation name, because
-								 * otherwise "inserted" will still show the
-								 * previous value.
-								 */
-								linitial(cref->fields) = makeString(update_delete_target_alias);
-							else
-								linitial(cref->fields) = makeString(pstate->p_target_nsitem->p_names->aliasname);
-						}
-					}
-				}
-				else if (IsA(node, A_Expr))
-				{
-					A_Expr	   *a_expr = (A_Expr *) node;
-
-					if (a_expr->lexpr)
-						queue = lappend(queue, a_expr->lexpr);
-					if (a_expr->rexpr)
-						queue = lappend(queue, a_expr->rexpr);
-				}
-				else if (IsA(node, FuncCall))
-				{
-					FuncCall   *func_call = (FuncCall *) node;
-
-					if (func_call->args)
-						queue = list_concat(queue, func_call->args);
-				}
-			}
-		}
-	}
+		output_update_old_new(query, returningClause, pstate);
 }
 
 static void
@@ -5684,7 +5518,7 @@ pltsql_set_target_table_alternative(ParseState *pstate, Node *stmt, CmdType comm
 				inh = delete_stmt->relation->inh;
 				requiredPerms = ACL_DELETE;
 
-				if (sql_dialect != SQL_DIALECT_TSQL || output_update_transformation)
+				if (sql_dialect != SQL_DIALECT_TSQL)
 					break;
 
 				target = pltsql_get_target_table(relation, delete_stmt->usingClause);

@@ -489,7 +489,6 @@ extern void pltsql_update_cursor_last_operation(char *curname, int last_operatio
 extern char *pltsql_demangle_curname(char *curname);
 
 extern bool called_from_tsql_insert_execute;
-extern char *update_delete_target_alias;
 
 
 extern void exec_prepare_plan(PLtsql_execstate *estate,
@@ -10172,8 +10171,6 @@ pltsql_reset_statement_flags(void)
 	called_for_tsql_itvf_function = false;
 	sp_describe_first_result_set_inprogress = false;
 	current_query_is_create_tbl_check_constraint = false;
-	output_update_transformation = false;
-	update_delete_target_alias = NULL;
 }
 
 /*
