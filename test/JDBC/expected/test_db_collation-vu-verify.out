@@ -4,22 +4,22 @@ SELECT name, collation_name FROM sys.databases WHERE name LIKE 'test_db_collatio
 GO
 ~~START~~
 varchar#!#varchar
-master#!#bbf_unicode_cp1_ci_as
-msdb#!#bbf_unicode_cp1_ci_as
-tempdb#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db11#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db121#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db122#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db131#!#bbf_unicode_cp1250_ci_ai
-test_db_collation_vu_prepare_db132#!#bbf_unicode_cp1257_ci_ai
-test_db_collation_vu_prepare_db133#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db134#!#estonian_ci_ai
-test_db_collation_vu_prepare_db135#!#finnish_swedish_ci_ai
-test_db_collation_vu_prepare_db136#!#french_ci_ai
-test_db_collation_vu_prepare_db137#!#modern_spanish_ci_ai
-test_db_collation_vu_prepare_db138#!#polish_ci_ai
-test_db_collation_vu_prepare_db139#!#traditional_spanish_ci_ai
-test_db_collation_vu_prepare_db141#!#bbf_unicode_cp1_ci_as
+master#!#BBF_Unicode_CP1_CI_AS
+msdb#!#BBF_Unicode_CP1_CI_AS
+tempdb#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db11#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db121#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db122#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db131#!#BBF_Unicode_CP1250_CI_AI
+test_db_collation_vu_prepare_db132#!#BBF_Unicode_CP1257_CI_AI
+test_db_collation_vu_prepare_db133#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db134#!#Estonian_CI_AI
+test_db_collation_vu_prepare_db135#!#Finnish_Swedish_CI_AI
+test_db_collation_vu_prepare_db136#!#French_CI_AI
+test_db_collation_vu_prepare_db137#!#Modern_Spanish_CI_AI
+test_db_collation_vu_prepare_db138#!#Polish_CI_AI
+test_db_collation_vu_prepare_db139#!#Traditional_Spanish_CI_AI
+test_db_collation_vu_prepare_db141#!#BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 
@@ -51,7 +51,7 @@ SELECT DATABASEPROPERTYEX('test_db_collation_vu_prepare_db11', 'Collation');
 GO
 ~~START~~
 sql_variant
-bbf_unicode_cp1_ci_as
+BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 
@@ -59,7 +59,7 @@ SELECT DATABASEPROPERTYEX('test_db_collation_vu_prepare_db121', 'Collation');
 GO
 ~~START~~
 sql_variant
-bbf_unicode_cp1_ci_ai
+BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -67,7 +67,7 @@ SELECT DATABASEPROPERTYEX('test_db_collation_vu_prepare_db122', 'Collation');
 GO
 ~~START~~
 sql_variant
-bbf_unicode_cp1_ci_ai
+BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -75,7 +75,7 @@ SELECT DATABASEPROPERTYEX('test_db_collation_vu_prepare_db131', 'Collation');
 GO
 ~~START~~
 sql_variant
-bbf_unicode_cp1250_ci_ai
+BBF_Unicode_CP1250_CI_AI
 ~~END~~
 
 
@@ -83,7 +83,7 @@ SELECT DATABASEPROPERTYEX('test_db_collation_vu_prepare_db132', 'Collation');
 GO
 ~~START~~
 sql_variant
-bbf_unicode_cp1257_ci_ai
+BBF_Unicode_CP1257_CI_AI
 ~~END~~
 
 
@@ -91,7 +91,7 @@ SELECT DATABASEPROPERTYEX('test_db_collation_vu_prepare_db133', 'Collation');
 GO
 ~~START~~
 sql_variant
-bbf_unicode_cp1_ci_ai
+BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -99,7 +99,7 @@ SELECT DATABASEPROPERTYEX('test_db_collation_vu_prepare_db134', 'Collation');
 GO
 ~~START~~
 sql_variant
-estonian_ci_ai
+Estonian_CI_AI
 ~~END~~
 
 
@@ -107,7 +107,7 @@ SELECT DATABASEPROPERTYEX('test_db_collation_vu_prepare_db135', 'Collation');
 GO
 ~~START~~
 sql_variant
-finnish_swedish_ci_ai
+Finnish_Swedish_CI_AI
 ~~END~~
 
 
@@ -115,7 +115,7 @@ SELECT DATABASEPROPERTYEX('test_db_collation_vu_prepare_db136', 'Collation');
 GO
 ~~START~~
 sql_variant
-french_ci_ai
+French_CI_AI
 ~~END~~
 
 
@@ -123,7 +123,7 @@ SELECT DATABASEPROPERTYEX('test_db_collation_vu_prepare_db137', 'Collation');
 GO
 ~~START~~
 sql_variant
-modern_spanish_ci_ai
+Modern_Spanish_CI_AI
 ~~END~~
 
 
@@ -131,7 +131,7 @@ SELECT DATABASEPROPERTYEX('test_db_collation_vu_prepare_db138', 'Collation');
 GO
 ~~START~~
 sql_variant
-polish_ci_ai
+Polish_CI_AI
 ~~END~~
 
 
@@ -139,7 +139,7 @@ SELECT DATABASEPROPERTYEX('test_db_collation_vu_prepare_db139', 'Collation');
 GO
 ~~START~~
 sql_variant
-traditional_spanish_ci_ai
+Traditional_Spanish_CI_AI
 ~~END~~
 
 
@@ -147,7 +147,7 @@ SELECT DATABASEPROPERTYEX('test_db_collation_vu_prepare_db141', 'Collation');
 GO
 ~~START~~
 sql_variant
-bbf_unicode_cp1_ci_as
+BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 
@@ -169,22 +169,22 @@ SELECT OBJECT_NAME(object_id), name, collation_name from sys.columns WHERE name 
 GO
 ~~START~~
 varchar#!#varchar#!#varchar
-test_db_collation_vu_prepare_db11_t1#!#c#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db11_t1#!#nc#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db11_t1#!#nt#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db11_t1#!#nv#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db11_t1#!#sn#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db11_t1#!#sqlv#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db11_t1#!#t#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db11_t1#!#v#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db11_t2#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db11_t2#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db11_t2#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db11_t2#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db11_t2#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db11_t2#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db11_t2#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db11_t2#!#v#!#bbf_unicode_cp1_ci_ai
+test_db_collation_vu_prepare_db11_t1#!#c#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db11_t1#!#nc#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db11_t1#!#nt#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db11_t1#!#nv#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db11_t1#!#sn#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db11_t1#!#sqlv#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db11_t1#!#t#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db11_t1#!#v#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db11_t2#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db11_t2#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db11_t2#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db11_t2#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db11_t2#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db11_t2#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db11_t2#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db11_t2#!#v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -193,14 +193,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_as
-nc#!#bbf_unicode_cp1_ci_as
-nt#!#bbf_unicode_cp1_ci_as
-nv#!#bbf_unicode_cp1_ci_as
-sn#!#bbf_unicode_cp1_ci_as
-sqlv#!#bbf_unicode_cp1_ci_as
-t#!#bbf_unicode_cp1_ci_as
-v#!#bbf_unicode_cp1_ci_as
+c#!#BBF_Unicode_CP1_CI_AS
+nc#!#BBF_Unicode_CP1_CI_AS
+nt#!#BBF_Unicode_CP1_CI_AS
+nv#!#BBF_Unicode_CP1_CI_AS
+sn#!#BBF_Unicode_CP1_CI_AS
+sqlv#!#BBF_Unicode_CP1_CI_AS
+t#!#BBF_Unicode_CP1_CI_AS
+v#!#BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 
@@ -209,14 +209,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_ai
-nc#!#bbf_unicode_cp1_ci_ai
-nt#!#bbf_unicode_cp1_ci_ai
-nv#!#bbf_unicode_cp1_ci_ai
-sn#!#bbf_unicode_cp1_ci_ai
-sqlv#!#bbf_unicode_cp1_ci_ai
-t#!#bbf_unicode_cp1_ci_ai
-v#!#bbf_unicode_cp1_ci_ai
+c#!#BBF_Unicode_CP1_CI_AI
+nc#!#BBF_Unicode_CP1_CI_AI
+nt#!#BBF_Unicode_CP1_CI_AI
+nv#!#BBF_Unicode_CP1_CI_AI
+sn#!#BBF_Unicode_CP1_CI_AI
+sqlv#!#BBF_Unicode_CP1_CI_AI
+t#!#BBF_Unicode_CP1_CI_AI
+v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -253,30 +253,30 @@ SELECT OBJECT_NAME(object_id), name, collation_name from sys.columns WHERE name 
 GO
 ~~START~~
 varchar#!#varchar#!#varchar
-test_db_collation_vu_prepare_db121_columns_foreign#!#id#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_columns#!#a#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_columns#!#b#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_columns#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_columns#!#d#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_computed_columns#!#a#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_computed_columns#!#b#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_t1#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_t1#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_t1#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_t1#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_t1#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_t1#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_t1#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_t1#!#v#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_t2#!#c#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db121_t2#!#nc#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db121_t2#!#nt#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db121_t2#!#nv#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db121_t2#!#sn#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db121_t2#!#sqlv#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db121_t2#!#t#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db121_t2#!#v#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db121_v1#!#nv#!#bbf_unicode_cp1_ci_ai
+test_db_collation_vu_prepare_db121_columns_foreign#!#id#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_columns#!#a#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_columns#!#b#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_columns#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_columns#!#d#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_computed_columns#!#a#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_computed_columns#!#b#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_t1#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_t1#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_t1#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_t1#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_t1#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_t1#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_t1#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_t1#!#v#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_t2#!#c#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db121_t2#!#nc#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db121_t2#!#nt#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db121_t2#!#nv#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db121_t2#!#sn#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db121_t2#!#sqlv#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db121_t2#!#t#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db121_t2#!#v#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db121_v1#!#nv#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -285,14 +285,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_ai
-nc#!#bbf_unicode_cp1_ci_ai
-nt#!#bbf_unicode_cp1_ci_ai
-nv#!#bbf_unicode_cp1_ci_ai
-sn#!#bbf_unicode_cp1_ci_ai
-sqlv#!#bbf_unicode_cp1_ci_ai
-t#!#bbf_unicode_cp1_ci_ai
-v#!#bbf_unicode_cp1_ci_ai
+c#!#BBF_Unicode_CP1_CI_AI
+nc#!#BBF_Unicode_CP1_CI_AI
+nt#!#BBF_Unicode_CP1_CI_AI
+nv#!#BBF_Unicode_CP1_CI_AI
+sn#!#BBF_Unicode_CP1_CI_AI
+sqlv#!#BBF_Unicode_CP1_CI_AI
+t#!#BBF_Unicode_CP1_CI_AI
+v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -301,14 +301,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_as
-nc#!#bbf_unicode_cp1_ci_as
-nt#!#bbf_unicode_cp1_ci_as
-nv#!#bbf_unicode_cp1_ci_as
-sn#!#bbf_unicode_cp1_ci_as
-sqlv#!#bbf_unicode_cp1_ci_as
-t#!#bbf_unicode_cp1_ci_as
-v#!#bbf_unicode_cp1_ci_as
+c#!#BBF_Unicode_CP1_CI_AS
+nc#!#BBF_Unicode_CP1_CI_AS
+nt#!#BBF_Unicode_CP1_CI_AS
+nv#!#BBF_Unicode_CP1_CI_AS
+sn#!#BBF_Unicode_CP1_CI_AS
+sqlv#!#BBF_Unicode_CP1_CI_AS
+t#!#BBF_Unicode_CP1_CI_AS
+v#!#BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 
@@ -345,22 +345,22 @@ SELECT OBJECT_NAME(object_id), name, collation_name from sys.columns WHERE name 
 GO
 ~~START~~
 varchar#!#varchar#!#varchar
-test_db_collation_vu_prepare_db122_t1#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db122_t1#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db122_t1#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db122_t1#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db122_t1#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db122_t1#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db122_t1#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db122_t1#!#v#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db122_t2#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db122_t2#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db122_t2#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db122_t2#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db122_t2#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db122_t2#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db122_t2#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db122_t2#!#v#!#bbf_unicode_cp1_ci_ai
+test_db_collation_vu_prepare_db122_t1#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db122_t1#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db122_t1#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db122_t1#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db122_t1#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db122_t1#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db122_t1#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db122_t1#!#v#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db122_t2#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db122_t2#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db122_t2#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db122_t2#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db122_t2#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db122_t2#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db122_t2#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db122_t2#!#v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -369,14 +369,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_ai
-nc#!#bbf_unicode_cp1_ci_ai
-nt#!#bbf_unicode_cp1_ci_ai
-nv#!#bbf_unicode_cp1_ci_ai
-sn#!#bbf_unicode_cp1_ci_ai
-sqlv#!#bbf_unicode_cp1_ci_ai
-t#!#bbf_unicode_cp1_ci_ai
-v#!#bbf_unicode_cp1_ci_ai
+c#!#BBF_Unicode_CP1_CI_AI
+nc#!#BBF_Unicode_CP1_CI_AI
+nt#!#BBF_Unicode_CP1_CI_AI
+nv#!#BBF_Unicode_CP1_CI_AI
+sn#!#BBF_Unicode_CP1_CI_AI
+sqlv#!#BBF_Unicode_CP1_CI_AI
+t#!#BBF_Unicode_CP1_CI_AI
+v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -385,14 +385,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_ai
-nc#!#bbf_unicode_cp1_ci_ai
-nt#!#bbf_unicode_cp1_ci_ai
-nv#!#bbf_unicode_cp1_ci_ai
-sn#!#bbf_unicode_cp1_ci_ai
-sqlv#!#bbf_unicode_cp1_ci_ai
-t#!#bbf_unicode_cp1_ci_ai
-v#!#bbf_unicode_cp1_ci_ai
+c#!#BBF_Unicode_CP1_CI_AI
+nc#!#BBF_Unicode_CP1_CI_AI
+nt#!#BBF_Unicode_CP1_CI_AI
+nv#!#BBF_Unicode_CP1_CI_AI
+sn#!#BBF_Unicode_CP1_CI_AI
+sqlv#!#BBF_Unicode_CP1_CI_AI
+t#!#BBF_Unicode_CP1_CI_AI
+v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -429,22 +429,22 @@ SELECT OBJECT_NAME(object_id), name, collation_name from sys.columns WHERE name 
 GO
 ~~START~~
 varchar#!#varchar#!#varchar
-test_db_collation_vu_prepare_db131_t1#!#c#!#bbf_unicode_cp1250_ci_ai
-test_db_collation_vu_prepare_db131_t1#!#nc#!#bbf_unicode_cp1250_ci_ai
-test_db_collation_vu_prepare_db131_t1#!#nt#!#bbf_unicode_cp1250_ci_ai
-test_db_collation_vu_prepare_db131_t1#!#nv#!#bbf_unicode_cp1250_ci_ai
-test_db_collation_vu_prepare_db131_t1#!#sn#!#bbf_unicode_cp1250_ci_ai
-test_db_collation_vu_prepare_db131_t1#!#sqlv#!#bbf_unicode_cp1250_ci_ai
-test_db_collation_vu_prepare_db131_t1#!#t#!#bbf_unicode_cp1250_ci_ai
-test_db_collation_vu_prepare_db131_t1#!#v#!#bbf_unicode_cp1250_ci_ai
-test_db_collation_vu_prepare_db131_t2#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db131_t2#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db131_t2#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db131_t2#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db131_t2#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db131_t2#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db131_t2#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db131_t2#!#v#!#bbf_unicode_cp1_ci_ai
+test_db_collation_vu_prepare_db131_t1#!#c#!#BBF_Unicode_CP1250_CI_AI
+test_db_collation_vu_prepare_db131_t1#!#nc#!#BBF_Unicode_CP1250_CI_AI
+test_db_collation_vu_prepare_db131_t1#!#nt#!#BBF_Unicode_CP1250_CI_AI
+test_db_collation_vu_prepare_db131_t1#!#nv#!#BBF_Unicode_CP1250_CI_AI
+test_db_collation_vu_prepare_db131_t1#!#sn#!#BBF_Unicode_CP1250_CI_AI
+test_db_collation_vu_prepare_db131_t1#!#sqlv#!#BBF_Unicode_CP1250_CI_AI
+test_db_collation_vu_prepare_db131_t1#!#t#!#BBF_Unicode_CP1250_CI_AI
+test_db_collation_vu_prepare_db131_t1#!#v#!#BBF_Unicode_CP1250_CI_AI
+test_db_collation_vu_prepare_db131_t2#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db131_t2#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db131_t2#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db131_t2#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db131_t2#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db131_t2#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db131_t2#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db131_t2#!#v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -453,14 +453,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1250_ci_ai
-nc#!#bbf_unicode_cp1250_ci_ai
-nt#!#bbf_unicode_cp1250_ci_ai
-nv#!#bbf_unicode_cp1250_ci_ai
-sn#!#bbf_unicode_cp1250_ci_ai
-sqlv#!#bbf_unicode_cp1250_ci_ai
-t#!#bbf_unicode_cp1250_ci_ai
-v#!#bbf_unicode_cp1250_ci_ai
+c#!#BBF_Unicode_CP1250_CI_AI
+nc#!#BBF_Unicode_CP1250_CI_AI
+nt#!#BBF_Unicode_CP1250_CI_AI
+nv#!#BBF_Unicode_CP1250_CI_AI
+sn#!#BBF_Unicode_CP1250_CI_AI
+sqlv#!#BBF_Unicode_CP1250_CI_AI
+t#!#BBF_Unicode_CP1250_CI_AI
+v#!#BBF_Unicode_CP1250_CI_AI
 ~~END~~
 
 
@@ -469,14 +469,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_ai
-nc#!#bbf_unicode_cp1_ci_ai
-nt#!#bbf_unicode_cp1_ci_ai
-nv#!#bbf_unicode_cp1_ci_ai
-sn#!#bbf_unicode_cp1_ci_ai
-sqlv#!#bbf_unicode_cp1_ci_ai
-t#!#bbf_unicode_cp1_ci_ai
-v#!#bbf_unicode_cp1_ci_ai
+c#!#BBF_Unicode_CP1_CI_AI
+nc#!#BBF_Unicode_CP1_CI_AI
+nt#!#BBF_Unicode_CP1_CI_AI
+nv#!#BBF_Unicode_CP1_CI_AI
+sn#!#BBF_Unicode_CP1_CI_AI
+sqlv#!#BBF_Unicode_CP1_CI_AI
+t#!#BBF_Unicode_CP1_CI_AI
+v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -513,22 +513,22 @@ SELECT OBJECT_NAME(object_id), name, collation_name from sys.columns WHERE name 
 GO
 ~~START~~
 varchar#!#varchar#!#varchar
-test_db_collation_vu_prepare_db132_t1#!#c#!#bbf_unicode_cp1257_ci_ai
-test_db_collation_vu_prepare_db132_t1#!#nc#!#bbf_unicode_cp1257_ci_ai
-test_db_collation_vu_prepare_db132_t1#!#nt#!#bbf_unicode_cp1257_ci_ai
-test_db_collation_vu_prepare_db132_t1#!#nv#!#bbf_unicode_cp1257_ci_ai
-test_db_collation_vu_prepare_db132_t1#!#sn#!#bbf_unicode_cp1257_ci_ai
-test_db_collation_vu_prepare_db132_t1#!#sqlv#!#bbf_unicode_cp1257_ci_ai
-test_db_collation_vu_prepare_db132_t1#!#t#!#bbf_unicode_cp1257_ci_ai
-test_db_collation_vu_prepare_db132_t1#!#v#!#bbf_unicode_cp1257_ci_ai
-test_db_collation_vu_prepare_db132_t2#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db132_t2#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db132_t2#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db132_t2#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db132_t2#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db132_t2#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db132_t2#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db132_t2#!#v#!#bbf_unicode_cp1_ci_ai
+test_db_collation_vu_prepare_db132_t1#!#c#!#BBF_Unicode_CP1257_CI_AI
+test_db_collation_vu_prepare_db132_t1#!#nc#!#BBF_Unicode_CP1257_CI_AI
+test_db_collation_vu_prepare_db132_t1#!#nt#!#BBF_Unicode_CP1257_CI_AI
+test_db_collation_vu_prepare_db132_t1#!#nv#!#BBF_Unicode_CP1257_CI_AI
+test_db_collation_vu_prepare_db132_t1#!#sn#!#BBF_Unicode_CP1257_CI_AI
+test_db_collation_vu_prepare_db132_t1#!#sqlv#!#BBF_Unicode_CP1257_CI_AI
+test_db_collation_vu_prepare_db132_t1#!#t#!#BBF_Unicode_CP1257_CI_AI
+test_db_collation_vu_prepare_db132_t1#!#v#!#BBF_Unicode_CP1257_CI_AI
+test_db_collation_vu_prepare_db132_t2#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db132_t2#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db132_t2#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db132_t2#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db132_t2#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db132_t2#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db132_t2#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db132_t2#!#v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -537,14 +537,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1257_ci_ai
-nc#!#bbf_unicode_cp1257_ci_ai
-nt#!#bbf_unicode_cp1257_ci_ai
-nv#!#bbf_unicode_cp1257_ci_ai
-sn#!#bbf_unicode_cp1257_ci_ai
-sqlv#!#bbf_unicode_cp1257_ci_ai
-t#!#bbf_unicode_cp1257_ci_ai
-v#!#bbf_unicode_cp1257_ci_ai
+c#!#BBF_Unicode_CP1257_CI_AI
+nc#!#BBF_Unicode_CP1257_CI_AI
+nt#!#BBF_Unicode_CP1257_CI_AI
+nv#!#BBF_Unicode_CP1257_CI_AI
+sn#!#BBF_Unicode_CP1257_CI_AI
+sqlv#!#BBF_Unicode_CP1257_CI_AI
+t#!#BBF_Unicode_CP1257_CI_AI
+v#!#BBF_Unicode_CP1257_CI_AI
 ~~END~~
 
 
@@ -553,14 +553,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_ai
-nc#!#bbf_unicode_cp1_ci_ai
-nt#!#bbf_unicode_cp1_ci_ai
-nv#!#bbf_unicode_cp1_ci_ai
-sn#!#bbf_unicode_cp1_ci_ai
-sqlv#!#bbf_unicode_cp1_ci_ai
-t#!#bbf_unicode_cp1_ci_ai
-v#!#bbf_unicode_cp1_ci_ai
+c#!#BBF_Unicode_CP1_CI_AI
+nc#!#BBF_Unicode_CP1_CI_AI
+nt#!#BBF_Unicode_CP1_CI_AI
+nv#!#BBF_Unicode_CP1_CI_AI
+sn#!#BBF_Unicode_CP1_CI_AI
+sqlv#!#BBF_Unicode_CP1_CI_AI
+t#!#BBF_Unicode_CP1_CI_AI
+v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -597,22 +597,22 @@ SELECT OBJECT_NAME(object_id), name, collation_name from sys.columns WHERE name 
 GO
 ~~START~~
 varchar#!#varchar#!#varchar
-test_db_collation_vu_prepare_db133_t1#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db133_t1#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db133_t1#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db133_t1#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db133_t1#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db133_t1#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db133_t1#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db133_t1#!#v#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db133_t2#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db133_t2#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db133_t2#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db133_t2#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db133_t2#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db133_t2#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db133_t2#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db133_t2#!#v#!#bbf_unicode_cp1_ci_ai
+test_db_collation_vu_prepare_db133_t1#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db133_t1#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db133_t1#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db133_t1#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db133_t1#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db133_t1#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db133_t1#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db133_t1#!#v#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db133_t2#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db133_t2#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db133_t2#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db133_t2#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db133_t2#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db133_t2#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db133_t2#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db133_t2#!#v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -621,14 +621,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_ai
-nc#!#bbf_unicode_cp1_ci_ai
-nt#!#bbf_unicode_cp1_ci_ai
-nv#!#bbf_unicode_cp1_ci_ai
-sn#!#bbf_unicode_cp1_ci_ai
-sqlv#!#bbf_unicode_cp1_ci_ai
-t#!#bbf_unicode_cp1_ci_ai
-v#!#bbf_unicode_cp1_ci_ai
+c#!#BBF_Unicode_CP1_CI_AI
+nc#!#BBF_Unicode_CP1_CI_AI
+nt#!#BBF_Unicode_CP1_CI_AI
+nv#!#BBF_Unicode_CP1_CI_AI
+sn#!#BBF_Unicode_CP1_CI_AI
+sqlv#!#BBF_Unicode_CP1_CI_AI
+t#!#BBF_Unicode_CP1_CI_AI
+v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -637,14 +637,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_ai
-nc#!#bbf_unicode_cp1_ci_ai
-nt#!#bbf_unicode_cp1_ci_ai
-nv#!#bbf_unicode_cp1_ci_ai
-sn#!#bbf_unicode_cp1_ci_ai
-sqlv#!#bbf_unicode_cp1_ci_ai
-t#!#bbf_unicode_cp1_ci_ai
-v#!#bbf_unicode_cp1_ci_ai
+c#!#BBF_Unicode_CP1_CI_AI
+nc#!#BBF_Unicode_CP1_CI_AI
+nt#!#BBF_Unicode_CP1_CI_AI
+nv#!#BBF_Unicode_CP1_CI_AI
+sn#!#BBF_Unicode_CP1_CI_AI
+sqlv#!#BBF_Unicode_CP1_CI_AI
+t#!#BBF_Unicode_CP1_CI_AI
+v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -681,22 +681,22 @@ SELECT OBJECT_NAME(object_id), name, collation_name from sys.columns WHERE name 
 GO
 ~~START~~
 varchar#!#varchar#!#varchar
-test_db_collation_vu_prepare_db134_t1#!#c#!#estonian_ci_ai
-test_db_collation_vu_prepare_db134_t1#!#nc#!#estonian_ci_ai
-test_db_collation_vu_prepare_db134_t1#!#nt#!#estonian_ci_ai
-test_db_collation_vu_prepare_db134_t1#!#nv#!#estonian_ci_ai
-test_db_collation_vu_prepare_db134_t1#!#sn#!#estonian_ci_ai
-test_db_collation_vu_prepare_db134_t1#!#sqlv#!#estonian_ci_ai
-test_db_collation_vu_prepare_db134_t1#!#t#!#estonian_ci_ai
-test_db_collation_vu_prepare_db134_t1#!#v#!#estonian_ci_ai
-test_db_collation_vu_prepare_db134_t2#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db134_t2#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db134_t2#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db134_t2#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db134_t2#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db134_t2#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db134_t2#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db134_t2#!#v#!#bbf_unicode_cp1_ci_ai
+test_db_collation_vu_prepare_db134_t1#!#c#!#Estonian_CI_AI
+test_db_collation_vu_prepare_db134_t1#!#nc#!#Estonian_CI_AI
+test_db_collation_vu_prepare_db134_t1#!#nt#!#Estonian_CI_AI
+test_db_collation_vu_prepare_db134_t1#!#nv#!#Estonian_CI_AI
+test_db_collation_vu_prepare_db134_t1#!#sn#!#Estonian_CI_AI
+test_db_collation_vu_prepare_db134_t1#!#sqlv#!#Estonian_CI_AI
+test_db_collation_vu_prepare_db134_t1#!#t#!#Estonian_CI_AI
+test_db_collation_vu_prepare_db134_t1#!#v#!#Estonian_CI_AI
+test_db_collation_vu_prepare_db134_t2#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db134_t2#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db134_t2#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db134_t2#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db134_t2#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db134_t2#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db134_t2#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db134_t2#!#v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -705,14 +705,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#estonian_ci_ai
-nc#!#estonian_ci_ai
-nt#!#estonian_ci_ai
-nv#!#estonian_ci_ai
-sn#!#estonian_ci_ai
-sqlv#!#estonian_ci_ai
-t#!#estonian_ci_ai
-v#!#estonian_ci_ai
+c#!#Estonian_CI_AI
+nc#!#Estonian_CI_AI
+nt#!#Estonian_CI_AI
+nv#!#Estonian_CI_AI
+sn#!#Estonian_CI_AI
+sqlv#!#Estonian_CI_AI
+t#!#Estonian_CI_AI
+v#!#Estonian_CI_AI
 ~~END~~
 
 
@@ -721,14 +721,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_ai
-nc#!#bbf_unicode_cp1_ci_ai
-nt#!#bbf_unicode_cp1_ci_ai
-nv#!#bbf_unicode_cp1_ci_ai
-sn#!#bbf_unicode_cp1_ci_ai
-sqlv#!#bbf_unicode_cp1_ci_ai
-t#!#bbf_unicode_cp1_ci_ai
-v#!#bbf_unicode_cp1_ci_ai
+c#!#BBF_Unicode_CP1_CI_AI
+nc#!#BBF_Unicode_CP1_CI_AI
+nt#!#BBF_Unicode_CP1_CI_AI
+nv#!#BBF_Unicode_CP1_CI_AI
+sn#!#BBF_Unicode_CP1_CI_AI
+sqlv#!#BBF_Unicode_CP1_CI_AI
+t#!#BBF_Unicode_CP1_CI_AI
+v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -765,22 +765,22 @@ SELECT OBJECT_NAME(object_id), name, collation_name from sys.columns WHERE name 
 GO
 ~~START~~
 varchar#!#varchar#!#varchar
-test_db_collation_vu_prepare_db135_t1#!#c#!#finnish_swedish_ci_ai
-test_db_collation_vu_prepare_db135_t1#!#nc#!#finnish_swedish_ci_ai
-test_db_collation_vu_prepare_db135_t1#!#nt#!#finnish_swedish_ci_ai
-test_db_collation_vu_prepare_db135_t1#!#nv#!#finnish_swedish_ci_ai
-test_db_collation_vu_prepare_db135_t1#!#sn#!#finnish_swedish_ci_ai
-test_db_collation_vu_prepare_db135_t1#!#sqlv#!#finnish_swedish_ci_ai
-test_db_collation_vu_prepare_db135_t1#!#t#!#finnish_swedish_ci_ai
-test_db_collation_vu_prepare_db135_t1#!#v#!#finnish_swedish_ci_ai
-test_db_collation_vu_prepare_db135_t2#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db135_t2#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db135_t2#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db135_t2#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db135_t2#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db135_t2#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db135_t2#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db135_t2#!#v#!#bbf_unicode_cp1_ci_ai
+test_db_collation_vu_prepare_db135_t1#!#c#!#Finnish_Swedish_CI_AI
+test_db_collation_vu_prepare_db135_t1#!#nc#!#Finnish_Swedish_CI_AI
+test_db_collation_vu_prepare_db135_t1#!#nt#!#Finnish_Swedish_CI_AI
+test_db_collation_vu_prepare_db135_t1#!#nv#!#Finnish_Swedish_CI_AI
+test_db_collation_vu_prepare_db135_t1#!#sn#!#Finnish_Swedish_CI_AI
+test_db_collation_vu_prepare_db135_t1#!#sqlv#!#Finnish_Swedish_CI_AI
+test_db_collation_vu_prepare_db135_t1#!#t#!#Finnish_Swedish_CI_AI
+test_db_collation_vu_prepare_db135_t1#!#v#!#Finnish_Swedish_CI_AI
+test_db_collation_vu_prepare_db135_t2#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db135_t2#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db135_t2#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db135_t2#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db135_t2#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db135_t2#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db135_t2#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db135_t2#!#v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -789,14 +789,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#finnish_swedish_ci_ai
-nc#!#finnish_swedish_ci_ai
-nt#!#finnish_swedish_ci_ai
-nv#!#finnish_swedish_ci_ai
-sn#!#finnish_swedish_ci_ai
-sqlv#!#finnish_swedish_ci_ai
-t#!#finnish_swedish_ci_ai
-v#!#finnish_swedish_ci_ai
+c#!#Finnish_Swedish_CI_AI
+nc#!#Finnish_Swedish_CI_AI
+nt#!#Finnish_Swedish_CI_AI
+nv#!#Finnish_Swedish_CI_AI
+sn#!#Finnish_Swedish_CI_AI
+sqlv#!#Finnish_Swedish_CI_AI
+t#!#Finnish_Swedish_CI_AI
+v#!#Finnish_Swedish_CI_AI
 ~~END~~
 
 
@@ -805,14 +805,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_ai
-nc#!#bbf_unicode_cp1_ci_ai
-nt#!#bbf_unicode_cp1_ci_ai
-nv#!#bbf_unicode_cp1_ci_ai
-sn#!#bbf_unicode_cp1_ci_ai
-sqlv#!#bbf_unicode_cp1_ci_ai
-t#!#bbf_unicode_cp1_ci_ai
-v#!#bbf_unicode_cp1_ci_ai
+c#!#BBF_Unicode_CP1_CI_AI
+nc#!#BBF_Unicode_CP1_CI_AI
+nt#!#BBF_Unicode_CP1_CI_AI
+nv#!#BBF_Unicode_CP1_CI_AI
+sn#!#BBF_Unicode_CP1_CI_AI
+sqlv#!#BBF_Unicode_CP1_CI_AI
+t#!#BBF_Unicode_CP1_CI_AI
+v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -849,22 +849,22 @@ SELECT OBJECT_NAME(object_id), name, collation_name from sys.columns WHERE name 
 GO
 ~~START~~
 varchar#!#varchar#!#varchar
-test_db_collation_vu_prepare_db136_t1#!#c#!#french_ci_ai
-test_db_collation_vu_prepare_db136_t1#!#nc#!#french_ci_ai
-test_db_collation_vu_prepare_db136_t1#!#nt#!#french_ci_ai
-test_db_collation_vu_prepare_db136_t1#!#nv#!#french_ci_ai
-test_db_collation_vu_prepare_db136_t1#!#sn#!#french_ci_ai
-test_db_collation_vu_prepare_db136_t1#!#sqlv#!#french_ci_ai
-test_db_collation_vu_prepare_db136_t1#!#t#!#french_ci_ai
-test_db_collation_vu_prepare_db136_t1#!#v#!#french_ci_ai
-test_db_collation_vu_prepare_db136_t2#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db136_t2#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db136_t2#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db136_t2#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db136_t2#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db136_t2#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db136_t2#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db136_t2#!#v#!#bbf_unicode_cp1_ci_ai
+test_db_collation_vu_prepare_db136_t1#!#c#!#French_CI_AI
+test_db_collation_vu_prepare_db136_t1#!#nc#!#French_CI_AI
+test_db_collation_vu_prepare_db136_t1#!#nt#!#French_CI_AI
+test_db_collation_vu_prepare_db136_t1#!#nv#!#French_CI_AI
+test_db_collation_vu_prepare_db136_t1#!#sn#!#French_CI_AI
+test_db_collation_vu_prepare_db136_t1#!#sqlv#!#French_CI_AI
+test_db_collation_vu_prepare_db136_t1#!#t#!#French_CI_AI
+test_db_collation_vu_prepare_db136_t1#!#v#!#French_CI_AI
+test_db_collation_vu_prepare_db136_t2#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db136_t2#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db136_t2#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db136_t2#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db136_t2#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db136_t2#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db136_t2#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db136_t2#!#v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -873,14 +873,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#french_ci_ai
-nc#!#french_ci_ai
-nt#!#french_ci_ai
-nv#!#french_ci_ai
-sn#!#french_ci_ai
-sqlv#!#french_ci_ai
-t#!#french_ci_ai
-v#!#french_ci_ai
+c#!#French_CI_AI
+nc#!#French_CI_AI
+nt#!#French_CI_AI
+nv#!#French_CI_AI
+sn#!#French_CI_AI
+sqlv#!#French_CI_AI
+t#!#French_CI_AI
+v#!#French_CI_AI
 ~~END~~
 
 
@@ -889,14 +889,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_ai
-nc#!#bbf_unicode_cp1_ci_ai
-nt#!#bbf_unicode_cp1_ci_ai
-nv#!#bbf_unicode_cp1_ci_ai
-sn#!#bbf_unicode_cp1_ci_ai
-sqlv#!#bbf_unicode_cp1_ci_ai
-t#!#bbf_unicode_cp1_ci_ai
-v#!#bbf_unicode_cp1_ci_ai
+c#!#BBF_Unicode_CP1_CI_AI
+nc#!#BBF_Unicode_CP1_CI_AI
+nt#!#BBF_Unicode_CP1_CI_AI
+nv#!#BBF_Unicode_CP1_CI_AI
+sn#!#BBF_Unicode_CP1_CI_AI
+sqlv#!#BBF_Unicode_CP1_CI_AI
+t#!#BBF_Unicode_CP1_CI_AI
+v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -933,22 +933,22 @@ SELECT OBJECT_NAME(object_id), name, collation_name from sys.columns WHERE name 
 GO
 ~~START~~
 varchar#!#varchar#!#varchar
-test_db_collation_vu_prepare_db137_t1#!#c#!#modern_spanish_ci_ai
-test_db_collation_vu_prepare_db137_t1#!#nc#!#modern_spanish_ci_ai
-test_db_collation_vu_prepare_db137_t1#!#nt#!#modern_spanish_ci_ai
-test_db_collation_vu_prepare_db137_t1#!#nv#!#modern_spanish_ci_ai
-test_db_collation_vu_prepare_db137_t1#!#sn#!#modern_spanish_ci_ai
-test_db_collation_vu_prepare_db137_t1#!#sqlv#!#modern_spanish_ci_ai
-test_db_collation_vu_prepare_db137_t1#!#t#!#modern_spanish_ci_ai
-test_db_collation_vu_prepare_db137_t1#!#v#!#modern_spanish_ci_ai
-test_db_collation_vu_prepare_db137_t2#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db137_t2#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db137_t2#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db137_t2#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db137_t2#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db137_t2#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db137_t2#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db137_t2#!#v#!#bbf_unicode_cp1_ci_ai
+test_db_collation_vu_prepare_db137_t1#!#c#!#Modern_Spanish_CI_AI
+test_db_collation_vu_prepare_db137_t1#!#nc#!#Modern_Spanish_CI_AI
+test_db_collation_vu_prepare_db137_t1#!#nt#!#Modern_Spanish_CI_AI
+test_db_collation_vu_prepare_db137_t1#!#nv#!#Modern_Spanish_CI_AI
+test_db_collation_vu_prepare_db137_t1#!#sn#!#Modern_Spanish_CI_AI
+test_db_collation_vu_prepare_db137_t1#!#sqlv#!#Modern_Spanish_CI_AI
+test_db_collation_vu_prepare_db137_t1#!#t#!#Modern_Spanish_CI_AI
+test_db_collation_vu_prepare_db137_t1#!#v#!#Modern_Spanish_CI_AI
+test_db_collation_vu_prepare_db137_t2#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db137_t2#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db137_t2#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db137_t2#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db137_t2#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db137_t2#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db137_t2#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db137_t2#!#v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -957,14 +957,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#modern_spanish_ci_ai
-nc#!#modern_spanish_ci_ai
-nt#!#modern_spanish_ci_ai
-nv#!#modern_spanish_ci_ai
-sn#!#modern_spanish_ci_ai
-sqlv#!#modern_spanish_ci_ai
-t#!#modern_spanish_ci_ai
-v#!#modern_spanish_ci_ai
+c#!#Modern_Spanish_CI_AI
+nc#!#Modern_Spanish_CI_AI
+nt#!#Modern_Spanish_CI_AI
+nv#!#Modern_Spanish_CI_AI
+sn#!#Modern_Spanish_CI_AI
+sqlv#!#Modern_Spanish_CI_AI
+t#!#Modern_Spanish_CI_AI
+v#!#Modern_Spanish_CI_AI
 ~~END~~
 
 
@@ -973,14 +973,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_ai
-nc#!#bbf_unicode_cp1_ci_ai
-nt#!#bbf_unicode_cp1_ci_ai
-nv#!#bbf_unicode_cp1_ci_ai
-sn#!#bbf_unicode_cp1_ci_ai
-sqlv#!#bbf_unicode_cp1_ci_ai
-t#!#bbf_unicode_cp1_ci_ai
-v#!#bbf_unicode_cp1_ci_ai
+c#!#BBF_Unicode_CP1_CI_AI
+nc#!#BBF_Unicode_CP1_CI_AI
+nt#!#BBF_Unicode_CP1_CI_AI
+nv#!#BBF_Unicode_CP1_CI_AI
+sn#!#BBF_Unicode_CP1_CI_AI
+sqlv#!#BBF_Unicode_CP1_CI_AI
+t#!#BBF_Unicode_CP1_CI_AI
+v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -1017,22 +1017,22 @@ SELECT OBJECT_NAME(object_id), name, collation_name from sys.columns WHERE name 
 GO
 ~~START~~
 varchar#!#varchar#!#varchar
-test_db_collation_vu_prepare_db138_t1#!#c#!#polish_ci_ai
-test_db_collation_vu_prepare_db138_t1#!#nc#!#polish_ci_ai
-test_db_collation_vu_prepare_db138_t1#!#nt#!#polish_ci_ai
-test_db_collation_vu_prepare_db138_t1#!#nv#!#polish_ci_ai
-test_db_collation_vu_prepare_db138_t1#!#sn#!#polish_ci_ai
-test_db_collation_vu_prepare_db138_t1#!#sqlv#!#polish_ci_ai
-test_db_collation_vu_prepare_db138_t1#!#t#!#polish_ci_ai
-test_db_collation_vu_prepare_db138_t1#!#v#!#polish_ci_ai
-test_db_collation_vu_prepare_db138_t2#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db138_t2#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db138_t2#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db138_t2#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db138_t2#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db138_t2#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db138_t2#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db138_t2#!#v#!#bbf_unicode_cp1_ci_ai
+test_db_collation_vu_prepare_db138_t1#!#c#!#Polish_CI_AI
+test_db_collation_vu_prepare_db138_t1#!#nc#!#Polish_CI_AI
+test_db_collation_vu_prepare_db138_t1#!#nt#!#Polish_CI_AI
+test_db_collation_vu_prepare_db138_t1#!#nv#!#Polish_CI_AI
+test_db_collation_vu_prepare_db138_t1#!#sn#!#Polish_CI_AI
+test_db_collation_vu_prepare_db138_t1#!#sqlv#!#Polish_CI_AI
+test_db_collation_vu_prepare_db138_t1#!#t#!#Polish_CI_AI
+test_db_collation_vu_prepare_db138_t1#!#v#!#Polish_CI_AI
+test_db_collation_vu_prepare_db138_t2#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db138_t2#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db138_t2#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db138_t2#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db138_t2#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db138_t2#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db138_t2#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db138_t2#!#v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -1041,14 +1041,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#polish_ci_ai
-nc#!#polish_ci_ai
-nt#!#polish_ci_ai
-nv#!#polish_ci_ai
-sn#!#polish_ci_ai
-sqlv#!#polish_ci_ai
-t#!#polish_ci_ai
-v#!#polish_ci_ai
+c#!#Polish_CI_AI
+nc#!#Polish_CI_AI
+nt#!#Polish_CI_AI
+nv#!#Polish_CI_AI
+sn#!#Polish_CI_AI
+sqlv#!#Polish_CI_AI
+t#!#Polish_CI_AI
+v#!#Polish_CI_AI
 ~~END~~
 
 
@@ -1057,14 +1057,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_ai
-nc#!#bbf_unicode_cp1_ci_ai
-nt#!#bbf_unicode_cp1_ci_ai
-nv#!#bbf_unicode_cp1_ci_ai
-sn#!#bbf_unicode_cp1_ci_ai
-sqlv#!#bbf_unicode_cp1_ci_ai
-t#!#bbf_unicode_cp1_ci_ai
-v#!#bbf_unicode_cp1_ci_ai
+c#!#BBF_Unicode_CP1_CI_AI
+nc#!#BBF_Unicode_CP1_CI_AI
+nt#!#BBF_Unicode_CP1_CI_AI
+nv#!#BBF_Unicode_CP1_CI_AI
+sn#!#BBF_Unicode_CP1_CI_AI
+sqlv#!#BBF_Unicode_CP1_CI_AI
+t#!#BBF_Unicode_CP1_CI_AI
+v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -1101,22 +1101,22 @@ SELECT OBJECT_NAME(object_id), name, collation_name from sys.columns WHERE name 
 GO
 ~~START~~
 varchar#!#varchar#!#varchar
-test_db_collation_vu_prepare_db139_t1#!#c#!#traditional_spanish_ci_ai
-test_db_collation_vu_prepare_db139_t1#!#nc#!#traditional_spanish_ci_ai
-test_db_collation_vu_prepare_db139_t1#!#nt#!#traditional_spanish_ci_ai
-test_db_collation_vu_prepare_db139_t1#!#nv#!#traditional_spanish_ci_ai
-test_db_collation_vu_prepare_db139_t1#!#sn#!#traditional_spanish_ci_ai
-test_db_collation_vu_prepare_db139_t1#!#sqlv#!#traditional_spanish_ci_ai
-test_db_collation_vu_prepare_db139_t1#!#t#!#traditional_spanish_ci_ai
-test_db_collation_vu_prepare_db139_t1#!#v#!#traditional_spanish_ci_ai
-test_db_collation_vu_prepare_db139_t2#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db139_t2#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db139_t2#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db139_t2#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db139_t2#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db139_t2#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db139_t2#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db139_t2#!#v#!#bbf_unicode_cp1_ci_ai
+test_db_collation_vu_prepare_db139_t1#!#c#!#Traditional_Spanish_CI_AI
+test_db_collation_vu_prepare_db139_t1#!#nc#!#Traditional_Spanish_CI_AI
+test_db_collation_vu_prepare_db139_t1#!#nt#!#Traditional_Spanish_CI_AI
+test_db_collation_vu_prepare_db139_t1#!#nv#!#Traditional_Spanish_CI_AI
+test_db_collation_vu_prepare_db139_t1#!#sn#!#Traditional_Spanish_CI_AI
+test_db_collation_vu_prepare_db139_t1#!#sqlv#!#Traditional_Spanish_CI_AI
+test_db_collation_vu_prepare_db139_t1#!#t#!#Traditional_Spanish_CI_AI
+test_db_collation_vu_prepare_db139_t1#!#v#!#Traditional_Spanish_CI_AI
+test_db_collation_vu_prepare_db139_t2#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db139_t2#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db139_t2#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db139_t2#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db139_t2#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db139_t2#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db139_t2#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db139_t2#!#v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -1125,14 +1125,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#traditional_spanish_ci_ai
-nc#!#traditional_spanish_ci_ai
-nt#!#traditional_spanish_ci_ai
-nv#!#traditional_spanish_ci_ai
-sn#!#traditional_spanish_ci_ai
-sqlv#!#traditional_spanish_ci_ai
-t#!#traditional_spanish_ci_ai
-v#!#traditional_spanish_ci_ai
+c#!#Traditional_Spanish_CI_AI
+nc#!#Traditional_Spanish_CI_AI
+nt#!#Traditional_Spanish_CI_AI
+nv#!#Traditional_Spanish_CI_AI
+sn#!#Traditional_Spanish_CI_AI
+sqlv#!#Traditional_Spanish_CI_AI
+t#!#Traditional_Spanish_CI_AI
+v#!#Traditional_Spanish_CI_AI
 ~~END~~
 
 
@@ -1141,14 +1141,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_ai
-nc#!#bbf_unicode_cp1_ci_ai
-nt#!#bbf_unicode_cp1_ci_ai
-nv#!#bbf_unicode_cp1_ci_ai
-sn#!#bbf_unicode_cp1_ci_ai
-sqlv#!#bbf_unicode_cp1_ci_ai
-t#!#bbf_unicode_cp1_ci_ai
-v#!#bbf_unicode_cp1_ci_ai
+c#!#BBF_Unicode_CP1_CI_AI
+nc#!#BBF_Unicode_CP1_CI_AI
+nt#!#BBF_Unicode_CP1_CI_AI
+nv#!#BBF_Unicode_CP1_CI_AI
+sn#!#BBF_Unicode_CP1_CI_AI
+sqlv#!#BBF_Unicode_CP1_CI_AI
+t#!#BBF_Unicode_CP1_CI_AI
+v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -1185,38 +1185,38 @@ SELECT OBJECT_NAME(object_id), name, collation_name from sys.columns WHERE name 
 GO
 ~~START~~
 varchar#!#varchar#!#varchar
-test_db_collation_vu_prepare_db141_t1#!#c#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db141_t1#!#nc#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db141_t1#!#nt#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db141_t1#!#nv#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db141_t1#!#sn#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db141_t1#!#sqlv#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db141_t1#!#t#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db141_t1#!#v#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db141_t2#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db141_t2#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db141_t2#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db141_t2#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db141_t2#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db141_t2#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db141_t2#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db141_t2#!#v#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db142_t1#!#c#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db142_t1#!#nc#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db142_t1#!#nt#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db142_t1#!#nv#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db142_t1#!#sn#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db142_t1#!#sqlv#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db142_t1#!#t#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db142_t1#!#v#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db142_t2#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db142_t2#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db142_t2#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db142_t2#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db142_t2#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db142_t2#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db142_t2#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db142_t2#!#v#!#bbf_unicode_cp1_ci_ai
+test_db_collation_vu_prepare_db141_t1#!#c#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db141_t1#!#nc#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db141_t1#!#nt#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db141_t1#!#nv#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db141_t1#!#sn#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db141_t1#!#sqlv#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db141_t1#!#t#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db141_t1#!#v#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db141_t2#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db141_t2#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db141_t2#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db141_t2#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db141_t2#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db141_t2#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db141_t2#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db141_t2#!#v#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db142_t1#!#c#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db142_t1#!#nc#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db142_t1#!#nt#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db142_t1#!#nv#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db142_t1#!#sn#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db142_t1#!#sqlv#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db142_t1#!#t#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db142_t1#!#v#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db142_t2#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db142_t2#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db142_t2#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db142_t2#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db142_t2#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db142_t2#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db142_t2#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db142_t2#!#v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -1225,14 +1225,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_as
-nc#!#bbf_unicode_cp1_ci_as
-nt#!#bbf_unicode_cp1_ci_as
-nv#!#bbf_unicode_cp1_ci_as
-sn#!#bbf_unicode_cp1_ci_as
-sqlv#!#bbf_unicode_cp1_ci_as
-t#!#bbf_unicode_cp1_ci_as
-v#!#bbf_unicode_cp1_ci_as
+c#!#BBF_Unicode_CP1_CI_AS
+nc#!#BBF_Unicode_CP1_CI_AS
+nt#!#BBF_Unicode_CP1_CI_AS
+nv#!#BBF_Unicode_CP1_CI_AS
+sn#!#BBF_Unicode_CP1_CI_AS
+sqlv#!#BBF_Unicode_CP1_CI_AS
+t#!#BBF_Unicode_CP1_CI_AS
+v#!#BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 
@@ -1241,14 +1241,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_ai
-nc#!#bbf_unicode_cp1_ci_ai
-nt#!#bbf_unicode_cp1_ci_ai
-nv#!#bbf_unicode_cp1_ci_ai
-sn#!#bbf_unicode_cp1_ci_ai
-sqlv#!#bbf_unicode_cp1_ci_ai
-t#!#bbf_unicode_cp1_ci_ai
-v#!#bbf_unicode_cp1_ci_ai
+c#!#BBF_Unicode_CP1_CI_AI
+nc#!#BBF_Unicode_CP1_CI_AI
+nt#!#BBF_Unicode_CP1_CI_AI
+nv#!#BBF_Unicode_CP1_CI_AI
+sn#!#BBF_Unicode_CP1_CI_AI
+sqlv#!#BBF_Unicode_CP1_CI_AI
+t#!#BBF_Unicode_CP1_CI_AI
+v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -1289,38 +1289,38 @@ SELECT OBJECT_NAME(object_id), name, collation_name from sys.columns WHERE name 
 GO
 ~~START~~
 varchar#!#varchar#!#varchar
-test_db_collation_vu_prepare_db141_t1#!#c#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db141_t1#!#nc#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db141_t1#!#nt#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db141_t1#!#nv#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db141_t1#!#sn#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db141_t1#!#sqlv#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db141_t1#!#t#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db141_t1#!#v#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db141_t2#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db141_t2#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db141_t2#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db141_t2#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db141_t2#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db141_t2#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db141_t2#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db141_t2#!#v#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db142_t1#!#c#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db142_t1#!#nc#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db142_t1#!#nt#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db142_t1#!#nv#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db142_t1#!#sn#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db142_t1#!#sqlv#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db142_t1#!#t#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db142_t1#!#v#!#bbf_unicode_cp1_ci_as
-test_db_collation_vu_prepare_db142_t2#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db142_t2#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db142_t2#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db142_t2#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db142_t2#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db142_t2#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db142_t2#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db142_t2#!#v#!#bbf_unicode_cp1_ci_ai
+test_db_collation_vu_prepare_db141_t1#!#c#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db141_t1#!#nc#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db141_t1#!#nt#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db141_t1#!#nv#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db141_t1#!#sn#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db141_t1#!#sqlv#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db141_t1#!#t#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db141_t1#!#v#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db141_t2#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db141_t2#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db141_t2#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db141_t2#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db141_t2#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db141_t2#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db141_t2#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db141_t2#!#v#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db142_t1#!#c#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db142_t1#!#nc#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db142_t1#!#nt#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db142_t1#!#nv#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db142_t1#!#sn#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db142_t1#!#sqlv#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db142_t1#!#t#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db142_t1#!#v#!#BBF_Unicode_CP1_CI_AS
+test_db_collation_vu_prepare_db142_t2#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db142_t2#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db142_t2#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db142_t2#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db142_t2#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db142_t2#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db142_t2#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db142_t2#!#v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -1329,14 +1329,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_as
-nc#!#bbf_unicode_cp1_ci_as
-nt#!#bbf_unicode_cp1_ci_as
-nv#!#bbf_unicode_cp1_ci_as
-sn#!#bbf_unicode_cp1_ci_as
-sqlv#!#bbf_unicode_cp1_ci_as
-t#!#bbf_unicode_cp1_ci_as
-v#!#bbf_unicode_cp1_ci_as
+c#!#BBF_Unicode_CP1_CI_AS
+nc#!#BBF_Unicode_CP1_CI_AS
+nt#!#BBF_Unicode_CP1_CI_AS
+nv#!#BBF_Unicode_CP1_CI_AS
+sn#!#BBF_Unicode_CP1_CI_AS
+sqlv#!#BBF_Unicode_CP1_CI_AS
+t#!#BBF_Unicode_CP1_CI_AS
+v#!#BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 
@@ -1345,14 +1345,14 @@ COLUMN_NAME IN ('c', 'nc', 'v', 'nv', 't', 'nt', 'sqlv', 'sn') ORDER BY (TABLE_N
 GO
 ~~START~~
 nvarchar#!#nvarchar
-c#!#bbf_unicode_cp1_ci_ai
-nc#!#bbf_unicode_cp1_ci_ai
-nt#!#bbf_unicode_cp1_ci_ai
-nv#!#bbf_unicode_cp1_ci_ai
-sn#!#bbf_unicode_cp1_ci_ai
-sqlv#!#bbf_unicode_cp1_ci_ai
-t#!#bbf_unicode_cp1_ci_ai
-v#!#bbf_unicode_cp1_ci_ai
+c#!#BBF_Unicode_CP1_CI_AI
+nc#!#BBF_Unicode_CP1_CI_AI
+nt#!#BBF_Unicode_CP1_CI_AI
+nv#!#BBF_Unicode_CP1_CI_AI
+sn#!#BBF_Unicode_CP1_CI_AI
+sqlv#!#BBF_Unicode_CP1_CI_AI
+t#!#BBF_Unicode_CP1_CI_AI
+v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -1412,8 +1412,8 @@ SELECT OBJECT_NAME(object_id), name, collation_name from sys.columns WHERE name 
 GO
 ~~START~~
 varchar#!#varchar#!#varchar
-test_db_collation_vu_prepare_db121_computed_columns#!#a#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_computed_columns#!#b#!#bbf_unicode_cp1_ci_ai
+test_db_collation_vu_prepare_db121_computed_columns#!#a#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_computed_columns#!#b#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -1574,22 +1574,22 @@ ORDER BY (OBJECT_NAME(object_id) + name + COALESCE(collation_name, ''));
 GO
 ~~START~~
 varchar#!#varchar#!#varchar
-test_db_collation_vu_prepare_db121_si1#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_si1#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_si1#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_si1#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_si1#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_si1#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_si1#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_si1#!#v#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_t1#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_t1#!#nc#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_t1#!#nt#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_t1#!#nv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_t1#!#sn#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_t1#!#sqlv#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_t1#!#t#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_t1#!#v#!#bbf_unicode_cp1_ci_ai
+test_db_collation_vu_prepare_db121_si1#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_si1#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_si1#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_si1#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_si1#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_si1#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_si1#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_si1#!#v#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_t1#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_t1#!#nc#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_t1#!#nt#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_t1#!#nv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_t1#!#sn#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_t1#!#sqlv#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_t1#!#t#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_t1#!#v#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -1615,10 +1615,10 @@ ORDER BY (OBJECT_NAME(object_id) + name + COALESCE(collation_name, ''));
 GO
 ~~START~~
 varchar#!#varchar#!#varchar
-test_db_collation_vu_prepare_db121_columns#!#a#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_columns#!#b#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_columns#!#c#!#bbf_unicode_cp1_ci_ai
-test_db_collation_vu_prepare_db121_columns#!#d#!#bbf_unicode_cp1_ci_ai
+test_db_collation_vu_prepare_db121_columns#!#a#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_columns#!#b#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_columns#!#c#!#BBF_Unicode_CP1_CI_AI
+test_db_collation_vu_prepare_db121_columns#!#d#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
