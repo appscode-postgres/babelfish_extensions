@@ -1,0 +1,40 @@
+-- tsql
+-- only the tables that the user has a right on
+CREATE TABLE dpr_yes (a int)
+CREATE TABLE dpr_no (a int)
+INSERT dpr_yes VALUES (1), (2)
+INSERT dpr_no VALUES (1)
+GO
+CREATE LOGIN dpr_l WITH PASSWORD = '12345678'
+GO
+CREATE USER dpr_u FOR LOGIN dpr_l
+GO
+GRANT SELECT ON dpr_yes TO dpr_u
+GO
+
+-- tsql user=dpr_l password=12345678
+SELECT OBJECT_NAME(object_id), index_id, row_count FROM sys.dm_db_partition_stats ORDER BY 1, 2
+GO
+EXEC sp_spaceused 'dpr_no'
+GO
+
+-- tsql
+SELECT COUNT(*) FROM sys.dm_db_partition_stats WHERE object_id IN (OBJECT_ID('dpr_yes'), OBJECT_ID('dpr_no'))
+GO
+DROP USER dpr_u
+GO
+
+-- psql
+-- Need to terminate active session before cleaning up the login
+SELECT pg_terminate_backend(pid) FROM pg_stat_get_activity(NULL)
+WHERE sys.suser_name(usesysid) = 'dpr_l' AND backend_type = 'client backend' AND usesysid IS NOT NULL;
+GO
+-- Wait to sync with another session
+SELECT pg_sleep(1);
+GO
+
+-- tsql
+DROP LOGIN dpr_l
+GO
+DROP TABLE dpr_yes, dpr_no
+GO
