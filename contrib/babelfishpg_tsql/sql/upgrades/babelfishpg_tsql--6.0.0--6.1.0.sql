@@ -2036,6 +2036,47 @@ END;
 $$;
 GRANT EXECUTE on PROCEDURE sys.sp_rename(IN sys.nvarchar(776), IN sys.SYSNAME, IN sys.varchar(13)) TO PUBLIC;
 
+-- fn_helpcollations: SQL Server spelling of the names, case-insensitive name column
+create or replace function sys.babelfish_collation_display_name(IN collname pg_catalog.text)
+returns pg_catalog.text
+AS
+$$
+    select case when collname like 'bbf\_%' then collname else
+        (select pg_catalog.string_agg(
+            case when t ~ '^(sql|ci|cs|ai|as|bin|bin2|sc|ws|ks|kss|wss|utf8|cp[0-9]+|prc|xjis|vi)$'
+                 then pg_catalog.upper(t) else pg_catalog.initcap(t) end, '_' order by ord)
+         from pg_catalog.regexp_split_to_table(collname, '_') with ordinality as x(t, ord))
+    end
+$$
+LANGUAGE SQL IMMUTABLE STRICT PARALLEL SAFE;
+
+
+DO $$
+DECLARE
+    exception_message text;
+BEGIN
+    ALTER FUNCTION sys.fn_helpcollations() RENAME TO fn_helpcollations_deprecated_in_6_1_0;
+EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS
+    exception_message = MESSAGE_TEXT;
+    RAISE WARNING '%', exception_message;
+END;
+$$;
+
+create or replace function sys.fn_helpcollations()
+returns table (Name sys.SYSNAME, Description sys.NVARCHAR(1000))
+AS
+$$
+BEGIN
+    return query select CAST(sys.babelfish_collation_display_name(h.Name) AS sys.SYSNAME),
+                        CAST(h.Description AS sys.NVARCHAR(1000))
+                 from sys.babelfish_helpcollation h;
+END
+$$
+LANGUAGE 'plpgsql' STABLE;
+
+CALL sys.babelfish_drop_deprecated_object('function', 'sys', 'fn_helpcollations_deprecated_in_6_1_0');
+
 -- Drops the temporary procedure used by the upgrade script.
 -- Please have this be one of the last statements executed in this upgrade script.
 DROP PROCEDURE sys.babelfish_drop_deprecated_object(varchar, varchar, varchar, varchar);

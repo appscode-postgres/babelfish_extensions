@@ -5,12 +5,32 @@ create table sys.babelfish_helpcollation(
 );
 GRANT SELECT ON sys.babelfish_helpcollation TO PUBLIC;
 
+/*
+ * The catalog keeps the PostgreSQL (lower case) names.  SQL Server names a
+ * collation like Latin1_General_CS_AS, and applications such as Gitea look for
+ * that exact spelling in fn_helpcollations().
+ */
+create or replace function sys.babelfish_collation_display_name(IN collname pg_catalog.text)
+returns pg_catalog.text
+AS
+$$
+    select case when collname like 'bbf\_%' then collname else
+        (select pg_catalog.string_agg(
+            case when t ~ '^(sql|ci|cs|ai|as|bin|bin2|sc|ws|ks|kss|wss|utf8|cp[0-9]+|prc|xjis|vi)$'
+                 then pg_catalog.upper(t) else pg_catalog.initcap(t) end, '_' order by ord)
+         from pg_catalog.regexp_split_to_table(collname, '_') with ordinality as x(t, ord))
+    end
+$$
+LANGUAGE SQL IMMUTABLE STRICT PARALLEL SAFE;
+
 create or replace function sys.fn_helpcollations()
-returns table (Name VARCHAR(128), Description VARCHAR(1000))
+returns table (Name sys.SYSNAME, Description sys.NVARCHAR(1000))
 AS
 $$
 BEGIN
-    return query select * from sys.babelfish_helpcollation;
+    return query select CAST(sys.babelfish_collation_display_name(h.Name) AS sys.SYSNAME),
+                        CAST(h.Description AS sys.NVARCHAR(1000))
+                 from sys.babelfish_helpcollation h;
 END
 $$
 LANGUAGE 'plpgsql' STABLE;
