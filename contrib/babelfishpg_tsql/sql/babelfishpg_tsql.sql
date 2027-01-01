@@ -3173,11 +3173,41 @@ LANGUAGE 'pltsql'
 AS $$
 BEGIN
 	SET @objtype = sys.TRIM(@objtype);
-	If @objtype IS NULL
+	/*
+	 * Without @objtype SQL Server works it out from the name: an object
+	 * (table, view, procedure...), else table.column, else table.index, else
+	 * a user defined data type.  Liquibase (Keycloak) renames tables this way.
+	 */
+	IF @objtype IS NULL
 		BEGIN
-			THROW 33557097, N'Please provide @objtype that is supported in Babelfish', 1;
+			DECLARE @guess_parent sys.nvarchar(776);
+			DECLARE @guess_sub sys.nvarchar(776) = sys.PARSENAME(@objname, 1);
+			IF @objname IS NOT NULL AND OBJECT_ID(@objname) IS NOT NULL
+				BEGIN
+					SET @objtype = 'OBJECT';
+				END
+			ELSE IF @guess_sub IS NOT NULL AND CHARINDEX('.', @objname) > 0
+				BEGIN
+					SET @guess_parent = LEFT(@objname, LEN(@objname) - CHARINDEX('.', REVERSE(@objname)));
+					IF OBJECT_ID(@guess_parent) IS NOT NULL
+						BEGIN
+							IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(@guess_parent) AND name = @guess_sub)
+								SET @objtype = 'COLUMN';
+							ELSE IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(@guess_parent) AND name = @guess_sub)
+								SET @objtype = 'INDEX';
+						END
+				END
+			IF @objtype IS NULL AND @guess_sub IS NOT NULL
+				AND EXISTS (SELECT 1 FROM sys.types WHERE name = @guess_sub AND is_user_defined = 1)
+				BEGIN
+					SET @objtype = 'USERDATATYPE';
+				END
+			IF @objtype IS NULL
+				BEGIN
+					THROW 33557097, N'No item by the given @objname could be found in the current database', 1;
+				END
 		END
-	ELSE IF @objtype = 'STATISTICS'
+	IF @objtype = 'STATISTICS'
 		BEGIN
 			THROW 33557097, N'Feature not supported: renaming object type Statistics', 1;
 		END
