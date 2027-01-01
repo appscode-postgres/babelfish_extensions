@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <set>
 #include <functional>
 #include <iostream>
 #include <strstream>
@@ -8020,6 +8021,89 @@ merge_cte_resolve(MergeCteModel *m, const std::string &col_lc, TSqlParser::IdCon
 	return true;
 }
 
+/*
+ * WHEN NOT MATCHED BY SOURCE makes the join of the MERGE a FULL JOIN, and
+ * PostgreSQL wants every condition of a FULL JOIN to be merge joinable: a
+ * condition that reads only one side (T-SQL scripts write "AND Target.GroupId
+ * = @Id" all the time) is an error there. Such a condition is turned into a
+ * comparison of two sides that means the same:
+ *
+ *   (Target.GroupId = @Id) = (Source::text IS NOT NULL)
+ *
+ * The row value of the other side is never NULL (its text is not), so the
+ * right side is true for every pair of rows that the join looks at, and the
+ * condition keeps its meaning (a NULL result stays a non-match). This is
+ * done only where the condition is a plain conjunct that names its columns
+ * with a table or alias; anything else is left as it is.
+ */
+static void
+merge_collect_qualifiers(tree::ParseTree *node, std::set<std::string> &quals, bool &unknown)
+{
+	if (auto fc = dynamic_cast<TSqlParser::Full_column_nameContext *>(node))
+	{
+		if (fc->tablename && !fc->table && !fc->geospatial_col())
+			quals.insert(merge_id_lc(fc->tablename));
+		else
+			unknown = true;
+		return;
+	}
+	if (dynamic_cast<TSqlParser::SubqueryContext *>(node) || dynamic_cast<TSqlParser::Select_statementContext *>(node))
+	{
+		unknown = true;
+		return;
+	}
+	for (auto child : node->children)
+		merge_collect_qualifiers(child, quals, unknown);
+}
+
+static void
+merge_fix_full_join_condition(TSqlParser::Merge_statementContext *mctx, const std::string &tgt_lc, const std::string &tgt_text,
+							  const std::string &src_lc, const std::string &src_text)
+{
+	bool		by_source = false;
+	auto		sc = mctx->search_condition();
+	std::vector<TSqlParser::Predicate_brContext *> conjuncts;
+
+	for (auto wm : mctx->when_matches())
+		if (wm->NOT() && wm->SOURCE())
+			by_source = true;
+	if (!by_source || tgt_lc.empty() || src_lc.empty() || tgt_lc == src_lc)
+		return;
+
+	/* a top-level OR makes the whole condition one unit */
+	for (auto child : sc->children)
+	{
+		auto term = dynamic_cast<tree::TerminalNode *>(child);
+
+		if (term && term->getSymbol()->getType() == TSqlParser::OR)
+			return;
+	}
+
+	for (auto pred : sc->pred)
+		conjuncts.push_back(pred);
+
+	for (auto pred : conjuncts)
+	{
+		std::set<std::string> quals;
+		bool		unknown = false;
+
+		merge_collect_qualifiers(pred, quals, unknown);
+		if (unknown || quals.size() > 1)
+			continue;
+
+		if (quals.empty() || *quals.begin() == tgt_lc)
+		{
+			merge_insert_at(pred->getStart()->getStartIndex(), "((", pred);
+			merge_insert_at(pred->getStop()->getStopIndex() + 1, ") = (" + src_text + "::text" + " IS NOT NULL))", pred);
+		}
+		else if (*quals.begin() == src_lc)
+		{
+			merge_insert_at(pred->getStart()->getStartIndex(), "((", pred);
+			merge_insert_at(pred->getStop()->getStopIndex() + 1, ") = (" + tgt_text + "::text IS NOT NULL))", pred);
+		}
+	}
+}
+
 /* everything process_execsql_merge needs to know about a CTE target */
 struct MergeCteTarget
 {
@@ -8629,6 +8713,45 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 			throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "Incorrect syntax near ','. A MERGE statement takes exactly one table source in USING.", getLineAndPos(items[1]));
 		for (auto tctx : items)
 			post_process_table_source(tctx, sqlstmt, baseCtx);
+	}
+
+	/* the conditions of the FULL JOIN that WHEN NOT MATCHED BY SOURCE needs */
+	if (!ct && mctx->table_sources() && mctx->table_sources()->table_source_item().size() == 1)
+	{
+		auto item = mctx->table_sources()->table_source_item()[0];
+		std::string src_lc, src_text;
+		bool		src_is_tablevar = item->local_id() != nullptr;
+
+		if (!item->as_table_alias().empty() && item->as_table_alias()[0]->table_alias())
+		{
+			auto alias = item->as_table_alias()[0]->table_alias()->id();
+
+			src_lc = merge_id_lc(alias);
+			src_text = ::getFullText(alias);
+		}
+		else if (item->full_object_name() && item->full_object_name()->object_name)
+		{
+			src_lc = merge_id_lc(item->full_object_name()->object_name);
+			src_text = ::getFullText(item->full_object_name()->object_name);
+		}
+		merge_fix_full_join_condition(mctx, target_alias.empty() ? target_name : target_alias, target_qualifier, src_lc, src_text);
+
+		/*
+		 * A table variable as the source of a MERGE that has WHEN NOT
+		 * MATCHED BY SOURCE fails in the executor ("unsupported byval length"),
+		 * a query over it does not.
+		 */
+		if (src_is_tablevar && !item->as_table_alias().empty())
+		{
+			bool		by_source = false;
+
+			for (auto wm : mctx->when_matches())
+				if (wm->NOT() && wm->SOURCE())
+					by_source = true;
+			if (by_source)
+				merge_replace(item->local_id()->getStart()->getStartIndex(), item->local_id()->getStop()->getStopIndex(),
+							  item->local_id()->getStart(), "(SELECT * FROM " + merge_render(item->local_id()) + ")");
+		}
 	}
 
 	/* WHEN clauses */
