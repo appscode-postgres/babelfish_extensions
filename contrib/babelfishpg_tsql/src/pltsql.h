@@ -1225,7 +1225,10 @@ typedef struct PLtsql_stmt_execsql
 									 * hint on the target: a concurrent
 									 * unique violation is retried (pl_exec.c) */
 	PLtsql_expr *lock_expr;		/* MERGE, UPDATE and DELETE of a CTE, MERGE
-								 * TOP: SELECT ... FOR UPDATE run first, or NULL */
+								 * TOP: SELECT ctid ... FOR UPDATE run first, or NULL */
+	PLtsql_expr *count_expr;	/* SELECT ctid of the rows lock_expr has to lock */
+	bool		lock_volatile;	/* the rows come from a volatile expression
+								 * (NEWID, RAND): no snapshot can be shared */
 } PLtsql_stmt_execsql;
 
 /* Stands for the procedure name in the text of an INSERT ... EXEC @name */

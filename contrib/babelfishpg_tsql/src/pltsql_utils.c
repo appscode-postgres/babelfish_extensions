@@ -1,4 +1,5 @@
 #include "postgres.h"
+#include "storage/itemptr.h"
 #include "varatt.h"
 
 #include "catalog/namespace.h"
@@ -3394,4 +3395,39 @@ bbf_waitfor_bad_time(PG_FUNCTION_ARGS)
 			(errcode(ERRCODE_INVALID_DATETIME_FORMAT),
 			 errmsg("Incorrect time syntax in time string '%s' used with WAITFOR.", text_to_cstring(val))));
 	PG_RETURN_VOID();
+}
+
+/*
+ * UPDATE and DELETE of a CTE join the table with the CTE on the ctid. When
+ * the statement waited for a row that another session changed, the row it
+ * follows has a new ctid, and the join would no longer be true (or, worse,
+ * would be taken as true). The statement takes its locks first and runs with
+ * the snapshot of the lock step (exec_lock_rows_first), so this does not
+ * happen; if it does, the statement stops here and does not change the row.
+ */
+PG_FUNCTION_INFO_V1(bbf_tid_current);
+PG_FUNCTION_INFO_V1(bbf_merge_source_only);
+
+Datum
+bbf_tid_current(PG_FUNCTION_ARGS)
+{
+	ItemPointer a = (ItemPointer) PG_GETARG_POINTER(0);
+	ItemPointer b = (ItemPointer) PG_GETARG_POINTER(1);
+
+	if (!ItemPointerEquals(a, b))
+		ereport(ERROR,
+				(errcode(ERRCODE_T_R_SERIALIZATION_FAILURE),
+				 errmsg("could not serialize access due to concurrent update")));
+	PG_RETURN_BOOL(true);
+}
+
+/* WHEN NOT MATCHED of a MERGE into a CTE: the row of the CTE that has no row in the table is no row of the CTE at all */
+Datum
+bbf_merge_source_only(PG_FUNCTION_ARGS)
+{
+	if (!PG_ARGISNULL(0))
+		ereport(ERROR,
+				(errcode(ERRCODE_T_R_SERIALIZATION_FAILURE),
+				 errmsg("could not serialize access due to concurrent update")));
+	PG_RETURN_BOOL(true);
 }

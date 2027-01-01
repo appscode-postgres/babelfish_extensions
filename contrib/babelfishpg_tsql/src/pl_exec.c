@@ -5074,7 +5074,7 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 		 * exec_run_dml_with_output(). We can clean up it later.
 		 */
 		if (stmt->lock_expr != NULL && !pltsql_fmtonly)
-			exec_lock_rows_first(estate, stmt->lock_expr);
+			exec_lock_rows_first(estate, stmt);
 
 		if (stmt->is_merge_holdlock)
 			rc = exec_merge_holdlock(estate, (PLtsql_stmt_push_result *) stmt, expr, cmd, paramLI,
@@ -5382,6 +5382,7 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 	}
 	PG_FINALLY();
 	{
+		BbfUnpinSnapshot(0);
 		if (stmt->insert_exec)
 		{
 			pltsql_insert_exec_plan = NULL;

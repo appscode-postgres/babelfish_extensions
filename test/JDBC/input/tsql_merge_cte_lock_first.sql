@@ -69,6 +69,26 @@ SELECT x.a, x.id, x.v FROM (
 GO
 SELECT act, id, v FROM lf_log ORDER BY id
 GO
+-- a common table expression with the name of its table
+CREATE TABLE lf_same (id int, v int, grp int)
+INSERT lf_same VALUES (1, 1, 1), (2, 2, 1), (3, 3, 2)
+GO
+WITH lf_same AS (SELECT id, v FROM dbo.lf_same WHERE grp = 1) UPDATE lf_same SET v = v + 10
+SELECT @@ROWCOUNT
+GO
+WITH lf_same AS (SELECT id, v FROM dbo.lf_same WHERE grp = 1) UPDATE lf_same SET v = v + 10 OUTPUT inserted.v
+GO
+WITH lf_same AS (SELECT id, v FROM dbo.lf_same WHERE grp = 1) DELETE lf_same WHERE id = 1
+SELECT @@ROWCOUNT
+GO
+WITH lf_same AS (SELECT id, v, grp FROM dbo.lf_same WHERE grp = 1) MERGE lf_same USING (VALUES (2), (7)) s(id) ON lf_same.id = s.id
+WHEN MATCHED THEN UPDATE SET v = lf_same.v + 100
+WHEN NOT MATCHED THEN INSERT (id, v, grp) VALUES (s.id, 0, 1);
+GO
+SELECT id, v, grp FROM lf_same ORDER BY id
+GO
+DROP TABLE lf_same
+GO
 DROP PROCEDURE lf_p
 DROP TABLE lf_log
 DROP TABLE lf_t
