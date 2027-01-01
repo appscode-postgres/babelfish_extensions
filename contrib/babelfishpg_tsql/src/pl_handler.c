@@ -3981,7 +3981,7 @@ bbf_ProcessUtility_inner(PlannedStmt *pstmt,
 
 			relid = RangeVarGetRelidExtended(istmt->relation, AccessExclusiveLock, 0,
 											 RangeVarCallbackOwnsRelation, NULL);
-			existing = bbf_find_existing_index(istmt, relid);
+			existing = bbf_find_existing_index(istmt, relid, false);
 			if (OidIsValid(existing))
 			{
 				ObjectAddress obj;
