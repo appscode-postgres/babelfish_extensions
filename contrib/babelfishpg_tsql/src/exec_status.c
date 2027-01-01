@@ -82,8 +82,12 @@ static BbfExecFrame *top_frame = NULL;
 static int	input_text = -1;	/* the pinned text of the last request */
 static bool input_is_set;		/* of this request */
 
-/* texts above this do not stay pinned in an idle session */
+/*
+ * Texts above this do not stay pinned in an idle session.  All idle sessions
+ * together pin at most half of the store, so that there is room for new texts.
+ */
 #define MAX_IDLE_TEXT (64 * 1024)
+#define MAX_IDLE_BLOCKS Max(1, shared->nblocks / 2 / Max(1, shared->nslots))
 
 BbfExecShared *
 bbf_exec_get_shared(void)
@@ -252,7 +256,7 @@ pin_text(const uint64 *hash, const char *text, int len)
 {
 	int			i;
 	int			need;
-	int			tries;
+	int			futile;
 
 	LWLockAcquire(&shared->text_lock, LW_SHARED);
 	i = find_text(hash);
@@ -271,8 +275,11 @@ pin_text(const uint64 *hash, const char *text, int len)
 	i = find_text(hash);
 	if (i < 0)
 	{
-		/* make room: the texts that were used least, as in the buffer cache */
-		for (tries = 0; (shared->nfree < need || shared->free_entry < 0) && tries < shared->nblocks * 6; tries++)
+		/*
+		 * Make room: the texts that were used least, as in the buffer cache.
+		 * After a round in which all were pinned there is none to be had.
+		 */
+		for (futile = 0; (shared->nfree < need || shared->free_entry < 0) && futile < shared->nblocks; futile++)
 		{
 			BbfTextEntry *victim = &shared->entries[shared->clock_hand];
 
@@ -282,6 +289,7 @@ pin_text(const uint64 *hash, const char *text, int len)
 					pg_atomic_fetch_sub_u32(&victim->usage, 1);
 				else
 					remove_text(shared->clock_hand);
+				futile = -1;
 			}
 			shared->clock_hand = (shared->clock_hand + 1) % shared->nblocks;
 		}
@@ -505,7 +513,8 @@ bbf_exec_request_end(void)
 	if (bbf_exec_slot == NULL || !bbf_exec_slot->running)
 		return;
 	top_frame = NULL;
-	if (input_text >= 0 && shared->entries[input_text].len > MAX_IDLE_TEXT)
+	if (input_text >= 0 && (shared->entries[input_text].len > MAX_IDLE_TEXT ||
+							shared->entries[input_text].nblocks > MAX_IDLE_BLOCKS))
 	{
 		unpin_text(input_text);
 		input_text = -1;
