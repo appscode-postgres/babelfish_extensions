@@ -120,6 +120,9 @@ XX000#!#CREATE FUNCTION failed because a column name is not specified for column
 3D000#!#database "%s" does not exist#!##!#911
 22008#!#data out of range for datetime#!##!#517
 40P01#!#deadlock detected#!##!#1205
+40001#!#could not serialize access due to concurrent update#!##!#1205
+40001#!#could not serialize access due to concurrent delete#!##!#1205
+40001#!#could not serialize access due to read/write dependencies among transactions#!##!#1205
 22012#!#division by zero#!##!#8134
 0A000#!#Do not support BREAK outside of a WHILE loop, line %d#!##!#135
 0A000#!#Do not support CONTINUE outside of a WHILE loop, line %d#!##!#136
