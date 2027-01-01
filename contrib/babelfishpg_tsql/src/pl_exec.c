@@ -4390,6 +4390,7 @@ pltsql_estate_setup(PLtsql_execstate *estate,
 	estate->insert_exec = (func->fn_prokind == PROKIND_PROCEDURE ||
 						   strcmp(func->fn_signature, "inline_code_block") == 0)
 		&& rsi;
+	estate->in_insert_exec = false;
 	estate->pending_insert = NULL;
 
 	estate->explain_infos = NIL;
@@ -4903,8 +4904,12 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 			PLExecStateCallStack *cur = exec_state_call_stack;
 			while (cur != NULL)
 			{
-				/* Found parent insert exec - this is a nested INSERT EXECUTE */
-				if (cur->estate->insert_exec)
+				/*
+				 * Found parent insert exec - this is a nested INSERT EXECUTE.
+				 * Its procedure has returned when its triggers run, so look
+				 * for the statement as well.
+				 */
+				if (cur->estate->insert_exec || cur->estate->in_insert_exec)
 				{
 					ereport(ERROR,
 						(errcode(ERRCODE_PROGRAM_LIMIT_EXCEEDED),
@@ -4912,6 +4917,7 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 				}
 				cur = cur->next;
 			}
+			estate->in_insert_exec = true;
 		}
 
 		/* Setup output target for procedure parameters */
@@ -5312,7 +5318,10 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 	PG_FINALLY();
 	{
 		if (stmt->insert_exec)
+		{
 			pltsql_insert_exec_plan = NULL;
+			estate->in_insert_exec = false;
+		}
 		original_query_string = NULL;
 		is_schemabinding_view = true;
 

@@ -1587,6 +1587,9 @@ typedef struct PLtsql_execstate
 	 */
 	bool		insert_exec;
 
+	/* running an INSERT ... EXECUTE, its triggers included */
+	bool		in_insert_exec;
+
 	/* INSERT to run around the sp_executesql call being made */
 	PLtsql_stmt_execsql *pending_insert;
 

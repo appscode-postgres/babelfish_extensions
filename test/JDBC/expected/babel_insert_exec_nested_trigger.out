@@ -1,0 +1,180 @@
+-- An INSERT ... EXEC is still active while its triggers run: another one in a
+-- trigger is refused with 8164, as one in the procedure is
+CREATE TABLE ient(a int)
+GO
+CREATE TABLE ient_log(a int)
+GO
+CREATE PROCEDURE ient_p @n int = 0 AS BEGIN SELECT @n; RETURN @n + 1 END
+GO
+CREATE PROCEDURE ient_q AS SELECT 5
+GO
+CREATE TRIGGER ient_tr ON ient AFTER INSERT AS BEGIN INSERT ient_log EXEC ient_p 9; INSERT ient_log VALUES(-1) END
+GO
+
+-- ends the batch and the transaction
+INSERT ient EXEC ient_p 1
+SELECT 'not here'
+GO
+~~ERROR (Code: 8164)~~
+
+~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+
+INSERT ient EXEC ient_q
+GO
+~~ERROR (Code: 8164)~~
+
+~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+
+INSERT ient EXEC('SELECT 1')
+GO
+~~ERROR (Code: 8164)~~
+
+~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+
+INSERT ient EXEC sp_executesql N'SELECT 1'
+GO
+~~ERROR (Code: 8164)~~
+
+~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+
+DECLARE @p sysname = 'ient_q'
+INSERT ient EXEC @p
+GO
+~~ERROR (Code: 8164)~~
+
+~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+
+BEGIN TRAN
+INSERT ient_log VALUES(5)
+INSERT ient EXEC ient_p 1
+SELECT 'not here'
+GO
+~~ROW COUNT: 1~~
+
+~~ERROR (Code: 8164)~~
+
+~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+
+SELECT @@TRANCOUNT, (SELECT COUNT(*) FROM ient), (SELECT COUNT(*) FROM ient_log)
+GO
+~~START~~
+int#!#int#!#int
+0#!#0#!#0
+~~END~~
+
+-- caught, and the transaction is doomed
+BEGIN TRAN
+BEGIN TRY INSERT ient EXEC ient_p 1 END TRY BEGIN CATCH SELECT ERROR_NUMBER(), ERROR_SEVERITY(), ERROR_STATE(), ERROR_PROCEDURE(), XACT_STATE(), @@TRANCOUNT END CATCH
+ROLLBACK
+GO
+~~START~~
+int#!#int#!#int#!#nvarchar#!#smallint#!#int
+8164#!#16#!#1#!#ient_tr#!#-1#!#1
+~~END~~
+
+BEGIN TRY INSERT ient EXEC ient_p 1 END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH
+SELECT 'goes on', COUNT(*) FROM ient
+GO
+~~START~~
+int#!#smallint
+8164#!#0
+~~END~~
+
+~~START~~
+varchar#!#int
+goes on#!#0
+~~END~~
+
+-- legal: no INSERT ... EXEC outside, also after the errors
+INSERT ient VALUES(1)
+INSERT ient SELECT 2
+SELECT a FROM ient_log ORDER BY a
+GO
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~START~~
+int
+-1
+-1
+9
+9
+~~END~~
+
+TRUNCATE TABLE ient
+TRUNCATE TABLE ient_log
+DROP TRIGGER ient_tr
+GO
+
+-- in a trigger further down
+CREATE TABLE ient_2(a int)
+GO
+CREATE TRIGGER ient_2_tr ON ient_2 AFTER INSERT AS BEGIN CREATE TABLE #z(a int); INSERT #z EXEC('SELECT 1'); INSERT ient_log SELECT a FROM #z END
+GO
+CREATE TRIGGER ient_tr ON ient AFTER INSERT AS INSERT ient_2 VALUES(3)
+GO
+INSERT ient EXEC ient_p 1
+GO
+~~ERROR (Code: 8164)~~
+
+~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+
+INSERT ient VALUES(1)
+GO
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+SELECT (SELECT COUNT(*) FROM ient), (SELECT COUNT(*) FROM ient_2), (SELECT COUNT(*) FROM ient_log)
+GO
+~~START~~
+int#!#int#!#int
+1#!#1#!#1
+~~END~~
+
+-- and in an INSTEAD OF trigger
+CREATE TABLE ient_3(a int)
+GO
+CREATE TRIGGER ient_3_tr ON ient_3 INSTEAD OF INSERT AS INSERT ient_log EXEC ient_q
+GO
+INSERT ient_3 EXEC ient_p 1
+GO
+~~ERROR (Code: 8164)~~
+
+~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+
+INSERT ient_3 VALUES(1)
+GO
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+SELECT a FROM ient_log ORDER BY a
+GO
+~~START~~
+int
+1
+5
+~~END~~
+
+
+DROP TABLE ient_3
+DROP TABLE ient_2
+DROP TABLE ient
+DROP TABLE ient_log
+DROP PROCEDURE ient_p
+DROP PROCEDURE ient_q
+GO
