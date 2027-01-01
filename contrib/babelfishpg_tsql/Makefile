@@ -88,6 +88,7 @@ OBJS += src/relation_stats.o
 OBJS += src/exec_status.o
 OBJS += src/exec_locks.o
 OBJS += src/exec_stats.o
+OBJS += src/server_stats.o src/server_info.o
 
 export ANTLR4_JAVA_BIN=java
 export ANTLR4_RUNTIME_LIB=-lantlr4-runtime

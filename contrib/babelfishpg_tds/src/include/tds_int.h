@@ -346,6 +346,7 @@ extern void TdsDefineGucs(void);
 
 extern void tdsstat_initialize(void);
 extern void tdsstat_bestart(void);
+extern int16 tdsstat_current_database(void);
 extern void TdsSetGucStatVariable(const char *guc, bool boolVal, const char *strVal, int intVal);
 extern void TdsSetAtAtStatVariable(TdsAtAtVarType at_at_var, int intVal, uint64 bigintVal);
 extern void TdsSetDatabaseStatVariable(int16 db_id);
@@ -393,6 +394,15 @@ extern char *TdsEncodingConversion(const char *s, int len, pg_enc src_encoding, 
 extern coll_info_t TdsLookupCollationTableCallback(Oid oid);
 extern Datum TdsBytePtrToDatum(StringInfo buf, int datatype, int scale);
 extern Datum TdsDateTimeTypeToDatum(uint64 time, int32 date, int datatype, int scale);
+
+/* Functions in tdscounters.c */
+extern Size TdsCountersShmemSize(void);
+extern void TdsCountersShmemInit(void);
+extern void TdsCountersRegister(void);
+extern void TdsCountersLogin(void);
+extern void TdsCountersSend(void);
+extern void TdsCount(int which, uint64 n);
+extern void TdsCountNetworkWait(uint64 microseconds);
 
 /* Functions in tdsbulkload.c */
 extern void TdsResetBcpOffset(void);

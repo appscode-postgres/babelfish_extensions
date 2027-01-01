@@ -223,6 +223,8 @@ _PG_init(void)
 
 	TdsDefineGucs();
 
+	TdsCountersRegister();
+
 	tds_instr_plugin_ptr = (TdsInstrPlugin **) find_rendezvous_variable("TdsInstrPlugin");
 
 	pe_init();
@@ -301,6 +303,7 @@ tds_memsize()
 	size = add_size(size, TdsHostNameBufferSize());
 	size = add_size(size, TdsLanguageBufferSize());
 	size = add_size(size, TdsContextInfoBufferSize());
+	size = add_size(size, TdsCountersShmemSize());
 	return size;
 }
 
@@ -425,6 +428,7 @@ tds_status_shmem_startup(void)
 
 	exec_shared = bbf_exec_shmem_init(NumBackendStatSlots, tds_sql_text_memory * 1024 / BBF_TEXT_BLOCK, tds_query_stats_max);
 	*(BbfExecShared **) find_rendezvous_variable(BBF_EXEC_RENDEZVOUS) = exec_shared;
+	TdsCountersShmemInit();
 
 	LWLockRelease(AddinShmemInitLock);
 
@@ -490,6 +494,13 @@ tdsstat_initialize(void)
 		my_net_counts->last_read = 0;
 		my_net_counts->last_write = 0;
 	}
+}
+
+/* The database of this session, 0 if it is not known yet */
+int16
+tdsstat_current_database(void)
+{
+	return MyTdsStatusEntry ? MyTdsStatusEntry->database_id : 0;
 }
 
 void

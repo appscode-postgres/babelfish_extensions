@@ -1486,6 +1486,9 @@ antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitTransaction_statement(TSql
 	return visitChildren(ctx);
 }
 
+/* tsqlIface.cpp */
+extern bool is_dbcc_sqlperf_logspace(TSqlParser::Dbcc_statementContext *ctx);
+
 antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitDbcc_statement(TSqlParser::Dbcc_statementContext *ctx)
 {
 	if (ctx->CHECKIDENT())
@@ -1507,7 +1510,7 @@ antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitDbcc_statement(TSqlParser:
 		}
 	}
 
-	if (ctx->dbcc_command() && !ctx->dbcc_command()->OPENTRAN())
+	if (ctx->dbcc_command() && !ctx->dbcc_command()->OPENTRAN() && !is_dbcc_sqlperf_logspace(ctx))
 	{
 		if (ctx->dbcc_command()->ID())
 		{
@@ -1752,7 +1755,6 @@ bool TsqlUnsupportedFeatureHandlerImpl::isDefaultLanguage(TSqlParser::IdContext 
 // If unsupported feature is missing here, it will not cause a critical problem because it will just throw an error "procedure does not exist" in backend parser.
 const char *unsupported_sp_procedures[] = {
 	/* Catalog */
-	"sp_server_info",
 
 	/* Cursor */
 	"sp_describe_cursor_columns",
@@ -1803,7 +1805,6 @@ const char *unsupported_sp_procedures[] = {
 	"sp_helpconstraint",
 	"sp_helpdevice",
 	"sp_helpextendedproc",
-	"sp_helpfile",
 	"sp_helpfilegroup",
 	"sp_helpindex",
 	"sp_helplanguage"

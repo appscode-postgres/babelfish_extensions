@@ -5497,9 +5497,105 @@ BEGIN
 	END IF;
 	remaining := secs;
 	WHILE remaining > 0 LOOP
-		PERFORM pg_sleep(least(remaining, 0.5));
+		PERFORM sys.babelfish_waitfor_sleep(least(remaining, 0.5), remaining = secs);
 		remaining := remaining - 0.5;
 	END LOOP;
 END;
 $$ LANGUAGE plpgsql;
 GRANT EXECUTE ON PROCEDURE sys.bbf_waitfor(text, text) TO PUBLIC;
+
+/* Server state: functions */
+
+/*
+ * The state of the server, for the views that monitoring products ask.  The
+ * functions of server_stats.c check the rights themselves.
+ */
+CREATE OR REPLACE FUNCTION sys.babelfish_has_server_state() RETURNS BOOLEAN
+AS 'babelfishpg_tsql', 'babelfish_has_server_state' LANGUAGE C STABLE STRICT PARALLEL RESTRICTED;
+GRANT EXECUTE ON FUNCTION sys.babelfish_has_server_state() TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.babelfish_require_server_state() RETURNS BOOLEAN
+AS 'babelfishpg_tsql', 'babelfish_require_server_state' LANGUAGE C STABLE STRICT PARALLEL RESTRICTED;
+GRANT EXECUTE ON FUNCTION sys.babelfish_require_server_state() TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.babelfish_server_state_error(IN number INT, IN arg TEXT) RETURNS INT
+AS 'babelfishpg_tsql', 'babelfish_server_state_error' LANGUAGE C VOLATILE STRICT;
+GRANT EXECUTE ON FUNCTION sys.babelfish_server_state_error(INT, TEXT) TO PUBLIC;
+
+/* kind 1: size, 2: used, 3: used by sorts and hashes (tempdb) */
+CREATE OR REPLACE FUNCTION sys.babelfish_file_pages(IN database_id INT, IN file_id INT, IN kind INT) RETURNS BIGINT
+AS 'babelfishpg_tsql', 'babelfish_file_pages' LANGUAGE C STABLE PARALLEL RESTRICTED;
+GRANT EXECUTE ON FUNCTION sys.babelfish_file_pages(INT, INT, INT) TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.babelfish_data_directory(IN file_id INT) RETURNS TEXT
+AS 'babelfishpg_tsql', 'babelfish_data_directory' LANGUAGE C STABLE STRICT PARALLEL RESTRICTED;
+GRANT EXECUTE ON FUNCTION sys.babelfish_data_directory(INT) TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.babelfish_volume(IN file_id INT, OUT mount_point TEXT, OUT total_bytes BIGINT, OUT available_bytes BIGINT)
+AS 'babelfishpg_tsql', 'babelfish_volume' LANGUAGE C STABLE STRICT PARALLEL RESTRICTED;
+GRANT EXECUTE ON FUNCTION sys.babelfish_volume(INT) TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.babelfish_file_io(
+  OUT database_id INT, OUT file_id INT, OUT reads BIGINT, OUT read_bytes BIGINT, OUT read_ms BIGINT,
+  OUT writes BIGINT, OUT written_bytes BIGINT, OUT write_ms BIGINT) RETURNS SETOF RECORD
+AS 'babelfishpg_tsql', 'babelfish_file_io' LANGUAGE C STABLE STRICT PARALLEL RESTRICTED;
+GRANT EXECUTE ON FUNCTION sys.babelfish_file_io() TO PUBLIC;
+
+/*
+ * The machine, the memory and the CPU time of the server, one row.  In a container
+ * the limits of its cgroup.  All columns are NULL if the login may not see them,
+ * and one that the operating system does not tell is NULL.
+ */
+CREATE OR REPLACE FUNCTION sys.babelfish_os_info(IN max_server_memory INT,
+  OUT cpus BIGINT, OUT sockets BIGINT, OUT cores BIGINT, OUT total_kb BIGINT, OUT available_kb BIGINT,
+  OUT swap_kb BIGINT, OUT swap_free_kb BIGINT, OUT cache_kb BIGINT, OUT committed_kb BIGINT, OUT target_kb BIGINT,
+  OUT buffers_kb BIGINT, OUT user_ms BIGINT, OUT system_ms BIGINT, OUT faults BIGINT, OUT running BIGINT,
+  OUT sessions BIGINT, OUT active BIGINT, OUT container BIGINT, OUT uptime_ms BIGINT, OUT pid BIGINT)
+AS 'babelfishpg_tsql', 'babelfish_os_info' LANGUAGE C VOLATILE PARALLEL RESTRICTED;
+GRANT EXECUTE ON FUNCTION sys.babelfish_os_info(INT) TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.babelfish_buffers(OUT database_id INT, OUT page_id BIGINT, OUT relid BIGINT,
+  OUT is_index BOOLEAN, OUT is_main BOOLEAN, OUT is_modified BOOLEAN) RETURNS SETOF RECORD
+AS 'babelfishpg_tsql', 'babelfish_buffers' LANGUAGE C VOLATILE STRICT PARALLEL RESTRICTED;
+GRANT EXECUTE ON FUNCTION sys.babelfish_buffers() TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.babelfish_ms_since_start() RETURNS BIGINT
+AS $$ SELECT CAST(EXTRACT(EPOCH FROM clock_timestamp() - pg_catalog.pg_postmaster_start_time()) * 1000 AS BIGINT) $$
+LANGUAGE SQL VOLATILE;
+GRANT EXECUTE ON FUNCTION sys.babelfish_ms_since_start() TO PUBLIC;
+
+/* Something like the address of an object: tools only compare them */
+CREATE OR REPLACE FUNCTION sys.babelfish_address(IN n BIGINT) RETURNS sys.varbinary(8)
+AS $$ SELECT CAST(pg_catalog.int8send(n) AS sys.varbinary(8)) $$
+LANGUAGE SQL IMMUTABLE;
+GRANT EXECUTE ON FUNCTION sys.babelfish_address(BIGINT) TO PUBLIC;
+
+/* The counters of sys.dm_os_performance_counters that are not those of one database */
+CREATE OR REPLACE FUNCTION sys.babelfish_performance_counters(IN max_server_memory INT, IN scans BOOLEAN,
+  OUT object_name TEXT, OUT counter_name TEXT, OUT instance_name TEXT, OUT cntr_value BIGINT, OUT cntr_type INT) RETURNS SETOF RECORD
+AS 'babelfishpg_tsql', 'babelfish_performance_counters' LANGUAGE C VOLATILE PARALLEL RESTRICTED;
+GRANT EXECUTE ON FUNCTION sys.babelfish_performance_counters(INT, BOOLEAN) TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.babelfish_database_counters(OUT database_id INT, OUT transactions BIGINT, OUT write_transactions BIGINT) RETURNS SETOF RECORD
+AS 'babelfishpg_tsql', 'babelfish_database_counters' LANGUAGE C VOLATILE STRICT PARALLEL RESTRICTED;
+GRANT EXECUTE ON FUNCTION sys.babelfish_database_counters() TO PUBLIC;
+
+/* The waits since the start, as far as they are counted: the name, or the event for sys.babelfish_wait_type */
+CREATE OR REPLACE FUNCTION sys.babelfish_wait_counters(OUT wait_type TEXT, OUT wait_event_type TEXT, OUT wait_event TEXT,
+  OUT waits BIGINT, OUT wait_ms BIGINT, OUT max_wait_ms BIGINT) RETURNS SETOF RECORD
+AS 'babelfishpg_tsql', 'babelfish_wait_counters' LANGUAGE C VOLATILE STRICT PARALLEL RESTRICTED;
+GRANT EXECUTE ON FUNCTION sys.babelfish_wait_counters() TO PUBLIC;
+
+/* pg_sleep that counts the time for the wait type WAITFOR */
+CREATE OR REPLACE FUNCTION sys.babelfish_waitfor_sleep(IN seconds FLOAT8, IN is_first BOOLEAN) RETURNS BOOLEAN
+AS 'babelfishpg_tsql', 'babelfish_waitfor_sleep' LANGUAGE C VOLATILE STRICT;
+GRANT EXECUTE ON FUNCTION sys.babelfish_waitfor_sleep(FLOAT8, BOOLEAN) TO PUBLIC;
+
+
+
+/* The pages in tempdb that each session has now */
+CREATE OR REPLACE FUNCTION sys.babelfish_session_space(OUT session_id INT, OUT user_pages BIGINT, OUT internal_pages BIGINT) RETURNS SETOF RECORD
+AS 'babelfishpg_tsql', 'babelfish_session_space' LANGUAGE C VOLATILE STRICT PARALLEL RESTRICTED;
+GRANT EXECUTE ON FUNCTION sys.babelfish_session_space() TO PUBLIC;
+
+/* End of server state: functions */

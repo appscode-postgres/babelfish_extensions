@@ -44,6 +44,7 @@
 #include "src/include/tds_int.h"
 #include "src/include/tds_protocol.h"
 #include "src/include/tds_response.h"
+#include "src/server_counters.h"
 #include "src/include/tds_timestamp.h"
 #include "src/include/guc.h"
 
@@ -2063,6 +2064,10 @@ void
 TdsSendError(int number, int state, int class,
 			 char *message, const char *procName, int lineNo)
 {
+	TdsCount(BBF_SC_ERRORS, 1);
+	if (number == 1222)			/* lock request time out */
+		TdsCount(BBF_SC_LOCK_TIMEOUTS, 1);
+
 	/*
 	 * If not already in RESPONSE mode, switch the TDS protocol to RESPONSE
 	 * mode.

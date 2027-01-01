@@ -468,13 +468,19 @@ retry:
 	if (n < 0 && !port->noblock && (errno == EWOULDBLOCK || errno == EAGAIN))
 	{
 		WaitEvent	event;
+		instr_time	start;
+		instr_time	elapsed;
 
 		Assert(waitfor);
 
 		ModifyWaitEvent(FeBeWaitSet, 0, waitfor, NULL);
 
+		INSTR_TIME_SET_CURRENT(start);
 		WaitEventSetWait(FeBeWaitSet, -1 /* no timeout */ , &event, 1,
 						 WAIT_EVENT_CLIENT_WRITE);
+		INSTR_TIME_SET_CURRENT(elapsed);
+		INSTR_TIME_SUBTRACT(elapsed, start);
+		TdsCountNetworkWait(INSTR_TIME_GET_MICROSEC(elapsed));
 
 		/* See comments in secure_read. */
 		if (event.events & WL_POSTMASTER_DEATH)

@@ -99,6 +99,7 @@
 #include "catalog.h"
 #include "dbcmds.h"
 #include "rolecmds.h"
+#include "server_stats.h"
 #include "session.h"
 #include "multidb.h"
 #include "tsql_analyze.h"
@@ -5261,6 +5262,13 @@ pltsql_planner_hook(Query *parse, const char *query_string, int cursorOptions, P
 
 	if (IS_TDS_CLIENT() && !InSecurityRestrictedOperation())
 		update_rte_perms_info_walker((Node *) parse, NULL);
+
+	/*
+	 * SQL Compilations/sec: an expression without any table is planned here too,
+	 * but SQL Server compiles the whole batch at once and not each SET.
+	 */
+	if (parse->commandType != CMD_SELECT || parse->rtable != NIL)
+		bbf_count(bbf_counters(), BBF_SC_COMPILATIONS, 1);
 
 	if (pltsql_explain_analyze)
 	{
