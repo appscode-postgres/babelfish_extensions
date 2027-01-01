@@ -209,9 +209,9 @@ go
 
 exec @a;
 go
-~~ERROR (Code: 2812)~~
+~~ERROR (Code: 137)~~
 
-~~ERROR (Message: procedure @a() does not exist)~~
+~~ERROR (Message: "@a" is not a known variable)~~
 
 
 use master
@@ -486,9 +486,9 @@ go
 
 exec @a;
 go
-~~ERROR (Code: 2812)~~
+~~ERROR (Code: 137)~~
 
-~~ERROR (Message: procedure @a() does not exist)~~
+~~ERROR (Message: "@a" is not a known variable)~~
 
 
 drop proc sp_hello;

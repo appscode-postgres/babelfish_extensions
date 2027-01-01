@@ -2061,6 +2061,7 @@ extern void reset_insert_bulk_options(void);
 /* Flags that are on while one statement does something; see pl_exec.c */
 extern bool suppress_string_truncation_error;
 extern void pltsql_reset_statement_flags(void);
+extern bool pltsql_string_not_compiled;
 extern void pltsql_begin_composite_triggers(PLtsql_execstate *estate);
 extern void pltsql_end_composite_triggers(PLtsql_execstate *estate, bool error);
 extern void pltsql_reset_composite_triggers(void);

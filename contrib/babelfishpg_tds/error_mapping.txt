@@ -251,3 +251,4 @@ P0001 ERRCODE_RAISE_EXCEPTION	"%s"	SQL_ERROR_241	16	"Conversion failed when conv
 428C9 ERRCODE_GENERATED_ALWAYS	"Cannot insert explicit value for identity column in table '%s' when IDENTITY_INSERT is set to OFF."	SQL_ERROR_544	16
 428C9 ERRCODE_GENERATED_ALWAYS	"The column \"%s\" cannot be modified because it is a computed column."	SQL_ERROR_271	16
 0A000 ERRCODE_FEATURE_NOT_SUPPORTED	"Insert of view '%s' failed because it contains a derived or constant field."	SQL_ERROR_4406	16
+42601 ERRCODE_SYNTAX_ERROR	"\"%s\" is not a known variable"	SQL_ERROR_137	15

@@ -59,6 +59,11 @@ BEGIN TRY INSERT iet_all EXEC @q 5 END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XA
 SET @q = NULL
 BEGIN TRY EXEC @q 5 END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH
 GO
+EXEC @undeclared
+GO
+BEGIN TRY EXEC('INSERT iet_all EXEC @undeclared') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH
+BEGIN TRY EXEC('INSERT iet_all EXEC @undeclared = iet_temp') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH
+GO
 -- another procedure each time, one of them calling itself
 CREATE PROCEDURE iet_rec @next sysname, @n int AS IF @n > 0 BEGIN DECLARE @m int = @n - 1; EXEC @next @next, @m; INSERT iet_log VALUES(@n, @next) END
 GO

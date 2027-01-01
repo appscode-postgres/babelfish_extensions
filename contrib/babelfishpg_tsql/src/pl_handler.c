@@ -7077,6 +7077,7 @@ pltsql_inline_handler(PG_FUNCTION_ARGS)
 	{
 		pltsql_reset_statement_flags();
 		pltsql_reset_composite_triggers();
+		pltsql_string_not_compiled = false;
 		batch_error_procedure = NULL;
 	}
 
@@ -7162,6 +7163,7 @@ pltsql_inline_handler(PG_FUNCTION_ARGS)
 	}
 	PG_CATCH();
 	{
+		pltsql_string_not_compiled = (exec_state_call_stack != NULL);
 		terminate_batch(true /* send_error */ , true /* compile_error */ , current_spi_stack_depth);
 		return retval;
 	}

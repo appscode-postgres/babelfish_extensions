@@ -106,7 +106,7 @@ BEGIN
 	OPEN cur_a;
 END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 137)~~
 
 ~~ERROR (Message: "cur_a" is not a known variable)~~
 
@@ -122,7 +122,7 @@ BEGIN
 	CLOSE cur_b;
 END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 137)~~
 
 ~~ERROR (Message: "cur_b" is not a known variable)~~
 

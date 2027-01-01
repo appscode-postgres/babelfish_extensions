@@ -272,6 +272,7 @@ P0001#!#%s#!#Conversion failed when converting date and/or time from character s
 428C9#!#Cannot insert explicit value for identity column in table '%s' when IDENTITY_INSERT is set to OFF.#!##!#544
 428C9#!#The column "%s" cannot be modified because it is a computed column.#!##!#271
 0A000#!#Insert of view '%s' failed because it contains a derived or constant field.#!##!#4406
+42601#!#"%s" is not a known variable#!##!#137
 ~~END~~
 
 

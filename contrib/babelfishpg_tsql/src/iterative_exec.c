@@ -1076,13 +1076,24 @@ is_set_tran_isolation(PLtsql_stmt *stmt)
 	return false;
 }
 
+/*
+ * Set when the string of an EXEC or sp_executesql does not compile.  The batch
+ * that raised the error is then the string, which has no state yet, and not
+ * the one that runs the EXEC.
+ */
+bool		pltsql_string_not_compiled = false;
+
 static
 void
 record_error_state(PLtsql_execstate *estate)
 {
+	static PLtsql_execstate string_estate;
+	bool		in_string = pltsql_string_not_compiled;
+
+	pltsql_string_not_compiled = false;
 	if (exec_state_call_stack->error_data.error_estate == NULL)
 	{
-		exec_state_call_stack->error_data.error_estate = estate;
+		exec_state_call_stack->error_data.error_estate = in_string ? &string_estate : estate;
 		if (pltsql_xact_abort)
 			exec_state_call_stack->error_data.xact_abort_on = true;
 		if (estate->trigdata != NULL || estate->evtrigdata != NULL)

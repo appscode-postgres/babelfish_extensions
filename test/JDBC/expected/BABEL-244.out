@@ -29,7 +29,7 @@ int
 -- test cursor can not be used after close
 FETCH NEXT FROM testcursor;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 137)~~
 
 ~~ERROR (Message: "testcursor" is not a known variable)~~
 

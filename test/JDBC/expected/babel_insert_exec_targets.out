@@ -161,6 +161,25 @@ int#!#smallint
 2812#!#0
 ~~END~~
 
+EXEC @undeclared
+GO
+~~ERROR (Code: 137)~~
+
+~~ERROR (Message: "@undeclared" is not a known variable)~~
+
+BEGIN TRY EXEC('INSERT iet_all EXEC @undeclared') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH
+BEGIN TRY EXEC('INSERT iet_all EXEC @undeclared = iet_temp') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH
+GO
+~~START~~
+int#!#smallint
+137#!#0
+~~END~~
+
+~~START~~
+int#!#smallint
+137#!#0
+~~END~~
+
 -- another procedure each time, one of them calling itself
 CREATE PROCEDURE iet_rec @next sysname, @n int AS IF @n > 0 BEGIN DECLARE @m int = @n - 1; EXEC @next @next, @m; INSERT iet_log VALUES(@n, @next) END
 GO
