@@ -92,6 +92,7 @@
 #include "backend_parser/scanner.h"
 #include "hooks.h"
 #include "pltsql.h"
+#include "update_set.h"
 #include "pltsql_permissions.h"
 #include "pl_explain.h"
 #include "catalog.h"
@@ -2049,7 +2050,12 @@ handle_returning_qualifiers(Query *query, ReturningClause *returningClause, Pars
 		}
 	}
 	else if (command == CMD_UPDATE)
+	{
 		output_update_old_new(query, returningClause, pstate);
+		/* OUTPUT INTO: the UPDATE is in a common table expression */
+		if (pstate->parentParseState != NULL)
+			bbf_fold_assignments(returningClause, pstate->p_target_relation);
+	}
 }
 
 static void

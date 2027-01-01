@@ -173,6 +173,12 @@ static bool post_process_create_index(TSqlParser::Create_indexContext *ctx, PLts
 static bool post_process_create_database(TSqlParser::Create_databaseContext *ctx, PLtsql_stmt_execsql *stmt, TSqlParser::Ddl_statementContext *baseCtx);
 static bool post_process_create_type(TSqlParser::Create_typeContext *ctx, PLtsql_stmt_execsql *stmt, TSqlParser::Ddl_statementContext *baseCtx);
 static void post_process_table_source(TSqlParser::Table_source_itemContext *ctx, PLtsql_expr *expr, ParserRuleContext *baseCtx, List *column_name = NULL, bool is_freetext_predicate = false);
+static TSqlParser::Table_source_itemContext *target_item(TSqlParser::Ddl_objectContext *ddl, TSqlParser::Table_sourcesContext *from);
+static bool merge_cte_is_target(TSqlParser::With_expressionContext *we, TSqlParser::Ddl_objectContext *ddl);
+static std::string merge_id_text(TSqlParser::IdContext *id);
+static std::string merge_lc(const std::string &s);
+static std::string merge_render_sql(ParserRuleContext *c);
+static void merge_replace(size_t start, size_t stop, antlr4::Token *anyTok, const std::string &repl);
 static void post_process_declare_cursor_statement(PLtsql_stmt_decl_cursor *stmt, TSqlParser::Declare_cursorContext *ctx, tsqlBuilder &builder);
 static void post_process_declare_table_statement(PLtsql_stmt_decl_table *stmt, TSqlParser::Table_type_definitionContext *ctx);
 static bool check_freetext_predicate(TSqlParser::Search_conditionContext *ctx, List **column_name);
@@ -3833,14 +3839,9 @@ add_rewritten_query_fragment_for_select_expression(PLtsql_expr_query_mutator *mu
  * It also add appropriate cast around expression needed by sys.pltsql_assign_var to assign value to var.
  */
 static char *
-rewrite_assignment_expression(PLtsql_var *var, TSqlParser::ExpressionContext *ectx)
+variable_type_text(PLtsql_var *var)
 {
-	char *new_expr = NULL;
 	char *type_str = tsql_format_type_extended(var->datatype->typoid, var->datatype->atttypmod, FORMAT_TYPE_TYPEMOD_GIVEN);
-	PLtsql_expr *elem_expr = makeTsqlExpr(ectx, false);
-	PLtsql_expr_query_mutator expr_mutator(elem_expr, ectx);
-	add_rewritten_query_fragment_for_select_expression(&expr_mutator);
-	expr_mutator.run();
 
 	Assert(type_str);
 	/*
@@ -3853,12 +3854,21 @@ rewrite_assignment_expression(PLtsql_var *var, TSqlParser::ExpressionContext *ec
 		pfree(type_str);
 		type_str = tmp;
 	}
+	return type_str;
+}
 
-	new_expr = psprintf("cast((%s) as %s)",
-						elem_expr->query,
-						type_str);
+/* with an operation "@var" <op>, the type is that of its result: @i *= 1.5 is not @i * 2 */
+static char *
+rewrite_assignment_expression(PLtsql_var *var, TSqlParser::ExpressionContext *ectx, const std::string &operation = "")
+{
+	PLtsql_expr *elem_expr = makeTsqlExpr(ectx, false);
+	PLtsql_expr_query_mutator expr_mutator(elem_expr, ectx);
+	add_rewritten_query_fragment_for_select_expression(&expr_mutator);
+	expr_mutator.run();
 
-	return new_expr;
+	if (!operation.empty())
+		return psprintf("cast((%s (%s)) as %s)", operation.c_str(), elem_expr->query, variable_type_text(var));
+	return psprintf("cast((%s) as %s)", elem_expr->query, variable_type_text(var));
 }
 
 /*
@@ -4015,17 +4025,16 @@ static void process_query_specification(
 												::getFullText(elem->LOCAL_ID()).c_str()), getLineAndPos(elem));
 
 			/* 
-			 * Rewrite @var += expr to @var += sys.pltsql_assign_var(dno, "@var" + cast((expr) as type)).
+			 * Rewrite @var += expr to @var += sys.pltsql_assign_var(dno, cast(("@var" + (expr)) as type)).
 			 * Note that we only update expr with sys.pltsql_assign_var(dno, "@var" + (expr) here and
 			 * additional handling of assignment opetator will be done in process_execsql_destination_select
 			 * when we create target row.
 			 */
-			repl_text = psprintf("sys.pltsql_assign_var(%d, %s %s %s)",
+			repl_text = psprintf("sys.pltsql_assign_var(%d, %s)",
 									nse->itemno,
-									delimitIfAtAtUserVarName(::getFullText(elem->LOCAL_ID())).c_str(),
-									rewrite_assign_operator(anode),
 									rewrite_assignment_expression((PLtsql_var *) pltsql_Datums[nse->itemno],
-																	elem->expression()));
+																	elem->expression(),
+																	delimitIfAtAtUserVarName(::getFullText(elem->LOCAL_ID())) + " " + rewrite_assign_operator(anode)));
 
 			handle_local_ids_for_expression(elem->expression());
 			mutator->add(elem->expression()->start->getStartIndex(), ::getFullText(elem->expression()), std::string(repl_text));
@@ -7502,7 +7511,7 @@ create_select_target_row(const char *refname, size_t nfields, int lineno)
 }
 
 // Add target column to target row for assignment
-void add_assignment_target_field(PLtsql_row *target, antlr4::tree::TerminalNode *localId, size_t idx)
+void add_assignment_target_field(PLtsql_row *target, antlr4::tree::TerminalNode *localId, size_t idx, bool is_select = true)
 {
 	std::string targetText = getFullText(localId);
 	const char *nameLookup = downcase_truncate_identifier(targetText.c_str(), targetText.length(), true);
@@ -7522,7 +7531,7 @@ void add_assignment_target_field(PLtsql_row *target, antlr4::tree::TerminalNode 
 	// DECLARE @v=0; SELECT @v+=1, @v+=2;
 	// In tsql, @v will have 3 because @v+=1 and @v+=2 is executed sequentially. We cannot support this case.
 	for (size_t i=0; i<idx; ++i)
-		if (target->varnos[i] == nse->itemno)
+		if (is_select && target->varnos[i] == nse->itemno)
 			throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, format_errmsg("Babelfish does not support assignment to the same variable in SELECT. variable name: \"%s\"", targetText.c_str()), getLineAndPos(localId));
 }
 
@@ -7598,157 +7607,173 @@ void process_execsql_destination_select(TSqlParser::Select_statement_standaloneC
 		stmt->need_to_push_result = true;
 }
 
-void process_execsql_destination_update(TSqlParser::Update_statementContext *uctx, PLtsql_stmt_execsql *stmt)
+/* the operator of an assignment_operator, or null */
+static tree::TerminalNode *
+assign_operator_token(TSqlParser::Assignment_operatorContext *ao)
 {
-	/*
-	 * If UPDATE statement has SET to local varialbe, we will rewrite a query with RETURNING and set destination
-	 * i.e. "UPDATE t SET col=1, @var=2" => "UPDATE t SET col=1 RETURNING 2" and the result will be assigned to @var.
-	 */
-	size_t target_row_size = 0;
-	bool has_combined_variable_and_column_update = false;
-	for (auto elem : uctx->update_elem())
+	if (!ao) return nullptr;
+	if (ao->PLUS_ASSIGN()) return ao->PLUS_ASSIGN();
+	if (ao->MINUS_ASSIGN()) return ao->MINUS_ASSIGN();
+	if (ao->MULT_ASSIGN()) return ao->MULT_ASSIGN();
+	if (ao->DIV_ASSIGN()) return ao->DIV_ASSIGN();
+	if (ao->MOD_ASSIGN()) return ao->MOD_ASSIGN();
+	if (ao->AND_ASSIGN()) return ao->AND_ASSIGN();
+	if (ao->XOR_ASSIGN()) return ao->XOR_ASSIGN();
+	if (ao->OR_ASSIGN()) return ao->OR_ASSIGN();
+	return nullptr;
+}
+
+/* a form that is not supported: the error comes when the statement runs, so that the procedure can be created */
+static void
+refuse_at_run_time(PLtsql_stmt_execsql *stmt, const char *message)
+{
+	if (!stmt->refused)
+		stmt->refused = pstrdup(message);
+}
+
+/*
+ * The SET clause of an UPDATE with variables or compound assignments:
+ *
+ *	c += e			c = t.c + (e)
+ *	@v = e			RETURNING sys.pltsql_assign_var(@v, e)
+ *	@v += e			RETURNING sys.pltsql_assign_var(@v, "@v" + (e))
+ *	@v = c = e		c = e and RETURNING sys.pltsql_assign_var(@v, <new value of c>)
+ *
+ * With an OUTPUT clause the assignments are at the front of its list, and the
+ * analysis takes them out of it: see bbf_update_set_values.
+ *
+ * For each row SQL Server does all that assigns to a variable first, from the
+ * left to the right, @v = c = e included. The other columns are computed after
+ * that, wherever they are in the clause, with the last value of each variable:
+ * in b = @v, @v = a the column b gets a. All columns that are read have the
+ * values before the update. Here a column is computed before RETURNING is, so
+ * the analysis puts the value of @v there in its place, and makes the columns
+ * in RETURNING the old ones, except for those marked with sys.bbf_set_value:
+ * see bbf_update_set_values in update_set.c.
+ *
+ * read_as is what a column of the target is qualified with where it is read,
+ * and new_as where the new value is meant. base_column gives the name of the
+ * column to set, and prepares an expression.
+ */
+static void
+rewrite_update_set(TSqlParser::Update_statementContext *uctx, PLtsql_stmt_execsql *stmt,
+				   const std::string &read_as, const std::string &new_as,
+				   std::function<std::string(TSqlParser::Full_column_nameContext *)> base_column,
+				   std::function<void(TSqlParser::ExpressionContext *)> prepare)
+{
+	std::vector<TSqlParser::Update_elemContext *> elems = uctx->update_elem();
+	std::vector<std::string> set_items(elems.size());
+	std::string set_list;
+	std::string returning;
+	PLtsql_row *target = nullptr;
+	size_t		nvars = 0;
+	size_t		nret = 0;
+	bool		compound = false;
+
+	for (auto elem : elems)
 	{
 		if (elem->LOCAL_ID())
-		{
-			++target_row_size;
-			if (elem->full_column_name())
-				has_combined_variable_and_column_update = true;
-		}
+			++nvars;
+		if (elem->assignment_operator())
+			compound = true;
 	}
-
-	if (target_row_size == uctx->update_elem().size() && !has_combined_variable_and_column_update)
-	{
+	if (nvars == 0 && !compound && !prepare)
+		return;
+	if (nvars == elems.size() && std::none_of(elems.begin(), elems.end(), [] (TSqlParser::Update_elemContext *e) { return e->full_column_name(); }))
 		throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "UPDATE statement with variables without table update is not yet supported", getLineAndPos(uctx));
+	if (nvars > 0)
+		target = create_select_target_row("(select target)", nvars, getLineNo(uctx->SET()));
+	if (prepare)
+		for (auto elem : elems)
+			if (elem->expression() && (!elem->full_column_name() || elem->full_column_name()->column_name))
+				prepare(elem->expression());
+
+	for (size_t i = 0; i < elems.size(); ++i)
+	{
+		auto		elem = elems[i];
+		auto		col = elem->full_column_name();
+		auto		ex = elem->expression();
+		tree::TerminalNode *aop = assign_operator_token(elem->assignment_operator());
+
+		if (!ex || (col && !col->column_name))
+		{
+			/* column.method(...) */
+			set_items[i] = merge_render_sql(elem);
+			continue;
+		}
+
+		std::string text = merge_render_sql(ex);
+
+		if (col)
+		{
+			std::string column = base_column(col);
+
+			set_items[i] = column + " = ";
+			if (aop)
+				set_items[i] += (read_as.empty() ? "" : read_as + ".") + merge_id_text(col->column_name) + " " + rewrite_assign_operator(aop) + " (" + text + ")";
+			else
+				set_items[i] += text;
+			text = "sys.bbf_set_value(" + (new_as.empty() ? "" : new_as + ".") + column + ")";
+		}
+		if (!elem->LOCAL_ID())
+			continue;
+
+		std::string name = ::getFullText(elem->LOCAL_ID());
+
+		add_assignment_target_field(target, elem->LOCAL_ID(), nret, false);
+		/* SQL Server does not go from the left to the right here: @v keeps the value of the first one */
+		if (col && std::find(target->varnos, target->varnos + nret, target->varnos[nret]) != target->varnos + nret)
+			refuse_at_run_time(stmt, "An assignment to a variable and a column in the SET clause of UPDATE is not supported in Babelfish after another assignment to the same variable.");
+		if (target->varnos[nret] < 0 || target->varnos[nret] >= pltsql_nDatums)
+			throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, format_errmsg("\"%s\" is not a known variable", name.c_str()), getLineAndPos(elem));
+		if (!col && aop)
+			text = "\"" + name + "\" " + rewrite_assign_operator(aop) + " (" + text + ")";
+		returning += (nret ? ", " : "") + std::string("sys.pltsql_assign_var(") + std::to_string(target->varnos[nret]) +
+			", cast((" + text + ") as " + variable_type_text((PLtsql_var *) pltsql_Datums[target->varnos[nret]]) + "))";
+		++nret;
 	}
 
-	if (target_row_size > 0)
+	for (auto &item : set_items)
+		if (!item.empty())
+			set_list += (set_list.empty() ? "" : ", ") + item;
+	merge_replace(elems.front()->getStart()->getStartIndex(), elems.back()->getStop()->getStopIndex(), elems.front()->getStart(), set_list);
+
+	stmt->sets_variables = target != nullptr;
+	if (target && uctx->output_clause())
+		merge_insert_at(uctx->output_clause()->OUTPUT()->getSymbol()->getStopIndex() + 1, " " + returning + ",", uctx);
+	else if (target)
 	{
-		PLtsql_row *target = create_select_target_row("(select target)", target_row_size, getLineNo(uctx->SET()));
-		StringInfoData ds;
-		initStringInfo(&ds);
-		appendStringInfo(&ds, "RETURNING ");
-		size_t returning_col_cnt = 0;
-		bool comma_carry_over = false; /* true if the prev comma is already removed */
-
-		std::vector<TSqlParser::Update_elemContext *> elems = uctx->update_elem();
-		for (size_t i=0; i<elems.size(); ++i)
-		{
-			auto elem = elems[i];
-			if (elem->LOCAL_ID())
-			{
-				const char *nameStr = downcase_truncate_identifier(::getFullText(elem->LOCAL_ID()).c_str(), ::getFullText(elem->LOCAL_ID()).length(), true);
-				PLtsql_nsitem *nse = pltsql_ns_lookup(pltsql_ns_top(), false, nameStr, nullptr, nullptr, nullptr);
-				PLtsql_var *var = (PLtsql_var *) pltsql_Datums[nse->itemno];
-
-				add_assignment_target_field(target, elem->LOCAL_ID(), returning_col_cnt);
-
-				if (returning_col_cnt > 0)
-					appendStringInfo(&ds, ", ");
-				++returning_col_cnt;
-
-				if (elem->EQUAL(0) && elem->full_column_name())
-				{
-					/* "SET @a=col=expr" => "SET col=expr ... RETURNING sys.pltsql_assign_var(dno, cast(expr as type))" */
-					appendStringInfo(&ds, "sys.pltsql_assign_var(%d, %s)",
-										nse->itemno,
-										rewrite_assignment_expression(var, elem->expression()));
-
-					removeTokenStringFromQuery(stmt->sqlstmt, elem->LOCAL_ID(), uctx);
-					removeTokenStringFromQuery(stmt->sqlstmt, elem->EQUAL(0), uctx);
-				}
-				else if(elem->EQUAL(0) && elem->expression())
-				{
-					/* "SET @a=expr, col=expr2" => "SET col=expr2 ... RETURNING sys.pltsql_assign_var(dno, cast(expr as type))" */
-					appendStringInfo(&ds, "sys.pltsql_assign_var(%d, %s)",
-										nse->itemno,
-										rewrite_assignment_expression(var, elem->expression()));
-
-					handle_local_ids_for_expression(elem->expression());
-					removeTokenStringFromQuery(stmt->sqlstmt, elem->LOCAL_ID(), uctx);
-					removeTokenStringFromQuery(stmt->sqlstmt, elem->EQUAL(0), uctx);
-					removeCtxStringFromQuery(stmt->sqlstmt, elem->expression(), uctx);
-				}
-				else if(elem->assignment_operator() && elem->expression())
-				{
-					/* "SET @a+=expr, col=expr2" => "SET col=expr2 ... RETURNING sys.pltsql_assign_var(dno, "@var" + cast((expr) as type))" */
-					tree::TerminalNode *anode = nullptr;
-
-					if (elem->assignment_operator())
-					{
-						if (elem->assignment_operator()->PLUS_ASSIGN())
-							anode = elem->assignment_operator()->PLUS_ASSIGN();
-						else if (elem->assignment_operator()->MINUS_ASSIGN())
-							anode = elem->assignment_operator()->MINUS_ASSIGN();
-						else if (elem->assignment_operator()->MULT_ASSIGN())
-							anode = elem->assignment_operator()->MULT_ASSIGN();
-						else if (elem->assignment_operator()->DIV_ASSIGN())
-							anode = elem->assignment_operator()->DIV_ASSIGN();
-						else if (elem->assignment_operator()->MOD_ASSIGN())
-							anode = elem->assignment_operator()->MOD_ASSIGN();
-						else if (elem->assignment_operator()->AND_ASSIGN())
-							anode = elem->assignment_operator()->AND_ASSIGN();
-						else if (elem->assignment_operator()->XOR_ASSIGN())
-							anode = elem->assignment_operator()->XOR_ASSIGN();
-						else if (elem->assignment_operator()->OR_ASSIGN())
-							anode = elem->assignment_operator()->OR_ASSIGN();
-						else
-							Assert(0);
-					}
-					appendStringInfo(&ds, "sys.pltsql_assign_var(%d, %s %s %s)",
-										nse->itemno,
-										delimitIfAtAtUserVarName(::getFullText(elem->LOCAL_ID())).c_str(),
-										rewrite_assign_operator(anode),
-										rewrite_assignment_expression(var, elem->expression()));
-
-					handle_local_ids_for_expression(elem->expression());
-					removeTokenStringFromQuery(stmt->sqlstmt, elem->LOCAL_ID(), uctx);
-					removeCtxStringFromQuery(stmt->sqlstmt, elem->assignment_operator(), uctx);
-					removeCtxStringFromQuery(stmt->sqlstmt, elem->expression(), uctx);
-				}
-				else
-				{
-					/* Syntax error should already be handled. */
-					Assert(0);
-				}
-
-				// Conceptually we have to remove any nearest COMMA.
-				// But code is little bit dirty to handle some corner cases (the first few elems are removed or the last few elems are removed)
-				if ((i==0 || comma_carry_over) && i<uctx->COMMA().size())
-				{
-					/* we have to remove next COMMA because it is the first elem or the prev COMMA is already removed */
-					removeTokenStringFromQuery(stmt->sqlstmt, uctx->COMMA(i), uctx);
-					comma_carry_over = true;
-				}
-				else if (i-1<uctx->COMMA().size())
-				{
-					/* remove prev COMMA by default */
-					removeTokenStringFromQuery(stmt->sqlstmt, uctx->COMMA(i-1), uctx);
-				}
-
-			}
-			else
-				comma_carry_over = false;
-		}
-
-		/*
-		 * Should remove semi colon before appending RETURNING clause. Otherwise syntax
-		 * error will be thrown.
-		 */
+		/* a semicolon would come before RETURNING */
 		if (uctx->SEMI())
-		{
 			removeTokenStringFromQuery(stmt->sqlstmt, uctx->SEMI(), uctx);
-		}
 
 		pltsql_adddatum((PLtsql_datum *) target);
-
-		stmt->target = (PLtsql_variable *)target;
+		stmt->target = (PLtsql_variable *) target;
 		stmt->is_tsql_select_assign_stmt = true;
-
-		StringInfoData ds2;
-		initStringInfo(&ds2);
-		appendStringInfo(&ds2, "%s %s", stmt->sqlstmt->query, ds.data);
-		stmt->sqlstmt->query = pstrdup(ds2.data);
+		stmt->sqlstmt->query = psprintf("%s RETURNING %s", stmt->sqlstmt->query, returning.c_str());
 	}
+}
+
+void process_execsql_destination_update(TSqlParser::Update_statementContext *uctx, PLtsql_stmt_execsql *stmt)
+{
+	auto		ddl = uctx->ddl_object();
+
+	/* UPDATE of a common table expression: process_execsql_cte_dml */
+	if (!ddl || merge_cte_is_target(uctx->with_expression(), ddl))
+		return;
+
+	/* what the table is called in the statement */
+	std::string name;
+	auto		item = target_item(ddl, uctx->table_sources());
+
+	if (item && !item->as_table_alias().empty() && item->as_table_alias(0)->table_alias())
+		name = merge_id_text(item->as_table_alias(0)->table_alias()->id());
+	else if (ddl->full_object_name())
+		name = merge_id_text(ddl->full_object_name()->object_name);
+	/* a table variable has another name for the backend: its columns go without a qualifier */
+
+	rewrite_update_set(uctx, stmt, name, name,
+					   [] (TSqlParser::Full_column_nameContext *col) { return merge_id_text(col->column_name); }, nullptr);
 }
 
 void process_execsql_destination(TSqlParser::Dml_statementContext *ctx, PLtsql_stmt_execsql *stmt)
@@ -8997,40 +9022,14 @@ process_execsql_cte_dml(ParserRuleContext *dml, PLtsql_stmt_execsql *stmt, Parse
 	if (upd)
 	{
 		for (auto e : upd->update_elem())
-		{
-			auto col = e->full_column_name();
-
-			if (!col || e->LOCAL_ID() || !e->expression() || !col->column_name)
+			if (!e->expression() || (e->full_column_name() && !e->full_column_name()->column_name))
 				throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "Only assignments to columns of the common table expression are supported in its UPDATE.", getLineAndPos(e));
 
-			std::string base_col = merge_cte_base_column(*ct, merge_id_lc(col->column_name), col->column_name, col);
-
-			merge_replace(col->getStart()->getStartIndex(), col->getStop()->getStopIndex(), col->getStart(), base_col);
-			merge_cte_dml_refs(*ct, e->expression(), false);
-
-			if (e->assignment_operator())
-			{
-				/* col op= expr  ->  col = cte.col op (expr) */
-				auto ao = e->assignment_operator();
-				tree::TerminalNode *anode = nullptr;
-
-				if (ao->PLUS_ASSIGN()) anode = ao->PLUS_ASSIGN();
-				else if (ao->MINUS_ASSIGN()) anode = ao->MINUS_ASSIGN();
-				else if (ao->MULT_ASSIGN()) anode = ao->MULT_ASSIGN();
-				else if (ao->DIV_ASSIGN()) anode = ao->DIV_ASSIGN();
-				else if (ao->MOD_ASSIGN()) anode = ao->MOD_ASSIGN();
-				else if (ao->AND_ASSIGN()) anode = ao->AND_ASSIGN();
-				else if (ao->XOR_ASSIGN()) anode = ao->XOR_ASSIGN();
-				else if (ao->OR_ASSIGN()) anode = ao->OR_ASSIGN();
-				else
-					throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "Unsupported assignment operator.", getLineAndPos(e));
-
-				merge_replace_tok(anode, "= " + ct->tq + "." + merge_id_text(col->column_name) + " " + rewrite_assign_operator(anode) + " (");
-				merge_insert_at(e->expression()->getStop()->getStopIndex() + 1, ")", e);
-			}
-			if (!last || e->getStop()->getStopIndex() > last->getStop()->getStopIndex())
-				last = e;
-		}
+		rewrite_update_set(upd, stmt, ct->tq, "bbf_b",
+						   [&ct] (TSqlParser::Full_column_nameContext *col) { return merge_cte_base_column(*ct, merge_id_lc(col->column_name), col->column_name, col); },
+						   [&ct] (TSqlParser::ExpressionContext *ex) { merge_cte_dml_refs(*ct, ex, false); });
+		if (!last || upd->update_elem().back()->getStop()->getStopIndex() > last->getStop()->getStopIndex())
+			last = upd->update_elem().back();
 	}
 	if (oc)
 	{
@@ -9358,7 +9357,12 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 		{
 			TSqlParser::Full_column_nameContext *col = e->full_column_name();
 
-			if (!col || e->LOCAL_ID() || !e->expression())
+			if (e->LOCAL_ID())
+			{
+				refuse_at_run_time(stmt, "An assignment to a variable in the UPDATE action of MERGE is not supported in Babelfish.");
+				return;
+			}
+			if (!col || !e->expression())
 				throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "Only assignments to columns of the target are supported in the UPDATE action of MERGE.", getLineAndPos(e));
 			std::string cte_col_text;		/* the column of the table that the SET changes, for a CTE target */
 			if (!col->column_name)
@@ -9642,6 +9646,49 @@ static bool check_freetext_predicate(TSqlParser::Search_conditionContext *ctx, L
 		}
     	}
    	 return false;
+}
+
+/* the table of a FROM clause that an UPDATE or DELETE names as its target, or null */
+static TSqlParser::Table_source_itemContext *
+find_target_item(std::vector<TSqlParser::Table_source_itemContext *> items, const std::string &name_lc, bool by_alias)
+{
+	for (auto item : items)
+	{
+		if (!item->table_source_item().empty())
+		{
+			auto found = find_target_item(item->table_source_item(), name_lc, by_alias);
+
+			if (found)
+				return found;
+			continue;
+		}
+		if (!item->full_object_name() && !item->local_id())
+			continue;
+		if (by_alias)
+		{
+			if (!item->as_table_alias().empty() && item->as_table_alias(0)->table_alias() &&
+				merge_id_lc(item->as_table_alias(0)->table_alias()->id()) == name_lc)
+				return item;
+		}
+		else if ((item->full_object_name() && merge_id_lc(item->full_object_name()->object_name) == name_lc) ||
+				 (item->local_id() && merge_lc(::getFullText(item->local_id())) == name_lc))
+			return item;
+	}
+	return nullptr;
+}
+
+static TSqlParser::Table_source_itemContext *
+target_item(TSqlParser::Ddl_objectContext *ddl, TSqlParser::Table_sourcesContext *from)
+{
+	if (!ddl || !from)
+		return nullptr;
+
+	std::string name = ddl->full_object_name() ? merge_id_lc(ddl->full_object_name()->object_name) : merge_lc(::getFullText(ddl->local_id()));
+	TSqlParser::Table_source_itemContext *item = nullptr;
+
+	if (!ddl->full_object_name() || !ddl->full_object_name()->schema)
+		item = find_target_item(from->table_source_item(), name, true);
+	return item ? item : find_target_item(from->table_source_item(), name, false);
 }
 
 static void post_process_table_source(TSqlParser::Table_source_itemContext *ctx, PLtsql_expr *expr, ParserRuleContext *baseCtx, List *column_name, bool is_freetext_predicate)

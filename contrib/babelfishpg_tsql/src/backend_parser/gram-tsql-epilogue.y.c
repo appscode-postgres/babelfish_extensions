@@ -1515,6 +1515,7 @@ tsql_update_output_into_cte_transformation(WithClause *opt_with_clause, Node *op
 	ListCell   *lc;
 	Node	   *field1;
 	char	   *qualifier = NULL;
+	List	   *assignments;
 	List	   *output_list = NIL,
 			   *queue = NIL;
 	char	   *internal_ctename = NULL;
@@ -1535,7 +1536,8 @@ tsql_update_output_into_cte_transformation(WithClause *opt_with_clause, Node *op
 	u->limitCount = top_stmt->limitCount;
 	tsql_check_top_percent_support(top_stmt, "UPDATE", -1, yyscanner);
 	u->returningClause = makeNode(ReturningClause);
-	u->returningClause->exprs = get_transformed_output_list(tsql_output_clause);
+	assignments = bbf_take_assignments(&tsql_output_clause);
+	u->returningClause->exprs = list_concat(assignments, get_transformed_output_list(tsql_output_clause));
 	u->returningClause->options = NULL;
 	/*
 	 * The WITH clause goes to the outer INSERT below, with this statement as its

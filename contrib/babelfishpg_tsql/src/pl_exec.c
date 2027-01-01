@@ -4894,6 +4894,11 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 						  (strcmp(estate->func->fn_signature, "inline_code_block") != 0);
 	InsertExecIdentity exec_identity = {false, 0, 0, 0};
 
+	if (stmt->refused)
+		ereport(ERROR,
+				(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+				 errmsg("%s", stmt->refused)));
+
 	if (stmt->exec_sp &&
 		(stmt->exec_sp_name_dno < 0 ||
 		 names_sp_executesql(estate, stmt->exec_sp_name_dno)))
@@ -5057,7 +5062,7 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 		 * tsql_select_assign_stmt (select @a=1). with ANTLR=off, it is
 		 * handled in PLtsql_stmt_query_set.
 		 */
-		if (stmt->need_to_push_result || stmt->is_tsql_select_assign_stmt || ro_func)
+		if (stmt->need_to_push_result || (stmt->is_tsql_select_assign_stmt && !stmt->mod_stmt) || ro_func)
 			enable_txn_in_triggers = false;
 
 		if (enable_txn_in_triggers)
@@ -5094,6 +5099,18 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 				(void) set_config_option("synchronize_seqscans", "off", PGC_USERSET, PGC_S_SESSION, GUC_ACTION_SAVE, true, 0, false);
 			}
 			exec_lock_rows_first(estate, stmt);
+		}
+
+		/*
+		 * UPDATE t SET @v = ...: the parameters are the variables as they are
+		 * now, and bbf_variable_now gives those that change from row to row.
+		 */
+		if (stmt->sets_variables && paramLI != NULL)
+		{
+			MemoryContext oldcontext = MemoryContextSwitchTo(get_eval_mcontext(estate));
+
+			paramLI = copyParamList(paramLI);
+			MemoryContextSwitchTo(oldcontext);
 		}
 
 		if (stmt->is_merge_holdlock)

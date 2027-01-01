@@ -17,6 +17,7 @@
 #include "src/catalog.h"
 #include "src/multidb.h"
 #include "src/tsql_for/tsql_for.h"
+#include "src/update_set.h"
 
 #define MD5_HASH_LEN 32
 

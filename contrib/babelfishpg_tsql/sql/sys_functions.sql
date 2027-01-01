@@ -5301,6 +5301,18 @@ CREATE OR REPLACE FUNCTION sys.bbf_tid_locked(tid)
 RETURNS bool
 AS 'babelfishpg_tsql', 'bbf_tid_locked' LANGUAGE C VOLATILE STRICT PARALLEL UNSAFE;
 
+CREATE OR REPLACE FUNCTION sys.bbf_set_value(anyelement)
+RETURNS anyelement
+AS 'babelfishpg_tsql', 'bbf_set_value' LANGUAGE C STABLE;
+
+CREATE OR REPLACE FUNCTION sys.bbf_variable_now(pg_catalog.int4, anyelement)
+RETURNS anyelement
+AS 'babelfishpg_tsql', 'bbf_variable_now' LANGUAGE C STABLE;
+
+CREATE OR REPLACE FUNCTION sys.bbf_assigned(VARIADIC "any")
+RETURNS boolean
+AS 'babelfishpg_tsql', 'bbf_assigned' LANGUAGE C VOLATILE;
+
 /* Guards of the UPDATE, DELETE and MERGE of a common table expression: see bbf_tid_current in pltsql_utils.c */
 CREATE OR REPLACE FUNCTION sys.bbf_tid_current(tid, tid)
 RETURNS boolean

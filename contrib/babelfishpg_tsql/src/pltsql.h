@@ -1243,6 +1243,9 @@ typedef struct PLtsql_stmt_execsql
 								 * rows in (TOP, and the statement cannot be
 								 * limited to the locked rows): scans do not
 								 * synchronize while the statement runs */
+	bool		sets_variables;	/* UPDATE t SET @v = ... */
+	char	   *refused;		/* a form that is not supported: the message of the
+								 * error that the statement raises when it runs */
 } PLtsql_stmt_execsql;
 
 /* Stands for the procedure name in the text of an INSERT ... EXEC @name */

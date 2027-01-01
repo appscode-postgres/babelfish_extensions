@@ -121,6 +121,7 @@ extern const char *ATTOPTION_BBF_ORIGINAL_NAME;
 #include "pltsql_partition.h"
 #include "pltsql_permissions.h"
 #include "pl_explain.h"
+#include "update_set.h"
 #include "table_variable_mvcc.h"
 
 #include "access/xact.h"
@@ -1709,6 +1710,7 @@ pltsql_post_parse_analyze(ParseState *pstate, Query *query, JumbleState *jstate)
 
 	(void) mark_outside_view((Query*) query);
 	checkForJsonAuto(query);
+	bbf_update_set_values(query);
 
 	if (query->commandType == CMD_INSERT)
 	{
