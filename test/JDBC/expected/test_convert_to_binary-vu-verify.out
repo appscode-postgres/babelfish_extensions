@@ -433,9 +433,10 @@ BEGIN CATCH
         ERROR_MESSAGE() as ErrorMessage;
 END CATCH;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: Error converting data type varchar to binary.)~~
+~~START~~
+varchar#!#nvarchar
+Test 31: Invalid hex style 1 error#!#Error converting data type varchar to binary.
+~~END~~
 
 
 -- Test Case 32: 0x prefix with style 2 error
@@ -448,9 +449,10 @@ BEGIN CATCH
         ERROR_MESSAGE() as ErrorMessage;
 END CATCH;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: Error converting data type varchar to binary.)~~
+~~START~~
+varchar#!#nvarchar
+Test 32: 0x prefix with style 2 error#!#Error converting data type varchar to binary.
+~~END~~
 
 
 -- Test Case 33: View DocumentBinaryInfo

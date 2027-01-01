@@ -942,7 +942,7 @@ SELECT babel_5059_f24(CAST('BinaryData' AS VARBINARY(MAX)));
 GO
 ~~START~~
 varchar
-BinaryData
+42696E61727944617461
 ~~END~~
 
 
@@ -978,7 +978,7 @@ SELECT babel_5059_f28(CAST('BinaryData' AS VARBINARY(MAX)), 'TextData');
 GO
 ~~START~~
 varchar
-BinaryData TextData
+42696E61727944617461 TextData
 ~~END~~
 
 
@@ -1005,7 +1005,7 @@ SELECT babel_5059_f31(CAST('BinaryData' AS VARBINARY(20)));
 GO
 ~~START~~
 varchar
-BinaryData
+42696E61727944617461
 ~~END~~
 
 
