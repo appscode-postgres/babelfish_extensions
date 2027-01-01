@@ -1,0 +1,164 @@
+
+-- psql
+-- Statements in a loop must not accumulate memory in the batch's SPI Proc
+-- context. set_search_path_for_pltsql_stmt() used to leave a copy of the search
+-- path behind per executed statement (~200 bytes per WHILE iteration until the
+-- batch ended); TRY blocks, EXEC and cursor statements left smaller leaks.
+-- Each check reads the context size in the same batch after the loop. The
+-- thresholds are far above what a healthy batch holds (tens of KB) and far
+-- below what N iterations of the old leaks add up to (tens of MB).
+GRANT pg_read_all_stats TO master_dbo;
+GO
+
+-- tsql
+CREATE TABLE babel_loop_mem_t1(id INT PRIMARY KEY);
+INSERT INTO babel_loop_mem_t1 VALUES (1), (2), (3);
+GO
+~~ROW COUNT: 3~~
+
+
+CREATE PROCEDURE babel_loop_mem_noop @a INT AS BEGIN DECLARE @x INT = @a; END;
+GO
+
+CREATE PROCEDURE babel_loop_mem_inside_proc AS
+BEGIN
+    DECLARE @i INT = 0;
+    WHILE @i < 100000 SET @i += 1;
+    SELECT CASE WHEN max(total_bytes) < 1048576 THEN 'ok' ELSE 'leak' END
+    FROM pg_catalog.pg_backend_memory_contexts WHERE name = 'SPI Proc';
+END;
+GO
+
+-- plain WHILE
+DECLARE @i BIGINT = 0;
+WHILE @i < 100000 SET @i += 1;
+SELECT CASE WHEN max(total_bytes) < 1048576 THEN 'ok' ELSE 'leak' END
+FROM pg_catalog.pg_backend_memory_contexts WHERE name = 'SPI Proc';
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- WHILE with BEGIN/END and IF/CONTINUE/BREAK
+DECLARE @i INT = 0;
+WHILE 1 = 1
+BEGIN
+    SET @i += 1;
+    IF @i % 2 = 0 CONTINUE;
+    IF @i >= 100000 BREAK;
+END
+SELECT CASE WHEN max(total_bytes) < 1048576 THEN 'ok' ELSE 'leak' END
+FROM pg_catalog.pg_backend_memory_contexts WHERE name = 'SPI Proc';
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- GOTO loop
+DECLARE @i INT = 0;
+lbl: SET @i += 1;
+IF @i < 100000 GOTO lbl;
+SELECT CASE WHEN max(total_bytes) < 1048576 THEN 'ok' ELSE 'leak' END
+FROM pg_catalog.pg_backend_memory_contexts WHERE name = 'SPI Proc';
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- inside a stored procedure
+EXEC babel_loop_mem_inside_proc;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- SELECT @x = ... and string concatenation
+DECLARE @i INT = 0, @x INT, @s VARCHAR(50);
+WHILE @i < 50000
+BEGIN
+    SELECT @x = id FROM babel_loop_mem_t1 WHERE id = 2;
+    SET @s = 'a' + CAST(@i AS VARCHAR(20));
+    SET @i += 1;
+END
+SELECT CASE WHEN max(total_bytes) < 1048576 THEN 'ok' ELSE 'leak' END
+FROM pg_catalog.pg_backend_memory_contexts WHERE name = 'SPI Proc';
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- TRY/CATCH that finishes without an error
+DECLARE @i INT = 0;
+WHILE @i < 50000
+BEGIN
+    BEGIN TRY SET @i += 1 END TRY
+    BEGIN CATCH SET @i += 1 END CATCH
+END
+SELECT CASE WHEN max(total_bytes) < 1048576 THEN 'ok' ELSE 'leak' END
+FROM pg_catalog.pg_backend_memory_contexts WHERE name = 'SPI Proc';
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- EXEC of a procedure
+DECLARE @i INT = 0;
+WHILE @i < 50000
+BEGIN
+    EXEC babel_loop_mem_noop @i;
+    SET @i += 1;
+END
+SELECT CASE WHEN max(total_bytes) < 1048576 THEN 'ok' ELSE 'leak' END
+FROM pg_catalog.pg_backend_memory_contexts WHERE name = 'SPI Proc';
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- cursor FETCH loop
+DECLARE @i INT = 0, @a INT;
+DECLARE c CURSOR FOR SELECT id FROM babel_loop_mem_t1;
+OPEN c;
+WHILE @i < 50000
+BEGIN
+    FETCH NEXT FROM c INTO @a;
+    IF @@FETCH_STATUS <> 0
+    BEGIN
+        CLOSE c;
+        OPEN c;
+    END
+    SET @i += 1;
+END
+CLOSE c;
+DEALLOCATE c;
+SELECT CASE WHEN max(total_bytes) < 1048576 THEN 'ok' ELSE 'leak' END
+FROM pg_catalog.pg_backend_memory_contexts WHERE name = 'SPI Proc';
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+DROP PROCEDURE babel_loop_mem_inside_proc;
+DROP PROCEDURE babel_loop_mem_noop;
+DROP TABLE babel_loop_mem_t1;
+GO
+
+-- psql
+REVOKE pg_read_all_stats FROM master_dbo;
+GO

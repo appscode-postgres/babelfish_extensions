@@ -961,6 +961,7 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 			char	  **argnames;
 			char	   *argmodes;
 			char	   *parammodes;
+			MemoryContext arginfo_cxt;
 			MemoryContext oldcontext;
 			PLtsql_row *row;
 			int			nfields;
@@ -1004,8 +1005,13 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 			/*
 			 * Get the argument names and modes, too
 			 */
+			arginfo_cxt = AllocSetContextCreate(CurrentMemoryContext,
+												"EXEC argument info",
+												ALLOCSET_SMALL_SIZES);
+			oldcontext = MemoryContextSwitchTo(arginfo_cxt);
 			get_func_arg_info(func_tuple, &argtypes, &argnames, &argmodes);
 			get_param_mode(stmt->params, stmt->paramno, &parammodes);
+			MemoryContextSwitchTo(oldcontext);
 
 			ReleaseSysCache(func_tuple);
 			
@@ -1146,6 +1152,15 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 				}
 				i++;
 			}
+
+			/*
+			 * Everything get_func_arg_info() and get_param_mode() returned, and
+			 * the detoasted and deconstructed copies they make on the way, sit
+			 * in the calling context, which lives as long as the batch, so an
+			 * EXEC inside a loop grew it on every call.  Nothing below keeps a
+			 * pointer into them.
+			 */
+			MemoryContextDelete(arginfo_cxt);
 
 			row->nfields = nfields;
 
