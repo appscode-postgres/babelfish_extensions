@@ -91,6 +91,7 @@
  * Caution: these must be specified in decimal to be processed by
  * 			contrib/babelfishpg_tsql/sql/datatype.sql
  */
+#define TDS_TYPE_NULL			31	/* 0x1F, NULLTYPE: no value bytes follow */
 #define TDS_TYPE_TEXT			35	/* 0x23 */
 #define TDS_TYPE_UNIQUEIDENTIFIER	36	/* 0x24 */
 #define TDS_TYPE_INTEGER		38	/* 0x26 */

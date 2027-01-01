@@ -1582,6 +1582,24 @@ ReadParameters(TDSRequestSP request, uint64_t offset, StringInfo message, int *p
 					}
 				}
 				break;
+			case TDS_TYPE_NULL:
+				{
+					/*
+					 * NULLTYPE (MS-TDS 2.2.5.4.1) is a fixed-length type with
+					 * no value bytes: an untyped NULL, which drivers such as
+					 * go-mssqldb send for a nil argument.  SQL Server types an
+					 * untyped NULL as int (SELECT NULL returns int), so it is
+					 * read as a NULL INTN(4).  It is never anything but NULL.
+					 */
+					tdsType = TDS_TYPE_INTEGER;
+					temp->type = TDS_TYPE_INTEGER;
+					temp->maxLen = TDS_MAXLEN_INT;
+					temp->len = 0;
+					temp->isNull = true;
+					temp->dataOffset = offset;
+					SetColMetadataForFixedType(&temp->paramMeta, TDS_TYPE_INTEGER, TDS_MAXLEN_INT);
+				}
+				break;
 			case TDS_TYPE_BIT:
 			case TDS_TYPE_INTEGER:
 			case TDS_TYPE_FLOAT:
