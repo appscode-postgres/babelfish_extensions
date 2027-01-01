@@ -18,6 +18,7 @@
 
 extern bool bbf_is_columnstore_request(IndexStmt *stmt);
 extern void bbf_prepare_columnstore_index(IndexStmt *stmt);
+extern Oid bbf_find_existing_index(IndexStmt *stmt, Oid relid);
 extern List *bbf_extract_inline_indexes(CreateStmt *stmt);
 extern bool bbf_table_has_columnstore_index(Oid relid);
 extern bool bbf_is_columnstore_index(Oid indexid);

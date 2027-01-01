@@ -159,8 +159,8 @@ bbf_extract_inline_indexes(CreateStmt *stmt)
 }
 
 /* DROP_EXISTING = ON: drop the index of the same name, if there is one */
-static Oid
-find_existing_index(IndexStmt *stmt, Oid relid)
+Oid
+bbf_find_existing_index(IndexStmt *stmt, Oid relid)
 {
 	char	   *name = construct_unique_index_name(stmt->idxname, stmt->relation->relname);
 	Oid			indexid = get_relname_relid(name, get_rel_namespace(relid));
@@ -185,7 +185,7 @@ find_existing_index(IndexStmt *stmt, Oid relid)
 	if (OidIsValid(get_index_constraint(indexid)))
 		ereport(ERROR,
 				(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
-				 errmsg("index \"%s\" enforces a constraint and cannot be replaced by a columnstore index",
+				 errmsg("index \"%s\" enforces a constraint and cannot be replaced",
 						stmt->idxname)));
 
 	return indexid;
@@ -257,7 +257,7 @@ bbf_prepare_columnstore_index(IndexStmt *stmt)
 	}
 
 	if (drop_existing)
-		existing = find_existing_index(stmt, relid);
+		existing = bbf_find_existing_index(stmt, relid);
 
 	if (clustered && table_has_columnstore_index(relid, "clustered", existing))
 		ereport(ERROR,
