@@ -2466,4 +2466,16 @@ extern Datum execute_call_insert_exec_retval;
 /* INSERT ... EXEC procedure: its plan, until the call handler picks it up */
 extern CachedPlanSource *pltsql_insert_exec_plan;
 
+/* Explicit values an INSERT ... EXEC has for the identity column */
+typedef struct InsertExecIdentity
+{
+	bool		valid;
+	int64		min;
+	int64		max;
+	int64		last;
+} InsertExecIdentity;
+
+extern InsertExecIdentity insert_exec_identity;
+extern Oid	pltsql_insert_target_table(Relation rel, List **attrnos);
+
 #endif							/* PLTSQL_H */

@@ -470,7 +470,7 @@ static char *format_expr_params(PLtsql_execstate *estate,
 								const PLtsql_expr *expr);
 static char *format_preparedparamsdata(PLtsql_execstate *estate,
 									   const PreparedParamsData *ppd);
-static void pltsql_update_identity_insert_sequence(PLtsql_expr *expr);
+static void pltsql_update_identity_insert_sequence(PLtsql_expr *expr, InsertExecIdentity *given);
 
 static void pltsql_clean_table_variables(PLtsql_execstate *estate, PLtsql_function *func);
 
@@ -4855,6 +4855,7 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 	bool		ro_func = (estate->func->fn_prokind == PROKIND_FUNCTION) &&
 						  (estate->func->fn_is_trigger == PLTSQL_NOT_TRIGGER) &&
 						  (strcmp(estate->func->fn_signature, "inline_code_block") != 0);
+	InsertExecIdentity exec_identity = {false, 0, 0, 0};
 
 	if (stmt->exec_sp &&
 		(stmt->exec_sp_name_dno < 0 ||
@@ -5058,6 +5059,7 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 			ResourceOwner oldowner = CurrentResourceOwner;
 			ResourceOwner owner = ResourceOwnerCreate(oldowner, "INSERT EXEC");
 
+			insert_exec_identity.valid = false;
 			CurrentResourceOwner = owner;
 			PG_TRY(2);
 			{
@@ -5076,6 +5078,7 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 			ResourceOwnerRelease(owner, RESOURCE_RELEASE_LOCKS, true, false);
 			ResourceOwnerRelease(owner, RESOURCE_RELEASE_AFTER_LOCKS, false, false);
 			ResourceOwnerDelete(owner);
+			exec_identity = insert_exec_identity;
 		}
 		else
 			rc = SPI_execute_plan_with_paramlist(expr->plan, paramLI,
@@ -5291,7 +5294,7 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 		}
 
 		/* If query affects IDENTITY_INSERT relation then update sequence */
-		pltsql_update_identity_insert_sequence(expr);
+		pltsql_update_identity_insert_sequence(expr, stmt->insert_exec ? &exec_identity : NULL);
 
 		/* Expect SPI_tuptable to be NULL else complain */
 		if (SPI_tuptable != NULL)
@@ -5683,7 +5686,7 @@ exec_fmtonly(PLtsql_execstate *estate,
 
 #define NUM_SETVAL_QUERY_PARAMS 4
 static void
-pltsql_update_identity_insert_sequence(PLtsql_expr *expr)
+pltsql_update_identity_insert_sequence(PLtsql_expr *expr, InsertExecIdentity *given)
 {
 	if (tsql_identity_insert.valid)
 	{
@@ -5716,6 +5719,10 @@ pltsql_update_identity_insert_sequence(PLtsql_expr *expr)
 			if (is_called)
 				break;
 		}
+
+		/* INSERT ... EXEC returns no rows; the values are in given. */
+		if (given)
+			is_called = given->valid;
 
 		if (is_called)
 		{
@@ -5799,9 +5806,9 @@ pltsql_update_identity_insert_sequence(PLtsql_expr *expr)
 						 errmsg("IDENTITY column not found")));
 
 			/* Check that the tuple table is not empty */
-			if (tuptable != NULL && n_processed > 0)
+			if (given || (tuptable != NULL && n_processed > 0))
 			{
-				TupleDesc	tupdesc_ret = tuptable->tupdesc;
+				TupleDesc	tupdesc_ret = given ? tupdesc : tuptable->tupdesc;
 
 				/* Obtain the user identity column */
 				for (attnum = 0; attnum < tupdesc_ret->natts; attnum++)
@@ -5819,7 +5826,13 @@ pltsql_update_identity_insert_sequence(PLtsql_expr *expr)
 						ListCell   *seq_lc;
 						List	   *seq_options;
 
-						for (tup_idx = 0; tup_idx < n_processed; tup_idx++)
+						if (given)
+						{
+							min_identity = given->min;
+							max_identity = given->max;
+							last_identity = given->last;
+						}
+						else for (tup_idx = 0; tup_idx < n_processed; tup_idx++)
 						{
 							bool		isnull;
 							HeapTuple	tuple = tuptable->vals[tup_idx];

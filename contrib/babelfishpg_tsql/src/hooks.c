@@ -3912,6 +3912,48 @@ pre_transform_insert(ParseState *pstate, InsertStmt *stmt, Query *query)
 
 	if (stmt->withClause)
 		modify_insert_stmt(stmt, RelationGetRelid(pstate->p_target_relation));
+
+	/*
+	 * INSERT view EXEC without a column list leaves out the identity and the
+	 * computed columns of the table, as it does for a table.
+	 */
+	if (stmt->execStmt && stmt->cols == NIL &&
+		pstate->p_target_relation->rd_rel->relkind == RELKIND_VIEW)
+	{
+		TupleDesc	viewdesc = RelationGetDescr(pstate->p_target_relation);
+		List	   *attrnos = NIL;
+		Oid			relid;
+		ListCell   *lc;
+		int			i;
+
+		for (i = 1; i <= viewdesc->natts; i++)
+			attrnos = lappend_int(attrnos, i);
+		relid = pltsql_insert_target_table(pstate->p_target_relation, &attrnos);
+
+		if (OidIsValid(relid) && relid != RelationGetRelid(pstate->p_target_relation))
+		{
+			Relation	table = table_open(relid, AccessShareLock);
+
+			foreach(lc, attrnos)
+			{
+				ResTarget  *col;
+
+				if (lfirst_int(lc) > 0)
+				{
+					Form_pg_attribute attr = TupleDescAttr(RelationGetDescr(table), lfirst_int(lc) - 1);
+
+					if (attr->attidentity || attr->attgenerated)
+						continue;
+				}
+				col = makeNode(ResTarget);
+				col->name = pstrdup(NameStr(TupleDescAttr(viewdesc, foreach_current_index(lc))->attname));
+				col->name_location = -1;
+				col->location = -1;
+				stmt->cols = lappend(stmt->cols, col);
+			}
+			table_close(table, AccessShareLock);
+		}
+	}
 }
 
 /*

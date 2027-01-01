@@ -1133,6 +1133,149 @@ pltsql_pre_parse_analyze(ParseState *pstate, RawStmt *parseTree)
 	}
 }
 
+/*
+ * The table whose rows an INSERT into rel stores: rel itself or, for a view,
+ * the table below it.  attrnos, columns of rel, become columns of that table,
+ * or 0 if the view computes them.  A view with an INSTEAD OF trigger is its
+ * own table.  InvalidOid if nothing can be inserted into the view.
+ */
+Oid
+pltsql_insert_target_table(Relation rel, List **attrnos)
+{
+	Oid			relid = RelationGetRelid(rel);
+
+	*attrnos = list_copy(*attrnos);
+
+	while (get_rel_relkind(relid) == RELKIND_VIEW)
+	{
+		Relation	view = table_open(relid, AccessShareLock);
+		TriggerDesc *trigger = view->trigdesc;
+		Query	   *query;
+		RangeTblRef *ref;
+		RangeTblEntry *rte;
+		ListCell   *lc;
+
+		if (trigger && (trigger->trig_insert_instead_row ||
+						trigger->trig_insert_instead_statement))
+		{
+			table_close(view, NoLock);
+			break;
+		}
+
+		query = get_view_query(view);
+		if (list_length(query->jointree->fromlist) != 1 ||
+			!IsA(linitial(query->jointree->fromlist), RangeTblRef))
+		{
+			table_close(view, NoLock);
+			return InvalidOid;
+		}
+		ref = linitial_node(RangeTblRef, query->jointree->fromlist);
+		rte = rt_fetch(ref->rtindex, query->rtable);
+		if (rte->rtekind != RTE_RELATION)
+		{
+			table_close(view, NoLock);
+			return InvalidOid;
+		}
+
+		foreach(lc, *attrnos)
+		{
+			TargetEntry *tle;
+			Var		   *var;
+
+			if (lfirst_int(lc) <= 0)
+				continue;
+			tle = get_tle_by_resno(query->targetList, lfirst_int(lc));
+			var = tle ? (Var *) tle->expr : NULL;
+			if (var && IsA(var, Var) && var->varno == ref->rtindex && var->varattno > 0)
+				lfirst_int(lc) = var->varattno;
+			else
+				lfirst_int(lc) = 0;
+		}
+
+		relid = rte->relid;
+		table_close(view, NoLock);
+	}
+
+	return relid;
+}
+
+/*
+ * The engine inserts the rows of an INSERT ... EXEC without looking at the
+ * column list, so check it here as the parser does for other INSERTs, and let
+ * the columns of a view name those of the table.
+ */
+static void
+check_insert_exec_columns(Relation rel, Node *exec)
+{
+	Oid		   *relation;
+	List	  **attrnos;
+	List	   *columns;
+	Relation	table;
+	Oid			relid;
+	bool		has_ident = false;
+	ListCell   *lc;
+
+	if (IsA(exec, CallStmt))
+	{
+		relation = &((CallStmt *) exec)->relation;
+		attrnos = &((CallStmt *) exec)->attrnos;
+	}
+	else if (IsA(exec, DoStmt))
+	{
+		relation = &((DoStmt *) exec)->relation;
+		attrnos = &((DoStmt *) exec)->attrnos;
+	}
+	else
+		return;
+
+	columns = *attrnos;
+	relid = pltsql_insert_target_table(rel, &columns);
+	if (!OidIsValid(relid))
+		return;					/* the rewriter will say why */
+
+	table = table_open(relid, AccessShareLock);
+	foreach(lc, columns)
+	{
+		Form_pg_attribute attr;
+
+		if (lfirst_int(lc) <= 0)
+			ereport(ERROR,
+					(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+					 errmsg("Insert of view '%s' failed because it contains a derived or constant field.",
+							RelationGetRelationName(rel))));
+
+		attr = TupleDescAttr(RelationGetDescr(table), lfirst_int(lc) - 1);
+		if (attr->attidentity)
+		{
+			has_ident = true;
+			if (!tsql_identity_insert.valid || tsql_identity_insert.rel_oid != relid)
+				ereport(ERROR,
+						(errcode(ERRCODE_GENERATED_ALWAYS),
+						 errmsg("Cannot insert explicit value for identity column in table '%s' when IDENTITY_INSERT is set to OFF.",
+								RelationGetRelationName(table))));
+		}
+		if (attr->attgenerated)
+			ereport(ERROR,
+					(errcode(ERRCODE_GENERATED_ALWAYS),
+					 errmsg("The column \"%s\" cannot be modified because it is a computed column.",
+							NameStr(attr->attname))));
+		if ((*common_utility_plugin_ptr->is_tsql_rowversion_or_timestamp_datatype) (attr->atttypid))
+			ereport(ERROR,
+					(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+					 errmsg("Cannot insert an explicit value into a timestamp column.")));
+	}
+
+	if (tsql_identity_insert.valid && tsql_identity_insert.rel_oid == relid && !has_ident)
+		ereport(ERROR,
+				(errcode(ERRCODE_UNDEFINED_COLUMN),
+				 errmsg("Explicit value must be specified for identity column in table '%s' when IDENTITY_INSERT is set to ON",
+						RelationGetRelationName(table))));
+	table_close(table, NoLock);
+
+	*relation = relid;
+	*attrnos = columns;
+}
+
 static void
 pltsql_post_parse_analyze(ParseState *pstate, Query *query, JumbleState *jstate)
 {
@@ -1179,8 +1322,11 @@ pltsql_post_parse_analyze(ParseState *pstate, Query *query, JumbleState *jstate)
 			}
 		}
 
+		if (query->utilityStmt)
+			check_insert_exec_columns(pstate->p_target_relation, query->utilityStmt);
+
 		/* Set to override value if IDENTITY_INSERT */
-		if (tsql_identity_insert.valid)
+		else if (tsql_identity_insert.valid)
 		{
 			Oid			schema_oid = RelationGetNamespace(pstate->p_target_relation);
 			char	   *rel_name = RelationGetRelationName(pstate->p_target_relation);
@@ -6667,6 +6813,38 @@ pltsql_call_handler(PG_FUNCTION_ARGS)
 	return retval;
 }
 
+/* See pltsql_update_identity_insert_sequence() */
+InsertExecIdentity insert_exec_identity;
+
+static void
+note_identity(Datum value, Oid type)
+{
+	InsertExecIdentity *given = &insert_exec_identity;
+
+	switch (type)
+	{
+		case INT2OID:
+			given->last = DatumGetInt16(value);
+			break;
+		case INT4OID:
+			given->last = DatumGetInt32(value);
+			break;
+		case INT8OID:
+			given->last = DatumGetInt64(value);
+			break;
+		case NUMERICOID:
+			given->last = DatumGetInt64(DirectFunctionCall1(numeric_int8, value));
+			break;
+		default:
+			return;
+	}
+	if (!given->valid || given->last < given->min)
+		given->min = given->last;
+	if (!given->valid || given->last > given->max)
+		given->max = given->last;
+	given->valid = true;
+}
+
 /*
  * Rows of an INSERT ... EXEC, as the INSERT wants them.
  *
@@ -6682,6 +6860,7 @@ map_insert_exec_rows(Tuplestorestate *rows, Oid relid, List *attrnos, TupleDesc 
 	Relation	rel = table_open(relid, AccessShareLock);
 	TupleDesc	tabledesc = CreateTupleDescCopy(RelationGetDescr(rel));
 	TupleDesc	indesc = CreateTemplateTupleDesc(list_length(attrnos));
+	int			identity = -1;	/* its index, if the rows have it */
 	bool		complete = list_length(attrnos) == tabledesc->natts;
 	ExprState **defaults;
 	bool	   *given;
@@ -6697,12 +6876,14 @@ map_insert_exec_rows(Tuplestorestate *rows, Oid relid, List *attrnos, TupleDesc 
 	{
 		i++;
 		TupleDescCopyEntry(indesc, i, RelationGetDescr(rel), lfirst_int(lc));
+		if (TupleDescAttr(RelationGetDescr(rel), lfirst_int(lc) - 1)->attidentity)
+			identity = lfirst_int(lc) - 1;
 		if (lfirst_int(lc) != i)
 			complete = false;
 	}
 
 	*rowdesc = tabledesc;
-	if (complete)
+	if (complete && identity < 0)
 	{
 		table_close(rel, NoLock);
 		return rows;
@@ -6754,6 +6935,9 @@ map_insert_exec_rows(Tuplestorestate *rows, Oid relid, List *attrnos, TupleDesc 
 			out->tts_isnull[lfirst_int(lc) - 1] = in->tts_isnull[i];
 			i++;
 		}
+		if (identity >= 0 && !out->tts_isnull[identity])
+			note_identity(out->tts_values[identity],
+						  getBaseType(TupleDescAttr(tabledesc, identity)->atttypid));
 		ExecStoreVirtualTuple(out);
 		tuplestore_puttupleslot(result, out);
 	}
