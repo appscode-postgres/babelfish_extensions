@@ -497,8 +497,23 @@ rewrite_object_refs(Node *stmt)
 		case T_AlterFunctionStmt:
 			{
 				AlterFunctionStmt *alter_func = (AlterFunctionStmt *) stmt;
+				ListCell   *cell;
 
 				rewrite_objectwithargs(alter_func->func);
+
+				/*
+				 * ALTER PROCEDURE takes the new parameters from objfuncargs
+				 * and creates the procedure with them: their types need the
+				 * same rewrite as those of CREATE PROCEDURE (a table type
+				 * parameter [dbo].[t] would not be found otherwise).
+				 */
+				foreach(cell, alter_func->func->objfuncargs)
+				{
+					FunctionParameter *p = (FunctionParameter *) lfirst(cell);
+
+					p->argType->names = rewrite_plain_name(p->argType->names);
+					rewrite_relation_walker(p->defexpr, (void *) NULL);
+				}
 				break;
 			}
 		case T_RenameStmt:
