@@ -1296,6 +1296,25 @@ inner join pg_catalog.pg_type pt on st.user_type_id = pt.oid
 where is_table_type = 1;
 GRANT SELECT ON sys.table_types TO PUBLIC;
 
+/*
+ * SQL Server writes the definition of a default in parentheses, and twice for
+ * a numeric constant: ((5)), ('x'), (getdate()).  Do that for numeric and
+ * string literals; any other expression is reported as the backend prints it.
+ */
+CREATE OR REPLACE FUNCTION sys.babelfish_default_definition(expr pg_catalog.text)
+RETURNS pg_catalog.text
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS
+$$
+  SELECT CASE
+    WHEN expr ~ '^-?[0-9]+(\.[0-9]+)?$' THEN '((' || expr || '))'
+    WHEN expr ~ '^N?''([^'']|'''')*''$' THEN '(' || expr || ')'
+    /* a negative constant comes out of the backend as CAST('-1' AS int) */
+    WHEN expr ~ '^CAST\(''-?[0-9]+(\.[0-9]+)?'' AS [A-Za-z0-9_(), ]+\)$' THEN '((' || pg_catalog.regexp_replace(expr, '^CAST\(''(-?[0-9.]+)''.*$', '\1') || '))'
+    ELSE expr
+  END
+$$;
+GRANT EXECUTE ON FUNCTION sys.babelfish_default_definition(pg_catalog.text) TO PUBLIC;
+
 create or replace view sys.default_constraints
 AS
 select CAST(('DF_' || tab.name || '_' || d.oid) as sys.sysname) as name
@@ -1311,7 +1330,7 @@ select CAST(('DF_' || tab.name || '_' || d.oid) as sys.sysname) as name
   , CAST(0 as sys.bit) as is_published
   , CAST(0 as sys.bit) as is_schema_published
   , CAST(d.adnum as int) as parent_column_id
-  , CAST(tsql_get_expr(d.adbin, d.adrelid) as sys.nvarchar) as definition
+  , CAST(sys.babelfish_default_definition(tsql_get_expr(d.adbin, d.adrelid)) as sys.nvarchar) as definition
   , CAST(1 as sys.bit) as is_system_named
 from pg_catalog.pg_attrdef as d
 inner join pg_attribute a on a.attrelid = d.adrelid and d.adnum = a.attnum

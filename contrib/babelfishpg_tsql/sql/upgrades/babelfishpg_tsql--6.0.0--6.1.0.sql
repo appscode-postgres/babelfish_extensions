@@ -2981,6 +2981,50 @@ WHERE CAST(t4."ORDINAL_POSITION" AS smallint) = ANY (t5.indkey)
 GRANT SELECT on sys.sp_statistics_view TO PUBLIC;
 
 -- After upgrade, always run analyze for all babelfish catalogs.
+-- defaults are reported the way SQL Server writes them: ((5)), ('x')
+/*
+ * SQL Server writes the definition of a default in parentheses, and twice for
+ * a numeric constant: ((5)), ('x'), (getdate()).  Do that for numeric and
+ * string literals; any other expression is reported as the backend prints it.
+ */
+CREATE OR REPLACE FUNCTION sys.babelfish_default_definition(expr pg_catalog.text)
+RETURNS pg_catalog.text
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS
+$$
+  SELECT CASE
+    WHEN expr ~ '^-?[0-9]+(\.[0-9]+)?$' THEN '((' || expr || '))'
+    WHEN expr ~ '^N?''([^'']|'''')*''$' THEN '(' || expr || ')'
+    /* a negative constant comes out of the backend as CAST('-1' AS int) */
+    WHEN expr ~ '^CAST\(''-?[0-9]+(\.[0-9]+)?'' AS [A-Za-z0-9_(), ]+\)$' THEN '((' || pg_catalog.regexp_replace(expr, '^CAST\(''(-?[0-9.]+)''.*$', '\1') || '))'
+    ELSE expr
+  END
+$$;
+GRANT EXECUTE ON FUNCTION sys.babelfish_default_definition(pg_catalog.text) TO PUBLIC;
+
+create or replace view sys.default_constraints
+AS
+select CAST(('DF_' || tab.name || '_' || d.oid) as sys.sysname) as name
+  , CAST(d.oid as int) as object_id
+  , CAST(null as int) as principal_id
+  , CAST(tab.schema_id as int) as schema_id
+  , CAST(d.adrelid as int) as parent_object_id
+  , CAST('D' as sys.bpchar(2)) as type
+  , CAST('DEFAULT_CONSTRAINT' as sys.nvarchar(60)) AS type_desc
+  , CAST(null as sys.datetime) as create_date
+  , CAST(null as sys.datetime) as modified_date
+  , CAST(0 as sys.bit) as is_ms_shipped
+  , CAST(0 as sys.bit) as is_published
+  , CAST(0 as sys.bit) as is_schema_published
+  , CAST(d.adnum as int) as parent_column_id
+  , CAST(sys.babelfish_default_definition(tsql_get_expr(d.adbin, d.adrelid)) as sys.nvarchar) as definition
+  , CAST(1 as sys.bit) as is_system_named
+from pg_catalog.pg_attrdef as d
+inner join pg_attribute a on a.attrelid = d.adrelid and d.adnum = a.attnum
+inner join sys.tables tab on d.adrelid = tab.object_id
+WHERE a.atthasdef = 't' and a.attgenerated = ''
+AND has_column_privilege(a.attrelid, a.attname, 'SELECT,INSERT,UPDATE,REFERENCES');
+GRANT SELECT ON sys.default_constraints TO PUBLIC;
+
 CALL sys.analyze_babelfish_catalogs();
 
 -- Reset search_path to not affect any subsequent scripts
