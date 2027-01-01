@@ -1899,6 +1899,14 @@ public:
 	// Non-container statement management
 	//////////////////////////////////////////////////////////////////////////////
 
+	void enterTable_source_item_dml(TSqlParser::Table_source_item_dmlContext *ctx) override
+	{
+		/* INSERT ... SELECT FROM (<DML> OUTPUT ...) is not translated for any DML statement, so say so instead of a syntax error */
+		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+									  "A DML statement with an OUTPUT clause as the source of INSERT ... SELECT (composable DML) is not supported in Babelfish. Use OUTPUT ... INTO instead.",
+									  getLineAndPos(ctx));
+	}
+
    	void enterDml_statement(TSqlParser::Dml_statementContext *ctx) override
 	{
 		// We ran into a DML clause while walking down the ANTLR parse
@@ -7634,6 +7642,24 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 	/* the target */
 	{
 		auto ddl = mctx->ddl_object();
+
+		/* WITH cte AS (...) MERGE cte ...: PostgreSQL cannot modify a CTE, so refuse instead of failing on a missing relation */
+		if (mctx->with_expression() && ddl->full_object_name() && !ddl->full_object_name()->schema)
+		{
+			std::string tn = stripQuoteFromId(ddl->full_object_name()->object_name);
+
+			std::transform(tn.begin(), tn.end(), tn.begin(), ::tolower);
+			for (auto cte : mctx->with_expression()->ctes)
+			{
+				std::string cn = stripQuoteFromId(cte->expression_name);
+
+				std::transform(cn.begin(), cn.end(), cn.begin(), ::tolower);
+				if (cn == tn)
+					throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+												  "A common table expression as the target of MERGE is not supported in Babelfish. Merge into the underlying table instead.",
+												  getLineAndPos(ddl));
+			}
+		}
 
 		if (mctx->as_table_alias())
 		{
