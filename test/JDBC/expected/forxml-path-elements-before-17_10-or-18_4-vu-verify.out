@@ -626,7 +626,7 @@ ntext
 -- NULL in element name position
 SELECT ID, Name, Department FROM forxml_path_elements_t1 FOR XML PATH(NULL), ELEMENTS XSINIL;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'NULL' at line 2 and character position 70)~~
 
@@ -1014,35 +1014,35 @@ ntext
 -- ============================================
 SELECT * FROM forxml_path_elements_dep_view1;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "forxml_path_elements_dep_view1" does not exist)~~
 
 
 SELECT * FROM forxml_path_elements_dep_view2;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "forxml_path_elements_dep_view2" does not exist)~~
 
 
 SELECT * FROM forxml_path_elements_dep_view3;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "forxml_path_elements_dep_view3" does not exist)~~
 
 
 SELECT * FROM forxml_path_elements_dep_view4;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "forxml_path_elements_dep_view4" does not exist)~~
 
 
 SELECT * FROM forxml_path_elements_dep_view5;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "forxml_path_elements_dep_view5" does not exist)~~
 
