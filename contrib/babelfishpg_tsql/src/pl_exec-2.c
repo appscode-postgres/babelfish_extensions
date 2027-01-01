@@ -90,6 +90,7 @@ static bool is_char_identstart(char c);
 static bool is_char_identpart(char c);
 
 void		read_param_def(InlineCodeBlockArgs *args, const char *paramdefstr);
+static int32 tsql_param_typmod(Oid typid, int32 typmod);
 bool  		called_from_tsql_insert_exec(void);
 void		cache_inline_args(PLtsql_function *func, InlineCodeBlockArgs *args);
 InlineCodeBlockArgs *create_args(int numargs);
@@ -112,7 +113,7 @@ extern char *pltsql_demangle_curname(char *curname);
 
 extern void enable_sp_cursor_find_param_hook(void);
 extern void disable_sp_cursor_find_param_hook(void);
-extern void add_sp_cursor_param(char *name);
+extern void add_sp_cursor_param(char *name, int32 typmod);
 extern void reset_sp_cursor_params();
 extern char *construct_unique_index_name(char *index_name, char *relation_name);
 extern const char *gen_schema_name_for_fulltext_index(const char *schema_name);
@@ -1844,7 +1845,7 @@ evaluate_sp_cursor_param_def(PLtsql_execstate *estate, PLtsql_expr *stmt_param_d
 					ereport(ERROR, (errcode(ERRCODE_NULL_VALUE_NOT_ALLOWED),
 									errmsg("output argument is not supported in %s yet", proc_name)));
 
-				add_sp_cursor_param(args->argnames[i]);
+				add_sp_cursor_param(args->argnames[i], args->argtypmods[i]);
 			}
 		}
 	}
@@ -1853,7 +1854,9 @@ evaluate_sp_cursor_param_def(PLtsql_execstate *estate, PLtsql_expr *stmt_param_d
 }
 
 static void
-evaluate_sp_cursor_param_values(PLtsql_execstate *estate, int paramno, List *params, Datum **values, char **nulls)
+evaluate_sp_cursor_param_values(PLtsql_execstate *estate, int paramno, List *params,
+								int nargs, const Oid *argtypes, const int32 *argtypmods,
+								Datum **values, char **nulls)
 {
 	Oid			rettype;
 	int32		rettypmod;
@@ -1883,6 +1886,12 @@ evaluate_sp_cursor_param_values(PLtsql_execstate *estate, int paramno, List *par
 							errmsg("output argument is not supported in sp_cursoropen yet")));
 
 		(*values)[i] = exec_eval_expr(estate, expr, &isnull, &rettype, &rettypmod);
+
+		/* the plan expects the declared type, not the type of the argument */
+		if (i < nargs)
+			(*values)[i] = exec_cast_param_value(estate, (*values)[i], &isnull,
+												 rettype, rettypmod,
+												 argtypes[i], argtypmods[i]);
 		if (isnull)
 			(*nulls)[i] = 'n';
 		++i;
@@ -1987,7 +1996,9 @@ run_exec_sp(PLtsql_execstate *estate, PLtsql_stmt *pstmt)
 									errmsg("param definition mismatches with inputs")));
 
 				/* evaluate parameter values */
-				evaluate_sp_cursor_param_values(estate, paramno, stmt->params, &values, &nulls);
+				evaluate_sp_cursor_param_values(estate, paramno, stmt->params,
+												args->numargs, args->argtypes, args->argtypmods,
+												&values, &nulls);
 
 				enable_sp_cursor_find_param_hook();
 				PG_TRY();
@@ -2066,6 +2077,7 @@ run_exec_sp(PLtsql_execstate *estate, PLtsql_stmt *pstmt)
 					ereport(ERROR, (errcode(ERRCODE_INTERNAL_ERROR),
 									errmsg("sp_cursorprepare failed: %d", ret)));
 
+				pltsql_set_cursor_param_typmods(prepared_handle, args->numargs, args->argtypmods);
 				assign_simple_var(estate, (PLtsql_var *) estate->datums[stmt->prepared_handleno], Int32GetDatum(prepared_handle), false, false);
 				break;
 			}
@@ -2080,6 +2092,9 @@ run_exec_sp(PLtsql_execstate *estate, PLtsql_stmt *pstmt)
 				int			paramno = stmt->paramno;
 				Datum	   *values = NULL;
 				char	   *nulls = NULL;
+				int			nargs;
+				Oid		   *argtypes;
+				int32	   *argtypmods;
 
 				prepared_handle = exec_eval_int(estate, stmt->handle, &isnull);
 				if (isnull)
@@ -2094,7 +2109,10 @@ run_exec_sp(PLtsql_execstate *estate, PLtsql_stmt *pstmt)
 					rowcount = exec_eval_int(estate, stmt->opt3, &rowcount_null);
 
 				/* evaluate parameter values */
-				evaluate_sp_cursor_param_values(estate, paramno, stmt->params, &values, &nulls);
+				nargs = pltsql_get_cursor_param_types(prepared_handle, &argtypes, &argtypmods);
+				evaluate_sp_cursor_param_values(estate, paramno, stmt->params,
+												nargs, argtypes, argtypmods,
+												&values, &nulls);
 
 				ret = execute_sp_cursorexecute(prepared_handle,
 											   &cursor_handle,
@@ -2143,7 +2161,9 @@ run_exec_sp(PLtsql_execstate *estate, PLtsql_stmt *pstmt)
 									errmsg("param definition mismatches with inputs")));
 
 				/* evaluate parameter values */
-				evaluate_sp_cursor_param_values(estate, paramno, stmt->params, &values, &nulls);
+				evaluate_sp_cursor_param_values(estate, paramno, stmt->params,
+												args->numargs, args->argtypes, args->argtypmods,
+												&values, &nulls);
 
 				enable_sp_cursor_find_param_hook();
 				PG_TRY();
@@ -2174,6 +2194,7 @@ run_exec_sp(PLtsql_execstate *estate, PLtsql_stmt *pstmt)
 					ereport(ERROR, (errcode(ERRCODE_INTERNAL_ERROR),
 									errmsg("sp_cursorprepexec failed: %d", ret)));
 
+				pltsql_set_cursor_param_typmods(prepared_handle, args->numargs, args->argtypmods);
 				assign_simple_var(estate, (PLtsql_var *) estate->datums[stmt->prepared_handleno], Int32GetDatum(prepared_handle), false, false);
 				assign_simple_var(estate, (PLtsql_var *) estate->datums[stmt->cursor_handleno], Int32GetDatum(cursor_handle), false, false);
 				break;
@@ -2785,6 +2806,32 @@ is_tsql_atatuservar(const char *varname)
 }
 
 /*
+ * The typmod a parameter gets from its declaration, with T-SQL's defaults: a
+ * length-less string or binary type is 1 long and a bare decimal is (18,0).
+ * (max) is kept as -1.  This matches what parse_datatype() does for DECLARE.
+ */
+static int32
+tsql_param_typmod(Oid typid, int32 typmod)
+{
+	if (is_tsql_varchar_or_char_datatype(typid) ||
+		is_tsql_nchar_or_nvarchar_datatype(typid) ||
+		is_tsql_binary_or_varbinary_datatype(typid))
+	{
+		if (typmod == -1)
+			return 1 + VARHDRSZ;
+		if (typmod == TSQLMaxTypmod &&
+			is_tsql_datatype_with_max_scale_expr_allowed(typid))
+			return -1;
+	}
+	else if (typmod == -1 &&
+			 (typid == NUMERICOID ||
+			  (*common_utility_plugin_ptr->is_tsql_decimal_datatype) (typid)))
+		return ((18 << 16) | 0) + VARHDRSZ;
+
+	return typmod;
+}
+
+/*
  * Read parameter definitions
  */
 void
@@ -2865,6 +2912,7 @@ read_param_def(InlineCodeBlockArgs *args, const char *paramdefstr)
 		p->argType->names = rewrite_plain_name(p->argType->names);
 
 		typenameTypeIdAndMod(NULL, p->argType, &(args->argtypes[i]), &(args->argtypmods[i]));
+		args->argtypmods[i] = tsql_param_typmod(args->argtypes[i], args->argtypmods[i]);
 		i++;
 	}
 
@@ -2970,8 +3018,8 @@ read_param_val(PLtsql_execstate *estate, List *params, InlineCodeBlockArgs *args
 			else
 			{
 				/* Do type cast if needed */
-				paramval = exec_cast_value(estate, paramval, &isnull, restype, restypmod,
-										   args->argtypes[i], args->argtypmods[i]);
+				paramval = exec_cast_param_value(estate, paramval, &isnull, restype, restypmod,
+												 args->argtypes[i], args->argtypmods[i]);
 
 				fcinfo->args[i + n_extra_args].value = paramval;
 				fcinfo->args[i + n_extra_args].isnull = false;
@@ -3013,8 +3061,8 @@ read_param_val(PLtsql_execstate *estate, List *params, InlineCodeBlockArgs *args
 					else
 					{
 						/* Do type cast if needed */
-						paramval = exec_cast_value(estate, paramval, &isnull, restype, restypmod,
-												   args->argtypes[j], args->argtypmods[j]);
+						paramval = exec_cast_param_value(estate, paramval, &isnull, restype, restypmod,
+														 args->argtypes[j], args->argtypmods[j]);
 
 						fcinfo->args[j + n_extra_args].value = paramval;
 						fcinfo->args[j + n_extra_args].isnull = false;

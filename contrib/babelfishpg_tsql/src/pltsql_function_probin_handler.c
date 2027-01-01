@@ -532,12 +532,18 @@ adjustTypmod(Oid oid, int typmod)
 	Type		baseType;
 	char	   *typname;
 
-	if (typmod == 0)
-		return -1;
-
 	baseType = typeidType(oid);
-	typname = typeTypeName(baseType);
+	typname = pstrdup(typeTypeName(baseType));
 	ReleaseSysCache(baseType);
+
+	/*
+	 * A stored 0 means no typmod, except for the date and time types where it
+	 * is the declared scale, as in datetime2(0).
+	 */
+	if (typmod == 0)
+		return (strcmp(typname, "time") == 0 ||
+				strcmp(typname, "datetime2") == 0 ||
+				strcmp(typname, "datetimeoffset") == 0) ? 0 : -1;
 
 	if ((strcmp(typname, "varchar") == 0
 		|| strcmp(typname, "varbinary") == 0

@@ -2351,6 +2351,8 @@ int			execute_sp_cursoropen_old(int *cursor_handle, const char *stmt, int *scrol
 int			execute_sp_cursoropen(int *cursor_handle, const char *stmt, int *scrollopt, int *ccopt, int *row_count, int nparams, int nBindParams, Oid *boundParamsOidList, Datum *values, const char *nulls);
 int			execute_sp_cursorprepare(int *stmt_handle, const char *stmt, int options, int *scrollopt, int *ccopt, int nBindParams, Oid *boundParamsOidList);
 int			execute_sp_cursorexecute(int stmt_handle, int *cursor_handle, int *scrollopt, int *ccopt, int *rowcount, int nparams, Datum *values, const char *nulls);
+void		pltsql_set_cursor_param_typmods(int handle, int nargs, const int32 *argtypmods);
+int			pltsql_get_cursor_param_types(int handle, Oid **argtypes, int32 **argtypmods);
 int			execute_sp_cursorprepexec(int *stmt_handle, int *cursor_handle, const char *stmt, int options, int *scrollopt, int *ccopt, int *row_count, int nparams, int nBindParams, Oid *boundParamsOidList, Datum *values, const char *nulls);
 int			execute_sp_cursorunprepare(int stmt_handle);
 int			execute_sp_cursorfetch(int cursor_handle, int *fetchtype, int *rownum, int *nrows);

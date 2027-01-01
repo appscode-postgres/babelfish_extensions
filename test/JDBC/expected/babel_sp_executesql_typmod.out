@@ -1,0 +1,1052 @@
+SET NOCOUNT ON;
+GO
+
+-- Lengths, precisions and scales of parameters and variables
+CREATE TYPE babel_typmod_dec FROM decimal(20,4)
+GO
+CREATE TYPE babel_typmod_str FROM varchar(5)
+GO
+
+-- decimal(20,4)
+DECLARE @c decimal(20,4); EXEC sp_executesql N'SELECT @c=123456.7891; SELECT ''in'', @c', N'@c decimal(20,4) OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#numeric
+in#!#123456.7891
+~~END~~
+
+~~START~~
+varchar#!#numeric
+out#!#123456.7891
+~~END~~
+
+DECLARE @c decimal(20,4); EXEC sp_executesql N'SET @c=123456.7891', N'@c decimal(20,4) OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#numeric
+set out#!#123456.7891
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c decimal(20,4)', 123456.7891
+GO
+~~START~~
+varchar#!#numeric
+param#!#123456.7891
+~~END~~
+
+DECLARE @h int, @c decimal(20,4); EXEC sp_prepare @h OUTPUT, N'@c decimal(20,4) OUTPUT', N'SELECT @c=123456.7891'; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#numeric
+prepare#!#123456.7891
+~~END~~
+
+DECLARE @h int, @c decimal(20,4); EXEC sp_prepexec @h OUTPUT, N'@c decimal(20,4) OUTPUT', N'SELECT @c=123456.7891', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#numeric
+prepexec#!#123456.7891
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c decimal(20,4)', 123456.7891; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#numeric
+cursor#!#123456.7891
+~~END~~
+
+
+-- numeric(10,2)
+DECLARE @c numeric(10,2); EXEC sp_executesql N'SELECT @c=12.345; SELECT ''in'', @c', N'@c numeric(10,2) OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#numeric
+in#!#12.35
+~~END~~
+
+~~START~~
+varchar#!#numeric
+out#!#12.35
+~~END~~
+
+DECLARE @c numeric(10,2); EXEC sp_executesql N'SET @c=12.345', N'@c numeric(10,2) OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#numeric
+set out#!#12.35
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c numeric(10,2)', 12.345
+GO
+~~START~~
+varchar#!#numeric
+param#!#12.35
+~~END~~
+
+DECLARE @h int, @c numeric(10,2); EXEC sp_prepare @h OUTPUT, N'@c numeric(10,2) OUTPUT', N'SELECT @c=12.345'; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#numeric
+prepare#!#12.35
+~~END~~
+
+DECLARE @h int, @c numeric(10,2); EXEC sp_prepexec @h OUTPUT, N'@c numeric(10,2) OUTPUT', N'SELECT @c=12.345', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#numeric
+prepexec#!#12.35
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c numeric(10,2)', 12.345; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#numeric
+cursor#!#12.35
+~~END~~
+
+
+-- decimal
+DECLARE @c decimal; EXEC sp_executesql N'SELECT @c=12.6; SELECT ''in'', @c', N'@c decimal OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#numeric
+in#!#13
+~~END~~
+
+~~START~~
+varchar#!#numeric
+out#!#13
+~~END~~
+
+DECLARE @c decimal; EXEC sp_executesql N'SET @c=12.6', N'@c decimal OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#numeric
+set out#!#13
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c decimal', 12.6
+GO
+~~START~~
+varchar#!#numeric
+param#!#13
+~~END~~
+
+DECLARE @h int, @c decimal; EXEC sp_prepare @h OUTPUT, N'@c decimal OUTPUT', N'SELECT @c=12.6'; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#numeric
+prepare#!#13
+~~END~~
+
+DECLARE @h int, @c decimal; EXEC sp_prepexec @h OUTPUT, N'@c decimal OUTPUT', N'SELECT @c=12.6', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#numeric
+prepexec#!#13
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c decimal', 12.6; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#numeric
+cursor#!#13
+~~END~~
+
+
+-- decimal(38,10)
+DECLARE @c decimal(38,10); EXEC sp_executesql N'SELECT @c=12345678901234567890.0123456789; SELECT ''in'', @c', N'@c decimal(38,10) OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#numeric
+in#!#12345678901234567890.0123456789
+~~END~~
+
+~~START~~
+varchar#!#numeric
+out#!#12345678901234567890.0123456789
+~~END~~
+
+DECLARE @c decimal(38,10); EXEC sp_executesql N'SET @c=12345678901234567890.0123456789', N'@c decimal(38,10) OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#numeric
+set out#!#12345678901234567890.0123456789
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c decimal(38,10)', 12345678901234567890.0123456789
+GO
+~~START~~
+varchar#!#numeric
+param#!#12345678901234567890.0123456789
+~~END~~
+
+DECLARE @h int, @c decimal(38,10); EXEC sp_prepare @h OUTPUT, N'@c decimal(38,10) OUTPUT', N'SELECT @c=12345678901234567890.0123456789'; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#numeric
+prepare#!#12345678901234567890.0123456789
+~~END~~
+
+DECLARE @h int, @c decimal(38,10); EXEC sp_prepexec @h OUTPUT, N'@c decimal(38,10) OUTPUT', N'SELECT @c=12345678901234567890.0123456789', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#numeric
+prepexec#!#12345678901234567890.0123456789
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c decimal(38,10)', 12345678901234567890.0123456789; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#numeric
+cursor#!#12345678901234567890.0123456789
+~~END~~
+
+
+-- varchar(5)
+DECLARE @c varchar(5); EXEC sp_executesql N'SELECT @c=''abcdefgh''; SELECT ''in'', @c', N'@c varchar(5) OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#varchar
+in#!#abcde
+~~END~~
+
+~~START~~
+varchar#!#varchar
+out#!#abcde
+~~END~~
+
+DECLARE @c varchar(5); EXEC sp_executesql N'SET @c=''abcdefgh''', N'@c varchar(5) OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#varchar
+set out#!#abcde
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c varchar(5)', 'abcdefgh'
+GO
+~~START~~
+varchar#!#varchar
+param#!#abcde
+~~END~~
+
+DECLARE @h int, @c varchar(5); EXEC sp_prepare @h OUTPUT, N'@c varchar(5) OUTPUT', N'SELECT @c=''abcdefgh'''; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#varchar
+prepare#!#abcde
+~~END~~
+
+DECLARE @h int, @c varchar(5); EXEC sp_prepexec @h OUTPUT, N'@c varchar(5) OUTPUT', N'SELECT @c=''abcdefgh''', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#varchar
+prepexec#!#abcde
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c varchar(5)', 'abcdefgh'; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#varchar
+cursor#!#abcde
+~~END~~
+
+
+-- varchar
+DECLARE @c varchar; EXEC sp_executesql N'SELECT @c=''abc''; SELECT ''in'', @c', N'@c varchar OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#varchar
+in#!#a
+~~END~~
+
+~~START~~
+varchar#!#varchar
+out#!#a
+~~END~~
+
+DECLARE @c varchar; EXEC sp_executesql N'SET @c=''abc''', N'@c varchar OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#varchar
+set out#!#a
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c varchar', 'abc'
+GO
+~~START~~
+varchar#!#varchar
+param#!#a
+~~END~~
+
+DECLARE @h int, @c varchar; EXEC sp_prepare @h OUTPUT, N'@c varchar OUTPUT', N'SELECT @c=''abc'''; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#varchar
+prepare#!#a
+~~END~~
+
+DECLARE @h int, @c varchar; EXEC sp_prepexec @h OUTPUT, N'@c varchar OUTPUT', N'SELECT @c=''abc''', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#varchar
+prepexec#!#a
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c varchar', 'abc'; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#varchar
+cursor#!#a
+~~END~~
+
+
+-- varchar(max)
+DECLARE @c varchar(max); EXEC sp_executesql N'SELECT @c=''abcdefgh''; SELECT ''in'', @c', N'@c varchar(max) OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#varchar
+in#!#abcdefgh
+~~END~~
+
+~~START~~
+varchar#!#varchar
+out#!#abcdefgh
+~~END~~
+
+DECLARE @c varchar(max); EXEC sp_executesql N'SET @c=''abcdefgh''', N'@c varchar(max) OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#varchar
+set out#!#abcdefgh
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c varchar(max)', 'abcdefgh'
+GO
+~~START~~
+varchar#!#varchar
+param#!#abcdefgh
+~~END~~
+
+DECLARE @h int, @c varchar(max); EXEC sp_prepare @h OUTPUT, N'@c varchar(max) OUTPUT', N'SELECT @c=''abcdefgh'''; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#varchar
+prepare#!#abcdefgh
+~~END~~
+
+DECLARE @h int, @c varchar(max); EXEC sp_prepexec @h OUTPUT, N'@c varchar(max) OUTPUT', N'SELECT @c=''abcdefgh''', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#varchar
+prepexec#!#abcdefgh
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c varchar(max)', 'abcdefgh'; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#varchar
+cursor#!#abcdefgh
+~~END~~
+
+
+-- nvarchar(5)
+DECLARE @c nvarchar(5); EXEC sp_executesql N'SELECT @c=N''abcdefgh''; SELECT ''in'', @c', N'@c nvarchar(5) OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#nvarchar
+in#!#abcde
+~~END~~
+
+~~START~~
+varchar#!#nvarchar
+out#!#abcde
+~~END~~
+
+DECLARE @c nvarchar(5); EXEC sp_executesql N'SET @c=N''abcdefgh''', N'@c nvarchar(5) OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#nvarchar
+set out#!#abcde
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c nvarchar(5)', N'abcdefgh'
+GO
+~~START~~
+varchar#!#nvarchar
+param#!#abcde
+~~END~~
+
+DECLARE @h int, @c nvarchar(5); EXEC sp_prepare @h OUTPUT, N'@c nvarchar(5) OUTPUT', N'SELECT @c=N''abcdefgh'''; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#nvarchar
+prepare#!#abcde
+~~END~~
+
+DECLARE @h int, @c nvarchar(5); EXEC sp_prepexec @h OUTPUT, N'@c nvarchar(5) OUTPUT', N'SELECT @c=N''abcdefgh''', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#nvarchar
+prepexec#!#abcde
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c nvarchar(5)', N'abcdefgh'; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#nvarchar
+cursor#!#abcde
+~~END~~
+
+
+-- char(5)
+DECLARE @c char(5); EXEC sp_executesql N'SELECT @c=''ab''; SELECT ''in'', @c', N'@c char(5) OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#char
+in#!#ab   
+~~END~~
+
+~~START~~
+varchar#!#char
+out#!#ab   
+~~END~~
+
+DECLARE @c char(5); EXEC sp_executesql N'SET @c=''ab''', N'@c char(5) OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#char
+set out#!#ab   
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c char(5)', 'ab'
+GO
+~~START~~
+varchar#!#char
+param#!#ab   
+~~END~~
+
+DECLARE @h int, @c char(5); EXEC sp_prepare @h OUTPUT, N'@c char(5) OUTPUT', N'SELECT @c=''ab'''; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#char
+prepare#!#ab   
+~~END~~
+
+DECLARE @h int, @c char(5); EXEC sp_prepexec @h OUTPUT, N'@c char(5) OUTPUT', N'SELECT @c=''ab''', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#char
+prepexec#!#ab   
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c char(5)', 'ab'; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#char
+cursor#!#ab   
+~~END~~
+
+
+-- nchar(5)
+DECLARE @c nchar(5); EXEC sp_executesql N'SELECT @c=N''ab''; SELECT ''in'', @c', N'@c nchar(5) OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#nchar
+in#!#ab   
+~~END~~
+
+~~START~~
+varchar#!#nchar
+out#!#ab   
+~~END~~
+
+DECLARE @c nchar(5); EXEC sp_executesql N'SET @c=N''ab''', N'@c nchar(5) OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#nchar
+set out#!#ab   
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c nchar(5)', N'ab'
+GO
+~~START~~
+varchar#!#nchar
+param#!#ab   
+~~END~~
+
+DECLARE @h int, @c nchar(5); EXEC sp_prepare @h OUTPUT, N'@c nchar(5) OUTPUT', N'SELECT @c=N''ab'''; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#nchar
+prepare#!#ab   
+~~END~~
+
+DECLARE @h int, @c nchar(5); EXEC sp_prepexec @h OUTPUT, N'@c nchar(5) OUTPUT', N'SELECT @c=N''ab''', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#nchar
+prepexec#!#ab   
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c nchar(5)', N'ab'; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#nchar
+cursor#!#ab   
+~~END~~
+
+
+-- varbinary(4)
+DECLARE @c varbinary(4); EXEC sp_executesql N'SELECT @c=0x0102030405060708; SELECT ''in'', @c', N'@c varbinary(4) OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#varbinary
+in#!#01020304
+~~END~~
+
+~~START~~
+varchar#!#varbinary
+out#!#01020304
+~~END~~
+
+DECLARE @c varbinary(4); EXEC sp_executesql N'SET @c=0x0102030405060708', N'@c varbinary(4) OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#varbinary
+set out#!#01020304
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c varbinary(4)', 0x0102030405060708
+GO
+~~START~~
+varchar#!#varbinary
+param#!#01020304
+~~END~~
+
+DECLARE @h int, @c varbinary(4); EXEC sp_prepare @h OUTPUT, N'@c varbinary(4) OUTPUT', N'SELECT @c=0x0102030405060708'; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#varbinary
+prepare#!#01020304
+~~END~~
+
+DECLARE @h int, @c varbinary(4); EXEC sp_prepexec @h OUTPUT, N'@c varbinary(4) OUTPUT', N'SELECT @c=0x0102030405060708', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#varbinary
+prepexec#!#01020304
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c varbinary(4)', 0x0102030405060708; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#varbinary
+cursor#!#01020304
+~~END~~
+
+
+-- binary(4)
+DECLARE @c binary(4); EXEC sp_executesql N'SELECT @c=0x01; SELECT ''in'', @c', N'@c binary(4) OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#binary
+in#!#01000000
+~~END~~
+
+~~START~~
+varchar#!#binary
+out#!#01000000
+~~END~~
+
+DECLARE @c binary(4); EXEC sp_executesql N'SET @c=0x01', N'@c binary(4) OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#binary
+set out#!#01000000
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c binary(4)', 0x01
+GO
+~~START~~
+varchar#!#binary
+param#!#01000000
+~~END~~
+
+DECLARE @h int, @c binary(4); EXEC sp_prepare @h OUTPUT, N'@c binary(4) OUTPUT', N'SELECT @c=0x01'; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#binary
+prepare#!#01000000
+~~END~~
+
+DECLARE @h int, @c binary(4); EXEC sp_prepexec @h OUTPUT, N'@c binary(4) OUTPUT', N'SELECT @c=0x01', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#binary
+prepexec#!#01000000
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c binary(4)', 0x01; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#binary
+cursor#!#01000000
+~~END~~
+
+
+-- datetime2(3)
+DECLARE @c datetime2(3); EXEC sp_executesql N'SELECT @c=''2027-01-01 10:11:12.3456''; SELECT ''in'', @c', N'@c datetime2(3) OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#datetime2
+in#!#2027-01-01 10:11:12.346
+~~END~~
+
+~~START~~
+varchar#!#datetime2
+out#!#2027-01-01 10:11:12.346
+~~END~~
+
+DECLARE @c datetime2(3); EXEC sp_executesql N'SET @c=''2027-01-01 10:11:12.3456''', N'@c datetime2(3) OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#datetime2
+set out#!#2027-01-01 10:11:12.346
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c datetime2(3)', '2027-01-01 10:11:12.3456'
+GO
+~~START~~
+varchar#!#datetime2
+param#!#2027-01-01 10:11:12.346
+~~END~~
+
+DECLARE @h int, @c datetime2(3); EXEC sp_prepare @h OUTPUT, N'@c datetime2(3) OUTPUT', N'SELECT @c=''2027-01-01 10:11:12.3456'''; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#datetime2
+prepare#!#2027-01-01 10:11:12.346
+~~END~~
+
+DECLARE @h int, @c datetime2(3); EXEC sp_prepexec @h OUTPUT, N'@c datetime2(3) OUTPUT', N'SELECT @c=''2027-01-01 10:11:12.3456''', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#datetime2
+prepexec#!#2027-01-01 10:11:12.346
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c datetime2(3)', '2027-01-01 10:11:12.3456'; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#datetime2
+cursor#!#2027-01-01 10:11:12.346
+~~END~~
+
+
+-- datetime2(0)
+DECLARE @c datetime2(0); EXEC sp_executesql N'SELECT @c=''2027-01-01 10:11:12.6''; SELECT ''in'', @c', N'@c datetime2(0) OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#datetime2
+in#!#2027-01-01 10:11:13
+~~END~~
+
+~~START~~
+varchar#!#datetime2
+out#!#2027-01-01 10:11:13
+~~END~~
+
+DECLARE @c datetime2(0); EXEC sp_executesql N'SET @c=''2027-01-01 10:11:12.6''', N'@c datetime2(0) OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#datetime2
+set out#!#2027-01-01 10:11:13
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c datetime2(0)', '2027-01-01 10:11:12.6'
+GO
+~~START~~
+varchar#!#datetime2
+param#!#2027-01-01 10:11:13
+~~END~~
+
+DECLARE @h int, @c datetime2(0); EXEC sp_prepare @h OUTPUT, N'@c datetime2(0) OUTPUT', N'SELECT @c=''2027-01-01 10:11:12.6'''; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#datetime2
+prepare#!#2027-01-01 10:11:13
+~~END~~
+
+DECLARE @h int, @c datetime2(0); EXEC sp_prepexec @h OUTPUT, N'@c datetime2(0) OUTPUT', N'SELECT @c=''2027-01-01 10:11:12.6''', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#datetime2
+prepexec#!#2027-01-01 10:11:13
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c datetime2(0)', '2027-01-01 10:11:12.6'; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#datetime2
+cursor#!#2027-01-01 10:11:13
+~~END~~
+
+
+-- time(2)
+DECLARE @c time(2); EXEC sp_executesql N'SELECT @c=''10:11:12.3456''; SELECT ''in'', @c', N'@c time(2) OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#time
+in#!#10:11:12.35
+~~END~~
+
+~~START~~
+varchar#!#time
+out#!#10:11:12.35
+~~END~~
+
+DECLARE @c time(2); EXEC sp_executesql N'SET @c=''10:11:12.3456''', N'@c time(2) OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#time
+set out#!#10:11:12.35
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c time(2)', '10:11:12.3456'
+GO
+~~START~~
+varchar#!#time
+param#!#10:11:12.35
+~~END~~
+
+DECLARE @h int, @c time(2); EXEC sp_prepare @h OUTPUT, N'@c time(2) OUTPUT', N'SELECT @c=''10:11:12.3456'''; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#time
+prepare#!#10:11:12.35
+~~END~~
+
+DECLARE @h int, @c time(2); EXEC sp_prepexec @h OUTPUT, N'@c time(2) OUTPUT', N'SELECT @c=''10:11:12.3456''', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#time
+prepexec#!#10:11:12.35
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c time(2)', '10:11:12.3456'; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#time
+cursor#!#10:11:12.35
+~~END~~
+
+
+-- datetimeoffset(1)
+DECLARE @c datetimeoffset(1); EXEC sp_executesql N'SELECT @c=''2027-01-01 10:11:12.3456 +05:30''; SELECT ''in'', @c', N'@c datetimeoffset(1) OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#datetimeoffset
+in#!#2027-01-01 10:11:12.3 +05:30
+~~END~~
+
+~~START~~
+varchar#!#datetimeoffset
+out#!#2027-01-01 10:11:12.3 +05:30
+~~END~~
+
+DECLARE @c datetimeoffset(1); EXEC sp_executesql N'SET @c=''2027-01-01 10:11:12.3456 +05:30''', N'@c datetimeoffset(1) OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#datetimeoffset
+set out#!#2027-01-01 10:11:12.3 +05:30
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c datetimeoffset(1)', '2027-01-01 10:11:12.3456 +05:30'
+GO
+~~START~~
+varchar#!#datetimeoffset
+param#!#2027-01-01 10:11:12.3 +05:30
+~~END~~
+
+DECLARE @h int, @c datetimeoffset(1); EXEC sp_prepare @h OUTPUT, N'@c datetimeoffset(1) OUTPUT', N'SELECT @c=''2027-01-01 10:11:12.3456 +05:30'''; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#datetimeoffset
+prepare#!#2027-01-01 10:11:12.3 +05:30
+~~END~~
+
+DECLARE @h int, @c datetimeoffset(1); EXEC sp_prepexec @h OUTPUT, N'@c datetimeoffset(1) OUTPUT', N'SELECT @c=''2027-01-01 10:11:12.3456 +05:30''', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#datetimeoffset
+prepexec#!#2027-01-01 10:11:12.3 +05:30
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c datetimeoffset(1)', '2027-01-01 10:11:12.3456 +05:30'; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#datetimeoffset
+cursor#!#2027-01-01 10:11:12.3 +05:30
+~~END~~
+
+
+-- money
+DECLARE @c money; EXEC sp_executesql N'SELECT @c=1.23456; SELECT ''in'', @c', N'@c money OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#money
+in#!#1.2346
+~~END~~
+
+~~START~~
+varchar#!#money
+out#!#1.2346
+~~END~~
+
+DECLARE @c money; EXEC sp_executesql N'SET @c=1.23456', N'@c money OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#money
+set out#!#1.2346
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c money', 1.23456
+GO
+~~START~~
+varchar#!#money
+param#!#1.2346
+~~END~~
+
+DECLARE @h int, @c money; EXEC sp_prepare @h OUTPUT, N'@c money OUTPUT', N'SELECT @c=1.23456'; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#money
+prepare#!#1.2346
+~~END~~
+
+DECLARE @h int, @c money; EXEC sp_prepexec @h OUTPUT, N'@c money OUTPUT', N'SELECT @c=1.23456', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#money
+prepexec#!#1.2346
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c money', 1.23456; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#money
+cursor#!#1.2346
+~~END~~
+
+
+-- float
+DECLARE @c float; EXEC sp_executesql N'SELECT @c=1.2345; SELECT ''in'', @c', N'@c float OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#float
+in#!#1.2345
+~~END~~
+
+~~START~~
+varchar#!#float
+out#!#1.2345
+~~END~~
+
+DECLARE @c float; EXEC sp_executesql N'SET @c=1.2345', N'@c float OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#float
+set out#!#1.2345
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c float', 1.2345
+GO
+~~START~~
+varchar#!#float
+param#!#1.2345
+~~END~~
+
+DECLARE @h int, @c float; EXEC sp_prepare @h OUTPUT, N'@c float OUTPUT', N'SELECT @c=1.2345'; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#float
+prepare#!#1.2345
+~~END~~
+
+DECLARE @h int, @c float; EXEC sp_prepexec @h OUTPUT, N'@c float OUTPUT', N'SELECT @c=1.2345', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#float
+prepexec#!#1.2345
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c float', 1.2345; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#float
+cursor#!#1.2345
+~~END~~
+
+
+-- babel_typmod_dec
+DECLARE @c babel_typmod_dec; EXEC sp_executesql N'SELECT @c=123456.78915; SELECT ''in'', @c', N'@c babel_typmod_dec OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#numeric
+in#!#123456.7892
+~~END~~
+
+~~START~~
+varchar#!#numeric
+out#!#123456.7892
+~~END~~
+
+DECLARE @c babel_typmod_dec; EXEC sp_executesql N'SET @c=123456.78915', N'@c babel_typmod_dec OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#numeric
+set out#!#123456.7892
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c babel_typmod_dec', 123456.78915
+GO
+~~START~~
+varchar#!#numeric
+param#!#123456.7892
+~~END~~
+
+DECLARE @h int, @c babel_typmod_dec; EXEC sp_prepare @h OUTPUT, N'@c babel_typmod_dec OUTPUT', N'SELECT @c=123456.78915'; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#numeric
+prepare#!#123456.7892
+~~END~~
+
+DECLARE @h int, @c babel_typmod_dec; EXEC sp_prepexec @h OUTPUT, N'@c babel_typmod_dec OUTPUT', N'SELECT @c=123456.78915', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#numeric
+prepexec#!#123456.7892
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c babel_typmod_dec', 123456.78915; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#numeric
+cursor#!#123456.7892
+~~END~~
+
+
+-- babel_typmod_str
+DECLARE @c babel_typmod_str; EXEC sp_executesql N'SELECT @c=''abcdefgh''; SELECT ''in'', @c', N'@c babel_typmod_str OUTPUT', @c OUTPUT; SELECT 'out', @c
+GO
+~~START~~
+varchar#!#varchar
+in#!#abcde
+~~END~~
+
+~~START~~
+varchar#!#varchar
+out#!#abcde
+~~END~~
+
+DECLARE @c babel_typmod_str; EXEC sp_executesql N'SET @c=''abcdefgh''', N'@c babel_typmod_str OUTPUT', @c OUTPUT; SELECT 'set out', @c
+GO
+~~START~~
+varchar#!#varchar
+set out#!#abcde
+~~END~~
+
+EXEC sp_executesql N'SELECT ''param'', @c', N'@c babel_typmod_str', 'abcdefgh'
+GO
+~~START~~
+varchar#!#varchar
+param#!#abcde
+~~END~~
+
+DECLARE @h int, @c babel_typmod_str; EXEC sp_prepare @h OUTPUT, N'@c babel_typmod_str OUTPUT', N'SELECT @c=''abcdefgh'''; EXEC sp_execute @h, @c OUTPUT; SELECT 'prepare', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#varchar
+prepare#!#abcde
+~~END~~
+
+DECLARE @h int, @c babel_typmod_str; EXEC sp_prepexec @h OUTPUT, N'@c babel_typmod_str OUTPUT', N'SELECT @c=''abcdefgh''', @c OUTPUT; SELECT 'prepexec', @c; EXEC sp_unprepare @h
+GO
+~~START~~
+varchar#!#varchar
+prepexec#!#abcde
+~~END~~
+
+DECLARE @h int; EXEC sp_cursoropen @h OUTPUT, N'SELECT ''cursor'', @c', 2, 8193, 1, N'@c babel_typmod_str', 'abcdefgh'; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h
+GO
+~~START~~
+varchar#!#varchar
+cursor#!#abcde
+~~END~~
+
+
+-- assigning to a narrower variable truncates silently
+CREATE PROCEDURE babel_typmod_p @a varchar(10) OUTPUT, @d decimal(20,4) OUTPUT, @t datetime2(0) OUTPUT AS SELECT @a='abcdefgh', @d=12.3456, @t='2027-01-01 10:11:12.6'
+GO
+DECLARE @a varchar(3), @d decimal(9,2), @t datetime2(0); EXEC babel_typmod_p @a OUTPUT, @d OUTPUT, @t OUTPUT; SELECT @a, @d, @t
+GO
+~~START~~
+varchar#!#numeric#!#datetime2
+abc#!#12.35#!#2027-01-01 10:11:13
+~~END~~
+
+DECLARE @a varchar(3), @d decimal(9,2); EXEC sp_executesql N'SELECT @a=''abcdefgh'', @d=12.3456', N'@a varchar(10) OUTPUT, @d decimal(20,4) OUTPUT', @a OUTPUT, @d OUTPUT; SELECT @a, @d
+GO
+~~START~~
+varchar#!#numeric
+abc#!#12.35
+~~END~~
+
+DECLARE @a varchar(3)='ab'; EXEC sp_executesql N'SELECT @a+=''cdefghijkl''; SELECT @a', N'@a varchar(5) OUTPUT', @a OUTPUT; SELECT @a
+GO
+~~START~~
+varchar
+abcde
+~~END~~
+
+~~START~~
+varchar
+abc
+~~END~~
+
+-- a number that does not fit is still an error
+DECLARE @a decimal(5,2); EXEC sp_executesql N'SELECT @a=123456', N'@a decimal(5,2) OUTPUT', @a OUTPUT
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: numeric field overflow)~~
+
+DECLARE @s varchar(3); EXEC sp_executesql N'SELECT @s', N'@s varchar(3)', 12345
+GO
+~~ERROR (Code: 8152)~~
+
+~~ERROR (Message: value too long for type character varying(3))~~
+
+-- sum, and sp_cursorprepare / sp_cursorexecute
+DECLARE @c decimal(20,4); EXEC sp_executesql N'SELECT @c=SUM(v) FROM (VALUES(CAST(1.25 AS decimal(20,4))),(2.5)) t(v)', N'@c decimal(20,4) OUTPUT', @c OUTPUT; SELECT @c
+GO
+~~START~~
+numeric
+3.7500
+~~END~~
+
+DECLARE @p int, @h int; EXEC sp_cursorprepare @p OUTPUT, N'@s varchar(3), @d decimal(9,2)', N'SELECT @s, @d', 1, 2, 8193; EXEC sp_cursorexecute @p, @h OUTPUT, 2, 8193, 1, 'abcdefgh', '12.345'; EXEC sp_cursorfetch @h, 2, 0, 1; EXEC sp_cursorclose @h; EXEC sp_cursorunprepare @p
+GO
+~~START~~
+varchar#!#numeric
+abc#!#12.35
+~~END~~
+
+DROP PROCEDURE babel_typmod_p
+GO
+DROP TYPE babel_typmod_dec
+GO
+DROP TYPE babel_typmod_str
+GO

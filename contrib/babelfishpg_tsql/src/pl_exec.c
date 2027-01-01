@@ -429,6 +429,11 @@ static void instantiate_empty_record_variable(PLtsql_execstate *estate,
 											  PLtsql_rec *rec);
 static char *convert_value_to_string(PLtsql_execstate *estate,
 									 Datum value, Oid valtype);
+static bool is_binary_string_type(Oid typid);
+static Datum exec_cast_param_value(PLtsql_execstate *estate,
+								   Datum value, bool *isnull,
+								   Oid valtype, int32 valtypmod,
+								   Oid reqtype, int32 reqtypmod);
 static Datum exec_cast_value(PLtsql_execstate *estate,
 							 Datum value, bool *isnull,
 							 Oid valtype, int32 valtypmod,
@@ -6625,13 +6630,18 @@ exec_assign_value(PLtsql_execstate *estate,
 				PLtsql_var *var = (PLtsql_var *) target;
 				Datum		newvalue;
 
-				newvalue = exec_cast_value(estate,
-										   value,
-										   &isNull,
-										   valtype,
-										   valtypmod,
-										   var->datatype->typoid,
-										   var->datatype->atttypmod);
+				/*
+				 * A string or binary variable silently takes what fits, as on
+				 * SQL Server.  Fixed-width types cannot be truncated.
+				 */
+				newvalue = (var->datatype->typlen == -1 ?
+							exec_cast_param_value : exec_cast_value) (estate,
+																	value,
+																	&isNull,
+																	valtype,
+																	valtypmod,
+																	var->datatype->typoid,
+																	var->datatype->atttypmod);
 
 				/* Special handling when target variable is babelfish GUC */
 				if(var->is_babelfish_guc)
@@ -9390,6 +9400,69 @@ exec_cast_value(PLtsql_execstate *estate,
 	}
 
 	return value;
+}
+
+/* sys.binary and sys.varbinary are domains over the bbf_ types */
+static bool
+is_binary_string_type(Oid typid)
+{
+	return is_tsql_binary_or_varbinary_datatype(typid) ||
+		(*common_utility_plugin_ptr->is_tsql_binary_datatype) (typid) ||
+		(*common_utility_plugin_ptr->is_tsql_varbinary_datatype) (typid);
+}
+
+/* ----------
+ * exec_cast_param_value	Convert a value to a parameter's declared type
+ *
+ * Like exec_cast_value(), except that a string or binary value that is too
+ * long for the parameter is cut off without an error, as SQL Server does
+ * when it assigns to a parameter or variable.  Other source types keep the
+ * assignment rules, so that for example a number that does not fit into a
+ * short varchar is still an error rather than silently losing digits.
+ * ----------
+ */
+static Datum
+exec_cast_param_value(PLtsql_execstate *estate,
+					  Datum value, bool *isnull,
+					  Oid valtype, int32 valtypmod,
+					  Oid reqtype, int32 reqtypmod)
+{
+	int32		basetypmod = reqtypmod;
+	Oid			basetype = getBaseTypeAndTypmod(reqtype, &basetypmod);
+	Oid			srcbasetype = getBaseType(valtype);
+	Oid			lengthfunc;
+
+	if (!*isnull && basetypmod > (int32) VARHDRSZ &&
+		(is_tsql_varchar_or_char_datatype(basetype) ||
+		 is_tsql_nchar_or_nvarchar_datatype(basetype) ||
+		 is_binary_string_type(basetype)) &&
+		(srcbasetype == UNKNOWNOID ||
+		 TypeCategory(srcbasetype) == TYPCATEGORY_STRING ||
+		 is_binary_string_type(srcbasetype)) &&
+		find_typmod_coercion_function(basetype, &lengthfunc) == COERCION_PATH_FUNC)
+	{
+		value = exec_cast_value(estate, value, isnull, valtype, valtypmod,
+								basetype, -1);
+		if (!*isnull)
+		{
+			MemoryContext oldcontext;
+
+			oldcontext = MemoryContextSwitchTo(get_eval_mcontext(estate));
+			if (get_func_nargs(lengthfunc) == 3)
+				value = OidFunctionCall3(lengthfunc, value,
+										 Int32GetDatum(basetypmod),
+										 BoolGetDatum(true));
+			else
+				value = OidFunctionCall2(lengthfunc, value,
+										 Int32GetDatum(basetypmod));
+			MemoryContextSwitchTo(oldcontext);
+		}
+		valtype = basetype;
+		valtypmod = basetypmod;
+	}
+
+	return exec_cast_value(estate, value, isnull, valtype, valtypmod,
+						   reqtype, reqtypmod);
 }
 
 /* ----------

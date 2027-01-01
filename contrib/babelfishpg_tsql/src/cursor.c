@@ -40,12 +40,13 @@ char	   *pltsql_demangle_curname(char *curname);
 /* sp_cursor parameter handling */
 static lookup_param_hook_type prev_lookup_param_hook;
 static List *sp_cursor_params = NIL;
+static List *sp_cursor_param_typmods = NIL;
 
 static Node *sp_cursor_find_param(ParseState *pstate, ColumnRef *cref);
 
 void		enable_sp_cursor_find_param_hook(void);
 void		disable_sp_cursor_find_param_hook(void);
-void		add_sp_cursor_param(char *name);
+void		add_sp_cursor_param(char *name, int32 typmod);
 void		reset_sp_cursor_params(void);
 
 /* cursor information hashtab */
@@ -72,6 +73,7 @@ typedef struct CursorPreparedHandleHashEnt
 	uint32		handle;
 	SPIPlanPtr	plan;
 	int			cursor_options;
+	int32	   *argtypmods;		/* declared typmods of the parameters */
 } CursorPreparedHandleHashEnt;
 
 static HTAB *CursorPreparedHandleHashTable = NULL;
@@ -427,6 +429,10 @@ sp_cursor_find_param(ParseState *pstate, ColumnRef *cref)
 				 errmsg("there is no parameter $%d", pref->number),
 				 parser_errposition(pstate, pref->location)));
 
+	/* a char(n) column cannot be described to the client without its length */
+	if (IsA(result, Param) && param_no <= list_length(sp_cursor_param_typmods))
+		((Param *) result)->paramtypmod = list_nth_int(sp_cursor_param_typmods, param_no - 1);
+
 	return result;
 }
 
@@ -445,15 +451,17 @@ disable_sp_cursor_find_param_hook()
 }
 
 void
-add_sp_cursor_param(char *name)
+add_sp_cursor_param(char *name, int32 typmod)
 {
 	sp_cursor_params = lappend(sp_cursor_params, name);
+	sp_cursor_param_typmods = lappend_int(sp_cursor_param_typmods, typmod);
 }
 
 void
 reset_sp_cursor_params()
 {
 	sp_cursor_params = NIL;
+	sp_cursor_param_typmods = NIL;
 }
 
 void
@@ -1134,6 +1142,9 @@ execute_sp_cursorunprepare(int stmt_handle)
 		phentry->plan = NULL;
 	}
 
+	if (phentry->argtypmods)
+		pfree(phentry->argtypmods);
+
 	hash_search(CursorPreparedHandleHashTable, &stmt_handle, HASH_REMOVE, &found);
 	Assert(found);
 
@@ -1530,6 +1541,7 @@ execute_sp_cursoropen_common(int *stmt_handle, int *cursor_handle, const char *s
 			phentry->handle = *stmt_handle;
 			phentry->plan = plan;
 			phentry->cursor_options = cursor_options;
+			phentry->argtypmods = NULL;
 
 			SPI_keepplan(plan);
 		}
@@ -1934,4 +1946,44 @@ reset_cached_cursor(void)
 
 	/* Reset sp_cursor_params. */
 	reset_sp_cursor_params();
+}
+
+/*
+ * The plan of a prepared cursor knows the types of its parameters but not
+ * their lengths, precisions and scales.  sp_cursorexecute needs both to
+ * convert the values it is given.
+ */
+void
+pltsql_set_cursor_param_typmods(int handle, int nargs, const int32 *argtypmods)
+{
+	CursorPreparedHandleHashEnt *phentry;
+
+	phentry = (CursorPreparedHandleHashEnt *) hash_search(CursorPreparedHandleHashTable, &handle, HASH_FIND, NULL);
+	if (phentry == NULL || nargs <= 0)
+		return;
+
+	phentry->argtypmods = MemoryContextAlloc(CursorHashtabContext, nargs * sizeof(int32));
+	memcpy(phentry->argtypmods, argtypmods, nargs * sizeof(int32));
+}
+
+/* Returns the number of parameters whose types are known */
+int
+pltsql_get_cursor_param_types(int handle, Oid **argtypes, int32 **argtypmods)
+{
+	CursorPreparedHandleHashEnt *phentry;
+	int			nargs;
+
+	phentry = (CursorPreparedHandleHashEnt *) hash_search(CursorPreparedHandleHashTable, &handle, HASH_FIND, NULL);
+	if (phentry == NULL || phentry->plan == NULL)
+		return 0;				/* sp_cursorexecute reports this */
+
+	nargs = SPI_getargcount(phentry->plan);
+	*argtypes = palloc(nargs * sizeof(Oid));
+	*argtypmods = palloc(nargs * sizeof(int32));
+	for (int i = 0; i < nargs; i++)
+	{
+		(*argtypes)[i] = SPI_getargtypeid(phentry->plan, i);
+		(*argtypmods)[i] = phentry->argtypmods ? phentry->argtypmods[i] : -1;
+	}
+	return nargs;
 }

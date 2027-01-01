@@ -9,6 +9,7 @@
 #include "catalog/pg_constraint.h"
 #include "funcapi.h"
 #include "parser/parser.h"		/* only needed for GUC variables */
+#include "parser/parse_coerce.h"
 #include "parser/parse_type.h"
 #include "mb/pg_wchar.h"
 #include "miscadmin.h"
@@ -539,6 +540,30 @@ pltsql_check_or_set_default_typmod(TypeName *typeName, int32 *typmod, bool is_ca
 }
 
 /*
+ * A client does not pad the value of a char(n), nchar(n) or binary(n)
+ * parameter, but the variable that receives it has that fixed length.
+ */
+static Datum
+pad_fixed_length_value(Datum value, Oid type, int32 typmod)
+{
+	Oid			basetype = getBaseType(type);
+	Oid			padfunc;
+
+	if (typmod <= (int32) VARHDRSZ ||
+		!(basetype == BPCHAROID ||
+		  (*common_utility_plugin_ptr->is_tsql_bpchar_datatype) (basetype) ||
+		  (*common_utility_plugin_ptr->is_tsql_nchar_datatype) (basetype) ||
+		  (*common_utility_plugin_ptr->is_tsql_binary_datatype) (basetype)) ||
+		find_typmod_coercion_function(basetype, &padfunc) != COERCION_PATH_FUNC)
+		return value;
+
+	if (get_func_nargs(padfunc) == 3)
+		return OidFunctionCall3(padfunc, value, Int32GetDatum(typmod),
+								BoolGetDatum(true));
+	return OidFunctionCall2(padfunc, value, Int32GetDatum(typmod));
+}
+
+/*
  * Declare variable API
  *
  * Given a variable's info, build its InlineCodeBlockArgs and FunctionCallInfo
@@ -585,7 +610,7 @@ pltsql_declare_variable(Oid type, int32 typmod, char *name, char mode, Datum val
 	if (isnull)
 		(*fcinfo)->args[index + 2].value = (Datum) 0;
 	else
-		(*fcinfo)->args[index + 2].value = value;
+		(*fcinfo)->args[index + 2].value = pad_fixed_length_value(value, type, typmod);
 
 	(*fcinfo)->args[index + 2].isnull = isnull;
 	(*fcinfo)->nargs++;

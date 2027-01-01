@@ -1147,9 +1147,12 @@ pltsql_compile_inline(char *proc_source, InlineCodeBlockArgs *args)
 		/* Create $n name for variable */
 		snprintf(buf, sizeof(buf), "$%d", i + 1);
 
-		/* Create datatype info */
+		/*
+		 * Create datatype info.  The declared length, precision and scale of
+		 * the parameter must be kept: SELECT @p = ... casts to them.
+		 */
 		argdtype = pltsql_build_datatype(argtypeid,
-										 -1,
+										 args->argtypmods[i],
 										 function->fn_input_collation,
 										 NULL);
 
