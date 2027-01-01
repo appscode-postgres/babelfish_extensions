@@ -1780,6 +1780,11 @@ resolve_column_ref(ParseState *pstate, PLtsql_expr *expr,
 	switch (nse->itemtype)
 	{
 		case PLTSQL_NSTYPE_VAR:
+			/* The name of a cursor is not a variable that a query can use */
+			if (((PLtsql_var *) estate->datums[nse->itemno])->isconst &&
+				name1[0] != '@' &&
+				is_cursor_datatype(((PLtsql_var *) estate->datums[nse->itemno])->datatype->typoid))
+				return NULL;
 			if (nnames == nnames_scalar)
 				return make_datum_param(expr, nse->itemno, cref->location);
 			break;

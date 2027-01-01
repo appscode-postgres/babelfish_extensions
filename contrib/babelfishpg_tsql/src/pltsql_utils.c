@@ -20,6 +20,7 @@
 #include "miscadmin.h"
 #include "nodes/makefuncs.h"
 #include "pltsql.h"
+#include "pltsql-2.h"
 #include "pltsql_permissions.h"
 #include "storage/lock.h"
 #include "utils/builtins.h"
@@ -1034,6 +1035,7 @@ PLTsqlCommitTransaction(QueryCompletion *qc, bool chain)
 	if (NestedTranCount <= 1)
 	{
 		RequireTransactionBlock(true, "COMMIT");
+		pltsql_cursors_at_transaction_end();
 		if (!EndTransactionBlock(chain))
 		{
 			/* report unsuccessful commit in QueryCompletion */
@@ -1058,6 +1060,7 @@ PLTsqlRollbackTransaction(char *txnName, QueryCompletion *qc, bool chain)
 	{
 		elog(DEBUG2, "TSQL TXN Rollback transaction");
 		RequireTransactionBlock(true, "ROLLBACK");
+		pltsql_cursors_at_transaction_end();
 		/* Rollback request */
 		UserAbortTransactionBlock(chain);
 		NestedTranCount = 0;

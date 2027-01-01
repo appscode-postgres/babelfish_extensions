@@ -116,8 +116,6 @@ static void get_param_mode(List *params, int paramno, char **modes);
 
 extern void pltsql_update_cursor_row_count(char *curname, int64 row_count);
 extern void pltsql_update_cursor_last_operation(char *curname, int last_operation);
-extern bool pltsql_declare_cursor(PLtsql_execstate *estate, PLtsql_var *var, PLtsql_expr *explicit_expr, int cursor_options);
-extern char *pltsql_demangle_curname(char *curname);
 
 extern void enable_sp_cursor_find_param_hook(void);
 extern void disable_sp_cursor_find_param_hook(void);
@@ -2882,56 +2880,11 @@ run_exec_sp(PLtsql_execstate *estate, PLtsql_stmt *pstmt)
 static int
 exec_stmt_deallocate(PLtsql_execstate *estate, PLtsql_stmt_deallocate *stmt)
 {
-	PLtsql_var *curvar;
-	Portal		portal;
-	char	   *curname = NULL;
-	MemoryContext oldcontext;
-
 	Assert(estate->datums[stmt->curvar]->dtype == PLTSQL_DTYPE_VAR);
 
-	curvar = (PLtsql_var *) estate->datums[stmt->curvar];
-	Assert(is_cursor_datatype(curvar->datatype->typoid));
-
-	if (curvar->isnull)
-	{
-		elog(ERROR, "cursor variable does not have a cursor allocated to it.");
-	}
-
-	/* if cursor is already opened, call close to release all resources */
-	if (!curvar->isnull)
-	{
-		/* Use eval_mcontext for short-lived string */
-		oldcontext = MemoryContextSwitchTo(get_eval_mcontext(estate));
-		curname = TextDatumGetCString(curvar->value);
-		MemoryContextSwitchTo(oldcontext);
-
-		portal = SPI_cursor_find(curname);
-		if (portal)
-		{
-			if (IS_TDS_CLIENT() && portal->portalPinned)
-
-				UnpinPortal(portal);
-
-			SPI_cursor_close(portal);
-		}
-	}
-
-	/* if cursor expr holds a plan, release it */
-	if (curvar->cursor_explicit_expr)
-	{
-		if (curvar->cursor_explicit_expr->plan)
-			SPI_freeplan(curvar->cursor_explicit_expr->plan);
-		curvar->cursor_explicit_expr->plan = NULL;
-	}
-
-	/* remove all association from curvar */
-	if (!curvar->isconst)
-		curvar->isnull = true;
+	pltsql_deallocate_cursor(estate, (PLtsql_var *) estate->datums[stmt->curvar], stmt->global);
 
 	exec_set_rowcount(0);
-
-	pltsql_update_cursor_row_count(curname, 0);
-	pltsql_update_cursor_last_operation(curname, 7);
 
 	return PLTSQL_RC_OK;
 }
@@ -2944,8 +2897,6 @@ static int
 exec_stmt_decl_cursor(PLtsql_execstate *estate, PLtsql_stmt_decl_cursor *stmt)
 {
 	PLtsql_var *curvar;
-	char	   *curname;
-	MemoryContext oldcontext;
 
 	Assert(estate->datums[stmt->curvar]->dtype == PLTSQL_DTYPE_VAR);
 
@@ -2954,15 +2905,7 @@ exec_stmt_decl_cursor(PLtsql_execstate *estate, PLtsql_stmt_decl_cursor *stmt)
 	if (!curvar->isconst)
 		return PLTSQL_RC_OK;	/* cursor variable. nothing to do here */
 
-	if (!pltsql_declare_cursor(estate, curvar, stmt->cursor_explicit_expr, stmt->cursor_options))
-	{
-		/* Use eval_mcontext for short-lived string */
-		oldcontext = MemoryContextSwitchTo(get_eval_mcontext(estate));
-		curname = TextDatumGetCString(curvar->value);
-		MemoryContextSwitchTo(oldcontext);
-
-		elog(ERROR, "cursor %s already exists", pltsql_demangle_curname(curname));
-	}
+	pltsql_declare_cursor(estate, curvar, stmt->cursor_explicit_expr, stmt->cursor_options);
 
 	return PLTSQL_RC_OK;
 }

@@ -23,7 +23,7 @@ GO
 FETCH NEXT FROM testcursor;
 GO
 
--- Test invalid setting.
+-- ON is supported, whatever the escape hatch is
 EXEC sp_babelfish_configure 'babelfishpg_tsql.escape_hatch_session_settings', 'strict';
 SET CURSOR_CLOSE_ON_COMMIT ON;
 GO
