@@ -1,5 +1,7 @@
 #include "postgres.h"
 
+#include "utils/lsyscache.h"
+
 #include "pltsql.h"
 #include "err_handler.h"
 #include "iterative_exec.h"
@@ -91,6 +93,27 @@ pltsql_function_parse_error_transpose(const char *prosrc)
 	return true;
 }
 
+/*
+ * SELECT @var = ... is a SELECT to the engine but returns no rows to the
+ * client, so there are no columns to describe.
+ */
+static bool
+is_variable_assignment(List *targetlist)
+{
+	Node	   *expr;
+	char	   *funcname;
+
+	if (targetlist == NIL)
+		return false;
+
+	expr = (Node *) ((TargetEntry *) linitial(targetlist))->expr;
+	if (!IsA(expr, FuncExpr))
+		return false;
+
+	funcname = get_func_name(((FuncExpr *) expr)->funcid);
+	return funcname && strcmp(funcname, "pltsql_assign_var") == 0;
+}
+
 void
 apply_post_compile_actions(PLtsql_function *func, InlineCodeBlockArgs *args)
 {
@@ -118,7 +141,8 @@ apply_post_compile_actions(PLtsql_function *func, InlineCodeBlockArgs *args)
 						 * Only SELECT command type should send column
 						 * metadata
 						 */
-						if (plansource->commandTag == CMDTAG_SELECT)
+						if (plansource->commandTag == CMDTAG_SELECT &&
+							!is_variable_assignment(targetlist))
 							(*(*pltsql_protocol_plugin_ptr)->send_column_metadata) (plansource->resultDesc, targetlist, NULL);
 					}
 				}
