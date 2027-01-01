@@ -281,6 +281,9 @@ P0001#!#%s#!#Conversion failed when converting date and/or time from character s
 0A000#!#Cannot update the view or function because it contains aggregates, or a DISTINCT or GROUP BY clause, or PIVOT or UNPIVOT operator.#!##!#4403
 0A000#!#View or function is not updatable because the modification affects multiple base tables.#!##!#4405
 0A000#!#Update or insert of view or function failed because it contains a derived or constant field.#!##!#4406
+22007#!#Incorrect time syntax in time string '%s' used with WAITFOR.#!##!#148
+2BP01#!#ALTER TABLE ALTER COLUMN %s failed because one or more objects access this column.#!##!#4922
+2BP01#!#ALTER TABLE DROP COLUMN %s failed because one or more objects access this column.#!##!#4922
 ~~END~~
 
 

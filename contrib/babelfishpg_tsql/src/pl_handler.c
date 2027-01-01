@@ -4331,8 +4331,13 @@ bbf_ProcessUtility_inner(PlannedStmt *pstmt,
 						 */
 						if (!creating && proacl != NULL && address.objectId != oldoid)
 						{
-							Relation	procrel = table_open(ProcedureRelationId, RowExclusiveLock);
-							HeapTuple	newtup = SearchSysCacheCopy1(PROCOID, ObjectIdGetDatum(address.objectId));
+							Relation	procrel;
+							HeapTuple	newtup;
+
+							/* the row that CreateFunction wrote is not visible before this */
+							CommandCounterIncrement();
+							procrel = table_open(ProcedureRelationId, RowExclusiveLock);
+							newtup = SearchSysCacheCopy1(PROCOID, ObjectIdGetDatum(address.objectId));
 
 							if (HeapTupleIsValid(newtup))
 							{
