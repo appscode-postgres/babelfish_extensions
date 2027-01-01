@@ -3998,6 +3998,16 @@ pltsql_store_view_definition(const char *queryString, ObjectAddress address)
 	flag_validity |= BBF_VIEW_DEF_FLAG_CREATED_IN_OR_AFTER_2_4;
 	flag_values |= BBF_VIEW_DEF_FLAG_CREATED_IN_OR_AFTER_2_4;
 
+	/*
+	 * WITH SCHEMABINDING. The flag stays whatever babelfishpg_tsql.weak_view_binding
+	 * is: ALTER and DROP of a column that the view reads are refused for it.
+	 */
+	if (get_is_schemabinding_view())
+	{
+		flag_validity |= BBF_VIEW_DEF_FLAG_IS_SCHEMABOUND;
+		flag_values |= BBF_VIEW_DEF_FLAG_IS_SCHEMABOUND;
+	}
+
 	/* Set the strong/weak view flag */
 	if (!is_strong_view)
 	{

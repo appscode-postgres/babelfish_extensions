@@ -79,6 +79,7 @@
 #include "utils/syscache.h"
 #include "utils/varlena.h"
 #include "utils/guc.h"
+#include "utils/regproc.h"
 #include "utils/hsearch.h"
 
 #include "common/hashfn.h"
@@ -91,6 +92,8 @@
 #include "dbcmds.h"
 #include "err_handler.h"
 #include "extendedproperty.h"
+
+extern const char *ATTOPTION_BBF_ORIGINAL_NAME;
 #include "guc.h"
 #include "hooks.h"
 #include "iterative_exec.h"
@@ -2797,6 +2800,909 @@ validateUserAndRole(char *name)
  * CreateFunctionStmt could have elements in the options list that are specific
  * to tsql, like trigStmt and tbltypStmt.
  */
+static void bbf_ProcessUtility_inner(PlannedStmt *pstmt, const char *queryString, bool readOnlyTree,
+									 ProcessUtilityContext context, ParamListInfo params,
+									 QueryEnvironment *queryEnv, DestReceiver *dest, QueryCompletion *qc);
+
+/*
+ * ALTER TABLE ... ALTER COLUMN on a column that a view reads. SQL Server does
+ * this unless the view is schema-bound. PostgreSQL refuses to change the type
+ * of such a column, so the views that depend on it are dropped (the ones that
+ * depend on these too, and so on), the column is changed, and the views are
+ * created again from their stored query with the same columns, owner and
+ * grants. The T-SQL text of a view (babelfish_view_def) stays as it is: the
+ * view is the same view, and what it selects is bound again.
+ */
+typedef struct BbfSavedView
+{
+	Oid			oid;
+	char	   *qualname;
+	char	   *owner;
+	char	   *columns;
+	char	   *options;
+	char	   *definition;
+	char	   *grants;
+	char	   *colgrants;		/* GRANT <privilege> (<column>) ... */
+	char	   *comments;		/* COMMENT ON the view and its columns */
+	HeapTuple	bbf_def;
+} BbfSavedView;
+
+/*
+ * The T-SQL text of a view starts with CREATE VIEW [schema.]name: the name as
+ * it was written (the relation is named in lower case).
+ */
+static char *
+bbf_view_name_as_written(const char *definition, const char *relname)
+{
+	const char *p = definition;
+	size_t		len = strlen(relname);
+
+	if (definition == NULL)
+		return NULL;
+	for (; *p; p++)
+	{
+		if ((p == definition || !(isalnum((unsigned char) p[-1]) || p[-1] == '_')) &&
+			pg_strncasecmp(p, relname, len) == 0 &&
+			!(isalnum((unsigned char) p[len]) || p[len] == '_') &&
+			p > definition && (p[-1] == '.' || p[-1] == '[' || p[-1] == '"' || isspace((unsigned char) p[-1])))
+			return pnstrdup(p, len);
+	}
+	return NULL;
+}
+
+/*
+ * The query that finds the views that read one of the columns (attnums, a
+ * comma list) of a table, and the views that read those: the oid of each,
+ * ordered by the depth at which it depends on the table.
+ */
+static void
+bbf_dependent_views_cte(StringInfo query, Oid relid, const char *attnums)
+{
+	appendStringInfo(query,
+		"WITH RECURSIVE dep(view_oid, lvl) AS ("
+		" SELECT r.ev_class, 1 FROM pg_catalog.pg_depend d JOIN pg_catalog.pg_rewrite r ON r.oid = d.objid"
+		"  WHERE d.classid = 'pg_catalog.pg_rewrite'::regclass AND d.refclassid = 'pg_catalog.pg_class'::regclass"
+		"    AND d.refobjid = %u AND d.refobjsubid IN (%s) AND r.ev_class <> d.refobjid"
+		" UNION"
+		" SELECT r.ev_class, dep.lvl + 1 FROM dep JOIN pg_catalog.pg_depend d ON d.refobjid = dep.view_oid"
+		"  AND d.refclassid = 'pg_catalog.pg_class'::regclass AND d.classid = 'pg_catalog.pg_rewrite'::regclass"
+		"  JOIN pg_catalog.pg_rewrite r ON r.oid = d.objid WHERE r.ev_class <> dep.view_oid)",
+		relid, attnums);
+}
+
+/*
+ * A view created WITH SCHEMABINDING stops ALTER COLUMN and DROP COLUMN of a
+ * column that it reads (directly, or through the views between). SQL Server
+ * answers with two errors: 5074 (the object is dependent on the column) and
+ * 4922 (the statement failed). The first is sent as an error of its own.
+ */
+static void
+bbf_check_schemabound_dependents(Oid relid, const char *attnums, const char *colname, bool is_drop)
+{
+	StringInfoData query;
+	MemoryContext callercxt = CurrentMemoryContext;
+	char	   *bound = NULL;
+	uint64		i;
+	Relation	brel;
+
+	initStringInfo(&query);
+	bbf_dependent_views_cte(&query, relid, attnums);
+	appendStringInfoString(&query,
+		" SELECT c.oid, c.relname::text FROM (SELECT view_oid, max(lvl) AS lvl FROM dep GROUP BY view_oid) v"
+		" JOIN pg_catalog.pg_class c ON c.oid = v.view_oid ORDER BY v.lvl, c.oid");
+
+	if (SPI_connect() != SPI_OK_CONNECT)
+		elog(ERROR, "SPI_connect() failed while looking for the views of a table");
+	if (SPI_execute(query.data, true, 0) < 0)
+		elog(ERROR, "could not look for the views of a table");
+
+	brel = table_open(get_bbf_view_def_oid(), AccessShareLock);
+	for (i = 0; i < SPI_processed && bound == NULL; i++)
+	{
+		HeapTuple	row = SPI_tuptable->vals[i];
+		TupleDesc	td = SPI_tuptable->tupdesc;
+		Oid			viewoid = DatumGetObjectId(SPI_getbinval(row, td, 1, &(bool){false}));
+		HeapTuple	t = search_bbf_view_def(brel, viewoid);
+
+		if (HeapTupleIsValid(t))
+		{
+			bool		isnull;
+			uint64		validity = DatumGetUInt64(heap_getattr(t, Anum_bbf_view_def_flag_validity, RelationGetDescr(brel), &isnull));
+			uint64		values = DatumGetUInt64(heap_getattr(t, Anum_bbf_view_def_flag_values, RelationGetDescr(brel), &isnull));
+
+			if ((validity & values & BBF_VIEW_DEF_FLAG_IS_SCHEMABOUND) != 0)
+			{
+				MemoryContext oldcxt = MemoryContextSwitchTo(callercxt);
+				Datum		d = heap_getattr(t, Anum_bbf_view_def_definition, RelationGetDescr(brel), &isnull);
+				char	   *written = isnull ? NULL : bbf_view_name_as_written(TextDatumGetCString(d), SPI_getvalue(row, td, 2));
+
+				bound = written ? written : SPI_getvalue(row, td, 2);
+				MemoryContextSwitchTo(oldcxt);
+			}
+		}
+	}
+	table_close(brel, AccessShareLock);
+	SPI_finish();
+
+	if (bound != NULL)
+	{
+		StringInfoData msg;
+
+		/* the column as it was written in CREATE TABLE */
+		{
+			AttrNumber	attno = get_attnum(relid, colname);
+			HeapTuple	atup = SearchSysCache2(ATTNUM, ObjectIdGetDatum(relid), Int16GetDatum(attno));
+
+			if (HeapTupleIsValid(atup))
+			{
+				bool		isnull;
+				Datum		opts = SysCacheGetAttr(ATTNUM, atup, Anum_pg_attribute_attoptions, &isnull);
+
+				if (!isnull)
+				{
+					char	   *orig = get_value_by_name_from_array(DatumGetArrayTypeP(opts), ATTOPTION_BBF_ORIGINAL_NAME);
+
+					if (orig != NULL)
+						colname = orig;
+				}
+				ReleaseSysCache(atup);
+			}
+		}
+
+		initStringInfo(&msg);
+		appendStringInfo(&msg, "The object '%s' is dependent on column '%s'.", bound, colname);
+		/* the first of the two errors of SQL Server, ahead of the one that ends the statement */
+		if (*pltsql_protocol_plugin_ptr && (*pltsql_protocol_plugin_ptr)->send_error)
+			((*pltsql_protocol_plugin_ptr)->send_error) (5074, 1, 16, msg.data, 0);
+		ereport(ERROR,
+				(errcode(ERRCODE_DEPENDENT_OBJECTS_STILL_EXIST),
+				 is_drop ?
+				 errmsg("ALTER TABLE DROP COLUMN %s failed because one or more objects access this column.", colname) :
+				 errmsg("ALTER TABLE ALTER COLUMN %s failed because one or more objects access this column.", colname)));
+	}
+}
+
+static List *
+bbf_drop_views_for_alter_type(Node *parsetree)
+{
+	AlterTableStmt *atstmt;
+	ListCell   *lc;
+	Oid			relid;
+	List	   *attnums = NIL;
+	char	   *colname = NULL;
+	List	   *saved = NIL;
+	StringInfoData nums;
+	StringInfoData query;
+	MemoryContext callercxt = TopTransactionContext;	/* the views are put back after the statement, which may reset the current context */
+	char	   *old_dialect;
+	bool		other_kind = false;
+	uint64		i;
+
+	if (sql_dialect != SQL_DIALECT_TSQL || !IS_TDS_CLIENT() || !IsA(parsetree, AlterTableStmt))
+		return NIL;
+	atstmt = (AlterTableStmt *) parsetree;
+	if (atstmt->objtype != OBJECT_TABLE)
+		return NIL;
+
+	relid = RangeVarGetRelid(atstmt->relation, AccessExclusiveLock, true);
+	if (!OidIsValid(relid))
+		return NIL;
+
+	foreach(lc, atstmt->cmds)
+	{
+		AlterTableCmd *cmd = (AlterTableCmd *) lfirst(lc);
+
+		if (cmd->subtype == AT_AlterColumnType && cmd->name != NULL)
+		{
+			AttrNumber	attno = get_attnum(relid, cmd->name);
+
+			if (attno != InvalidAttrNumber)
+			{
+				attnums = lappend_int(attnums, attno);
+				if (colname == NULL)
+					colname = cmd->name;
+			}
+		}
+	}
+	if (attnums == NIL)
+		return NIL;
+
+	initStringInfo(&nums);
+	foreach(lc, attnums)
+		appendStringInfo(&nums, "%s%d", nums.len ? "," : "", lfirst_int(lc));
+
+	/* before anything is changed: a schema-bound view refuses the change */
+	bbf_check_schemabound_dependents(relid, nums.data, colname, false);
+
+	initStringInfo(&query);
+	bbf_dependent_views_cte(&query, relid, nums.data);
+	appendStringInfoString(&query,
+		" SELECT c.oid, c.relkind::text, format('%I.%I', n.nspname, c.relname), quote_ident(pg_catalog.pg_get_userbyid(c.relowner)),"
+		"  (SELECT string_agg(quote_ident(a.attname), ',' ORDER BY a.attnum) FROM pg_catalog.pg_attribute a"
+		"    WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped),"
+		/* a value of an option may need quoting: write each as name = 'value' */
+		"  (SELECT string_agg(quote_ident(split_part(o, '=', 1)) || ' = ' || quote_literal(substr(o, position('=' in o) + 1)), ', ')"
+		"     FROM unnest(c.reloptions) o),"
+		"  pg_catalog.pg_get_viewdef(c.oid, false),"
+		"  (SELECT string_agg(format('GRANT %%s ON %%s TO %%s%%s', x.privilege_type, format('%%I.%%I', n.nspname, c.relname),"
+		"     CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_catalog.pg_get_userbyid(x.grantee)) END,"
+		"     CASE WHEN x.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END), '; ')"
+		"    FROM pg_catalog.aclexplode(c.relacl) x WHERE x.grantee <> c.relowner)"
+		" FROM (SELECT view_oid, max(lvl) AS lvl FROM dep GROUP BY view_oid) v JOIN pg_catalog.pg_class c ON c.oid = v.view_oid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace"
+		" ORDER BY v.lvl, c.oid",
+		relid, nums.data);
+
+	/* pg_get_viewdef gives the query of a T-SQL view only in the PostgreSQL dialect */
+	old_dialect = pstrdup(GetConfigOption("babelfishpg_tsql.sql_dialect", false, true));
+	set_config_option("babelfishpg_tsql.sql_dialect", "postgres", PGC_USERSET, PGC_S_SESSION, GUC_ACTION_SAVE, true, 0, false);
+	if (SPI_connect() != SPI_OK_CONNECT)
+		elog(ERROR, "SPI_connect() failed while looking for the views of a table");
+	if (SPI_execute(query.data, true, 0) < 0)
+		elog(ERROR, "could not look for the views of a table");
+
+	for (i = 0; i < SPI_processed; i++)
+	{
+		HeapTuple	row = SPI_tuptable->vals[i];
+		TupleDesc	td = SPI_tuptable->tupdesc;
+		MemoryContext oldcxt = MemoryContextSwitchTo(callercxt);
+		BbfSavedView *v = palloc0(sizeof(BbfSavedView));
+		char	   *relkind = SPI_getvalue(row, td, 2);
+
+		if (relkind[0] != 'v')
+		{
+			/* a materialized view or a rule: leave the error to PostgreSQL */
+			MemoryContextSwitchTo(oldcxt);
+			SPI_finish();
+			set_config_option("babelfishpg_tsql.sql_dialect", old_dialect, PGC_USERSET, PGC_S_SESSION, GUC_ACTION_SAVE, true, 0, false);
+			return NIL;
+		}
+		v->oid = DatumGetObjectId(SPI_getbinval(row, td, 1, &(bool){false}));
+		v->qualname = SPI_getvalue(row, td, 3);
+		v->owner = SPI_getvalue(row, td, 4);
+		v->columns = SPI_getvalue(row, td, 5);
+		v->options = SPI_getvalue(row, td, 6);
+		v->definition = SPI_getvalue(row, td, 7);
+		v->grants = SPI_getvalue(row, td, 8);
+		saved = lappend(saved, v);	/* the list too must outlive SPI_finish */
+		MemoryContextSwitchTo(oldcxt);
+	}
+	SPI_finish();
+	set_config_option("babelfishpg_tsql.sql_dialect", old_dialect, PGC_USERSET, PGC_S_SESSION, GUC_ACTION_SAVE, true, 0, false);
+	if (saved == NIL)
+		return NIL;
+		/*
+		 * All the entries of the ACL, the owner's too: the owner may have
+		 * revoked from itself, and then a new view must not have them either.
+		 */
+		"  CASE WHEN c.relacl IS NULL THEN NULL ELSE"
+		"    format('REVOKE ALL ON %s FROM PUBLIC; REVOKE ALL ON %s FROM %s; ', format('%I.%I', n.nspname, c.relname),"
+		"      format('%I.%I', n.nspname, c.relname), quote_ident(pg_catalog.pg_get_userbyid(c.relowner))) ||"
+		"    coalesce((SELECT string_agg(format('GRANT %s ON %s TO %s%s', x.privilege_type, format('%I.%I', n.nspname, c.relname),"
+		"       CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_catalog.pg_get_userbyid(x.grantee)) END,"
+		"       CASE WHEN x.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END), '; ')"
+		"      FROM pg_catalog.aclexplode(c.relacl) x), '') END,"
+		"  EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgrelid = c.oid AND NOT t.tgisinternal),"
+		"  (SELECT string_agg(format('GRANT %s (%I) ON %s TO %s%s', x.privilege_type, a.attname, format('%I.%I', n.nspname, c.relname),"
+		"       CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_catalog.pg_get_userbyid(x.grantee)) END,"
+		"       CASE WHEN x.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END), '; ')"
+		"    FROM pg_catalog.pg_attribute a, pg_catalog.aclexplode(a.attacl) x"
+		"    WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped AND a.attacl IS NOT NULL),"
+		"  concat_ws('; ',"
+		"    CASE WHEN obj_description(c.oid, 'pg_class') IS NOT NULL THEN"
+		"      format('COMMENT ON VIEW %s IS %L', format('%I.%I', n.nspname, c.relname), obj_description(c.oid, 'pg_class')) END,"
+		"    (SELECT string_agg(format('COMMENT ON COLUMN %s.%I IS %L', format('%I.%I', n.nspname, c.relname), a.attname,"
+		"       col_description(c.oid, a.attnum)), '; ') FROM pg_catalog.pg_attribute a"
+		"       WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped AND col_description(c.oid, a.attnum) IS NOT NULL))"
+		" FROM (SELECT view_oid, max(lvl) AS lvl FROM dep GROUP BY view_oid) v JOIN pg_catalog.pg_class c ON c.oid = v.view_oid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace"
+		" ORDER BY v.lvl, c.oid");
+
+	/*
+	 * pg_get_viewdef gives the query of a T-SQL view only in the PostgreSQL
+	 * dialect. The setting is put back whether the statements succeed or not.
+	 */
+	old_dialect = pstrdup(GetConfigOption("babelfishpg_tsql.sql_dialect", false, true));
+	set_config_option("babelfishpg_tsql.sql_dialect", "postgres", PGC_USERSET, PGC_S_SESSION, GUC_ACTION_SAVE, true, 0, false);
+	PG_TRY();
+	{
+		if (SPI_connect() != SPI_OK_CONNECT)
+			elog(ERROR, "SPI_connect() failed while looking for the views of a table");
+		if (SPI_execute(query.data, true, 0) < 0)
+			elog(ERROR, "could not look for the views of a table");
+
+		for (i = 0; i < SPI_processed && !other_kind; i++)
+		{
+			HeapTuple	row = SPI_tuptable->vals[i];
+			TupleDesc	td = SPI_tuptable->tupdesc;
+			MemoryContext oldcxt = MemoryContextSwitchTo(callercxt);
+			BbfSavedView *v = palloc0(sizeof(BbfSavedView));
+			char	   *relkind = SPI_getvalue(row, td, 2);
+
+			if (relkind[0] != 'v')
+			{
+				/* a materialized view or a rule: leave the error to PostgreSQL */
+				other_kind = true;
+				MemoryContextSwitchTo(oldcxt);
+				break;
+			}
+			v->oid = DatumGetObjectId(SPI_getbinval(row, td, 1, &(bool){false}));
+			v->qualname = SPI_getvalue(row, td, 3);
+			v->owner = SPI_getvalue(row, td, 4);
+			v->columns = SPI_getvalue(row, td, 5);
+			v->options = SPI_getvalue(row, td, 6);
+			v->definition = SPI_getvalue(row, td, 7);
+			v->grants = SPI_getvalue(row, td, 8);
+			v->colgrants = SPI_getvalue(row, td, 10);
+			v->comments = SPI_getvalue(row, td, 11);
+
+			/*
+			 * A trigger goes away with its view, and putting it back needs
+			 * the T-SQL text of the trigger, which is not kept anywhere the
+			 * view could use. Refuse, rather than lose it.
+			 */
+			if (DatumGetBool(SPI_getbinval(row, td, 9, &(bool){false})))
+				ereport(ERROR,
+						(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+						 errmsg("ALTER COLUMN is not supported for a column that the view \"%s\" reads, because the view has triggers",
+								v->qualname),
+						 errhint("Drop the triggers of the view, alter the column, and create the triggers again.")));
+			saved = lappend(saved, v);	/* the list too must outlive SPI_finish */
+			MemoryContextSwitchTo(oldcxt);
+		}
+		SPI_finish();
+
+		if (!other_kind && saved != NIL)
+		{
+			/* the T-SQL text of each view, to put back if dropping the view takes it away */
+			Relation	brel = table_open(get_bbf_view_def_oid(), AccessShareLock);
+
+			foreach(lc, saved)
+			{
+				BbfSavedView *v = (BbfSavedView *) lfirst(lc);
+				HeapTuple	t = search_bbf_view_def(brel, v->oid);
+
+				if (HeapTupleIsValid(t))
+				{
+					MemoryContext oldcxt = MemoryContextSwitchTo(callercxt);
+
+					v->bbf_def = heap_copytuple(t);
+					MemoryContextSwitchTo(oldcxt);
+				}
+			}
+			table_close(brel, AccessShareLock);
+
+			/* drop them, the ones that depend on others first */
+			if (SPI_connect() != SPI_OK_CONNECT)
+				elog(ERROR, "SPI_connect() failed while dropping the views of a table");
+			for (i = list_length(saved); i > 0; i--)
+			{
+				BbfSavedView *v = (BbfSavedView *) list_nth(saved, i - 1);
+
+				resetStringInfo(&query);
+				appendStringInfo(&query, "DROP VIEW %s", v->qualname);
+				if (SPI_execute(query.data, false, 0) < 0)
+					elog(ERROR, "could not drop view %s", v->qualname);
+			}
+			SPI_finish();
+		}
+	}
+	PG_CATCH();
+	{
+		set_config_option("babelfishpg_tsql.sql_dialect", old_dialect, PGC_USERSET, PGC_S_SESSION, GUC_ACTION_SAVE, true, 0, false);
+		PG_RE_THROW();
+	}
+	PG_END_TRY();
+	set_config_option("babelfishpg_tsql.sql_dialect", old_dialect, PGC_USERSET, PGC_S_SESSION, GUC_ACTION_SAVE, true, 0, false);
+
+	return other_kind ? NIL : saved;
+}
+
+static void
+bbf_recreate_views_after_alter_type(List *saved)
+{
+	ListCell   *lc;
+	StringInfoData query;
+	char	   *old_dialect;
+
+	initStringInfo(&query);
+	old_dialect = pstrdup(GetConfigOption("babelfishpg_tsql.sql_dialect", false, true));
+	set_config_option("babelfishpg_tsql.sql_dialect", "postgres", PGC_USERSET, PGC_S_SESSION, GUC_ACTION_SAVE, true, 0, false);
+	PG_TRY();
+	{
+		if (SPI_connect() != SPI_OK_CONNECT)
+			elog(ERROR, "SPI_connect() failed while creating the views of a table again");
+		foreach(lc, saved)
+		{
+			BbfSavedView *v = (BbfSavedView *) lfirst(lc);
+			char	   *def = pstrdup(v->definition);
+			size_t		len = strlen(def);
+
+			while (len > 0 && (def[len - 1] == ';' || isspace((unsigned char) def[len - 1])))
+				def[--len] = '\0';
+
+			resetStringInfo(&query);
+			appendStringInfo(&query, "CREATE VIEW %s (%s)%s%s%s AS %s",
+							 v->qualname, v->columns,
+							 v->options ? " WITH (" : "", v->options ? v->options : "", v->options ? ")" : "",
+							 def);
+			if (SPI_execute(query.data, false, 0) < 0)
+				elog(ERROR, "could not create view %s again", v->qualname);
+
+			resetStringInfo(&query);
+			appendStringInfo(&query, "ALTER VIEW %s OWNER TO %s", v->qualname, v->owner);
+			if (SPI_execute(query.data, false, 0) < 0)
+				elog(ERROR, "could not give view %s back to its owner", v->qualname);
+
+			if (v->grants && v->grants[0])
+				if (SPI_execute(v->grants, false, 0) < 0)
+					elog(ERROR, "could not grant on view %s again", v->qualname);
+			if (v->colgrants && v->colgrants[0])
+				if (SPI_execute(v->colgrants, false, 0) < 0)
+					elog(ERROR, "could not grant on the columns of view %s again", v->qualname);
+			if (v->comments && v->comments[0])
+				if (SPI_execute(v->comments, false, 0) < 0)
+					elog(ERROR, "could not comment on view %s again", v->qualname);
+		}
+		SPI_finish();
+	}
+	PG_CATCH();
+	{
+		set_config_option("babelfishpg_tsql.sql_dialect", old_dialect, PGC_USERSET, PGC_S_SESSION, GUC_ACTION_SAVE, true, 0, false);
+		PG_RE_THROW();
+	}
+	PG_END_TRY();
+	set_config_option("babelfishpg_tsql.sql_dialect", old_dialect, PGC_USERSET, PGC_S_SESSION, GUC_ACTION_SAVE, true, 0, false);
+
+	/* the T-SQL text of the views: the new view has the oid of a new relation */
+	{
+		Relation	brel = table_open(get_bbf_view_def_oid(), RowExclusiveLock);
+
+		foreach(lc, saved)
+		{
+			BbfSavedView *v = (BbfSavedView *) lfirst(lc);
+			List	   *names;
+			Oid			newoid;
+			HeapTuple	t;
+
+			if (!v->bbf_def)
+				continue;
+			names = stringToQualifiedNameList(v->qualname, NULL);
+			newoid = RangeVarGetRelid(makeRangeVarFromNameList(names), NoLock, true);
+			if (!OidIsValid(newoid))
+				continue;
+			t = search_bbf_view_def(brel, newoid);
+			if (HeapTupleIsValid(t))
+				continue;		/* dropping the view did not take it away */
+			CatalogTupleInsert(brel, v->bbf_def);
+		}
+		table_close(brel, RowExclusiveLock);
+	}
+}
+
+/*
+ * ALTER TABLE ... DROP COLUMN of a column that a view reads: SQL Server lets a
+ * view without SCHEMABINDING stay, broken until it is altered or refreshed.
+ * With babelfishpg_tsql.weak_view_binding the views are made broken, as they
+ * are when the table is dropped; a view that is schema-bound (or all views,
+ * without that setting) stops the DROP COLUMN as before.
+ */
+static void
+bbf_break_views_for_drop_column(Node *parsetree)
+{
+	AlterTableStmt *atstmt = (AlterTableStmt *) parsetree;
+	ListCell   *lc;
+	Oid			relid;
+
+	if (sql_dialect != SQL_DIALECT_TSQL || !IS_TDS_CLIENT() || atstmt->objtype != OBJECT_TABLE)
+		return;
+
+	relid = RangeVarGetRelid(atstmt->relation, AccessExclusiveLock, true);
+	if (!OidIsValid(relid))
+		return;
+
+	/* a schema-bound view stops the DROP COLUMN, with or without weak binding */
+	foreach(lc, atstmt->cmds)
+	{
+		AlterTableCmd *cmd = (AlterTableCmd *) lfirst(lc);
+
+		if (cmd->subtype == AT_DropColumn && cmd->name != NULL)
+		{
+			AttrNumber	attno = get_attnum(relid, cmd->name);
+			char		num[16];
+
+			if (attno == InvalidAttrNumber)
+				continue;
+			snprintf(num, sizeof(num), "%d", attno);
+			bbf_check_schemabound_dependents(relid, num, cmd->name, true);
+		}
+	}
+
+	if (!pltsql_weak_view_binding)
+		return;
+
+	foreach(lc, atstmt->cmds)
+	{
+		AlterTableCmd *cmd = (AlterTableCmd *) lfirst(lc);
+
+		if (cmd->subtype == AT_DropColumn && cmd->name != NULL)
+		{
+			AttrNumber	attno = get_attnum(relid, cmd->name);
+			ObjectAddress obj;
+
+			if (attno == InvalidAttrNumber)
+				continue;
+			ObjectAddressSubSet(obj, RelationRelationId, relid, attno);
+			(void) handle_bbf_view_binding_on_object_drop(&obj, false);
+		}
+	}
+}
+
+/*
+ * A default of a column has no name of its own in PostgreSQL. sys.default_constraints
+ * makes one up (DF_<table>_<oid of the default>), and applications read it
+ * from there and drop the constraint by that name. ALTER TABLE ... DROP
+ * CONSTRAINT with such a name drops the default of the column.
+ */
+static bool
+bbf_is_default_constraint_drop(Oid relid, AlterTableCmd *cmd, bool apply)
+{
+	const char *name = cmd->name;
+	const char *relname = get_rel_name(relid);
+	size_t		prefix;
+	char	   *end;
+	unsigned long defoid = 0;
+	Relation	adrel;
+	ScanKeyData key;
+	SysScanDesc scan;
+	HeapTuple	tup;
+	bool		found = false;
+	bool		by_name = false;
+
+	if (name == NULL || relname == NULL || OidIsValid(get_relation_constraint_oid(relid, name, true)))
+		return false;
+
+	adrel = table_open(AttrDefaultRelationId, AccessShareLock);
+
+	/* a default that was given a name: the name is its comment */
+	ScanKeyInit(&key, Anum_pg_attrdef_adrelid, BTEqualStrategyNumber, F_OIDEQ, ObjectIdGetDatum(relid));
+	scan = systable_beginscan(adrel, AttrDefaultIndexId, true, NULL, 1, &key);
+	while (HeapTupleIsValid(tup = systable_getnext(scan)))
+	{
+		Form_pg_attrdef def = (Form_pg_attrdef) GETSTRUCT(tup);
+		char	   *cname = GetComment(def->oid, AttrDefaultRelationId, 0);
+
+		if (cname != NULL && pg_strcasecmp(cname, name) == 0)
+		{
+			defoid = def->oid;
+			by_name = true;
+			break;
+		}
+	}
+	systable_endscan(scan);
+
+	/* otherwise the name sys.default_constraints makes up: DF_<table>_<oid> */
+	if (!by_name)
+	{
+		prefix = 3 + strlen(relname) + 1;
+		if (strlen(name) <= prefix || pg_strncasecmp(name, "DF_", 3) != 0 ||
+			pg_strncasecmp(name + 3, relname, strlen(relname)) != 0 || name[prefix - 1] != '_')
+		{
+			table_close(adrel, AccessShareLock);
+			return false;
+		}
+		defoid = strtoul(name + prefix, &end, 10);
+		if (*end != '\0' || defoid == 0)
+		{
+			table_close(adrel, AccessShareLock);
+			return false;
+		}
+	}
+
+	ScanKeyInit(&key, Anum_pg_attrdef_oid, BTEqualStrategyNumber, F_OIDEQ, ObjectIdGetDatum((Oid) defoid));
+	scan = systable_beginscan(adrel, AttrDefaultOidIndexId, true, NULL, 1, &key);
+	tup = systable_getnext(scan);
+	if (HeapTupleIsValid(tup))
+	{
+		Form_pg_attrdef def = (Form_pg_attrdef) GETSTRUCT(tup);
+
+		if (def->adrelid == relid)
+		{
+			found = true;
+			if (apply)
+			{
+				cmd->subtype = AT_ColumnDefault;
+				cmd->name = get_attname(relid, def->adnum, false);
+				cmd->def = NULL;
+				cmd->missing_ok = false;
+			}
+		}
+	}
+	systable_endscan(scan);
+	table_close(adrel, AccessShareLock);
+	return found;
+}
+
+static PlannedStmt *
+bbf_map_default_constraint_drops(PlannedStmt *pstmt, bool *readOnlyTree)
+{
+	AlterTableStmt *atstmt = (AlterTableStmt *) pstmt->utilityStmt;
+	ListCell   *lc;
+	bool		needed = false;
+	Oid			relid = InvalidOid;
+
+	if (sql_dialect != SQL_DIALECT_TSQL || !IS_TDS_CLIENT() || atstmt->objtype != OBJECT_TABLE)
+		return pstmt;
+
+	foreach(lc, atstmt->cmds)
+	{
+		AlterTableCmd *cmd = (AlterTableCmd *) lfirst(lc);
+
+		if (cmd->subtype != AT_DropConstraint)
+			continue;
+		if (!OidIsValid(relid))
+			relid = RangeVarGetRelid(atstmt->relation, AccessExclusiveLock, true);
+		if (!OidIsValid(relid))
+			return pstmt;
+		/* DROP name without a keyword: see post_process_alter_table */
+		if (cmd->behavior == DROP_CASCADE)
+			needed = true;
+		if (bbf_is_default_constraint_drop(relid, cmd, false))
+			needed = true;
+	}
+	if (!needed)
+		return pstmt;
+
+	/* the statement may be a cached one: change a copy */
+	if (*readOnlyTree)
+	{
+		pstmt = copyObject(pstmt);
+		*readOnlyTree = false;
+	}
+	atstmt = (AlterTableStmt *) pstmt->utilityStmt;
+	foreach(lc, atstmt->cmds)
+	{
+		AlterTableCmd *cmd = (AlterTableCmd *) lfirst(lc);
+
+		if (cmd->subtype != AT_DropConstraint)
+			continue;
+
+		if (cmd->behavior == DROP_CASCADE)
+		{
+			/*
+			 * DROP name: a constraint of the table, a default by its name, or
+			 * else a column.
+			 */
+			cmd->behavior = DROP_RESTRICT;
+			if (bbf_is_default_constraint_drop(relid, cmd, true))
+				continue;
+			if (!OidIsValid(get_relation_constraint_oid(relid, cmd->name, true)) &&
+				get_attnum(relid, cmd->name) != InvalidAttrNumber)
+				cmd->subtype = AT_DropColumn;
+			continue;
+		}
+		(void) bbf_is_default_constraint_drop(relid, cmd, true);
+	}
+	return pstmt;
+}
+
+/*
+ * A default has no name in PostgreSQL, but a T-SQL script gives it one
+ * (CONSTRAINT D_User_Flag DEFAULT 1) and drops it by that name later. The
+ * name is kept as the comment of the pg_attrdef row: a comment goes away with
+ * its object, follows no rename, and needs no catalog of its own.
+ */
+typedef struct BbfDefaultName
+{
+	char	   *column;
+	char	   *name;
+} BbfDefaultName;
+
+static List *
+bbf_collect_default_names(Node *stmt)
+{
+	List	   *result = NIL;
+	ListCell   *lc;
+
+	if (sql_dialect != SQL_DIALECT_TSQL || !IS_TDS_CLIENT())
+		return NIL;
+
+	if (IsA(stmt, CreateStmt))
+	{
+		foreach(lc, ((CreateStmt *) stmt)->tableElts)
+		{
+			ColumnDef  *col = (ColumnDef *) lfirst(lc);
+			ListCell   *lc2;
+
+			if (!IsA(col, ColumnDef))
+				continue;
+			foreach(lc2, col->constraints)
+			{
+				Constraint *con = (Constraint *) lfirst(lc2);
+
+				if (IsA(con, Constraint) && con->contype == CONSTR_DEFAULT && con->conname != NULL)
+				{
+					BbfDefaultName *d = palloc(sizeof(BbfDefaultName));
+
+					d->column = pstrdup(col->colname);
+					d->name = pstrdup(con->conname);
+					result = lappend(result, d);
+				}
+			}
+		}
+	}
+	else if (IsA(stmt, AlterTableStmt))
+	{
+		foreach(lc, ((AlterTableStmt *) stmt)->cmds)
+		{
+			AlterTableCmd *cmd = (AlterTableCmd *) lfirst(lc);
+
+			if (cmd->subtype == AT_AddColumn && cmd->def != NULL && IsA(cmd->def, ColumnDef))
+			{
+				ColumnDef  *col = (ColumnDef *) cmd->def;
+				ListCell   *lc2;
+
+				foreach(lc2, col->constraints)
+				{
+					Constraint *con = (Constraint *) lfirst(lc2);
+
+					if (IsA(con, Constraint) && con->contype == CONSTR_DEFAULT && con->conname != NULL)
+					{
+						BbfDefaultName *d = palloc(sizeof(BbfDefaultName));
+
+						d->column = pstrdup(col->colname);
+						d->name = pstrdup(con->conname);
+						result = lappend(result, d);
+					}
+				}
+			}
+			else if (cmd->subtype == AT_ColumnDefault && cmd->newowner != NULL &&
+					 cmd->newowner->rolename != NULL && cmd->name != NULL)
+			{
+				BbfDefaultName *d = palloc(sizeof(BbfDefaultName));
+
+				d->column = pstrdup(cmd->name);
+				d->name = pstrdup(cmd->newowner->rolename);
+				result = lappend(result, d);
+
+				/*
+				 * The grammar carries the name in newowner, a field that
+				 * AT_ColumnDefault does not read. The tree may be a cached one
+				 * that runs again, so it must stay as it is.
+				 */
+			}
+		}
+	}
+	return result;
+}
+
+/*
+ * The scanner folds an identifier to lower case, SQL Server keeps the case the
+ * script wrote: find "CONSTRAINT <name>" in the text of the statement and give
+ * back the name as it was written there.
+ */
+static char *
+bbf_original_constraint_name(const char *query, const char *folded)
+{
+	const char *p = query;
+	size_t		flen = strlen(folded);
+
+	if (query == NULL)
+		return NULL;
+	for (; *p; p++)
+	{
+		const char *q = p + 10;
+		bool		before_ok = (p == query) || !(isalnum((unsigned char) p[-1]) || p[-1] == '_');
+
+		if (!before_ok || pg_strncasecmp(p, "constraint", 10) != 0 || !isspace((unsigned char) *q))
+			continue;
+		while (isspace((unsigned char) *q))
+			q++;
+		if (*q == '[' || *q == '"')
+			q++;
+		if (pg_strncasecmp(q, folded, flen) == 0 &&
+			!(isalnum((unsigned char) q[flen]) || q[flen] == '_' || q[flen] == '$' || q[flen] == '#'))
+			return pnstrdup(q, flen);
+	}
+	return NULL;
+}
+
+static void
+bbf_record_default_names(RangeVar *relation, List *names, const char *query)
+{
+	Oid			relid;
+	ListCell   *lc;
+
+	if (names == NIL || relation == NULL)
+		return;
+	relid = RangeVarGetRelid(relation, AccessShareLock, true);
+	if (!OidIsValid(relid))
+		return;
+
+	foreach(lc, names)
+	{
+		BbfDefaultName *d = (BbfDefaultName *) lfirst(lc);
+		AttrNumber	attnum = get_attnum(relid, d->column);
+		Relation	adrel;
+		ScanKeyData key[2];
+		SysScanDesc scan;
+		HeapTuple	tup;
+
+		if (attnum == InvalidAttrNumber)
+			continue;
+		adrel = table_open(AttrDefaultRelationId, RowExclusiveLock);
+		ScanKeyInit(&key[0], Anum_pg_attrdef_adrelid, BTEqualStrategyNumber, F_OIDEQ, ObjectIdGetDatum(relid));
+		ScanKeyInit(&key[1], Anum_pg_attrdef_adnum, BTEqualStrategyNumber, F_INT2EQ, Int16GetDatum(attnum));
+		scan = systable_beginscan(adrel, AttrDefaultIndexId, true, NULL, 2, key);
+		tup = systable_getnext(scan);
+		if (HeapTupleIsValid(tup))
+		{
+			char	   *written = bbf_original_constraint_name(query, d->name);
+
+			CreateComments(((Form_pg_attrdef) GETSTRUCT(tup))->oid, AttrDefaultRelationId, 0,
+						   written ? written : d->name);
+		}
+		systable_endscan(scan);
+		table_close(adrel, RowExclusiveLock);
+	}
+}
+
+/*
+ * The scanner shortens an identifier longer than NAMEDATALEN - 1 bytes (with
+ * a hash, so that two of them differ), and the statement only carries the
+ * shortened name. SQL Server allows 128 characters and scripts compare the
+ * name in sys.indexes with the full one, so find the full one in the text of
+ * the statement: the identifier that is shortened into "truncated".
+ */
+static char *
+bbf_recover_long_identifier(const char *query, const char *truncated)
+{
+	const char *p = query;
+
+	if (query == NULL || truncated == NULL || strlen(truncated) < NAMEDATALEN - 1)
+		return NULL;
+
+	while (*p)
+	{
+		const char *start;
+		const char *end;
+		char	   *plain;
+		char	   *cut;
+		size_t		len;
+
+		if (*p == '[' || *p == '"')
+		{
+			char		close = (*p == '[') ? ']' : '"';
+
+			start = ++p;
+			while (*p && *p != close)
+				p++;
+			end = p;
+			if (*p)
+				p++;
+		}
+		else if (isalpha((unsigned char) *p) || *p == '_')
+		{
+			start = p;
+			while (isalnum((unsigned char) *p) || *p == '_' || *p == '$' || *p == '#')
+				p++;
+			end = p;
+		}
+		else
+		{
+			p++;
+			continue;
+		}
+
+		len = end - start;
+		if (len < NAMEDATALEN)
+			continue;
+		plain = pnstrdup(start, len);
+		cut = downcase_truncate_identifier(plain, len, false);
+		if (strcmp(cut, truncated) == 0)
+			return downcase_identifier(plain, len, false, false);
+	}
+	return NULL;
+}
+
 static void
 bbf_ProcessUtility(PlannedStmt *pstmt,
 				   const char *queryString,
@@ -2806,6 +3712,27 @@ bbf_ProcessUtility(PlannedStmt *pstmt,
 				   QueryEnvironment *queryEnv,
 				   DestReceiver *dest,
 				   QueryCompletion *qc)
+{
+	List	   *saved_views = NIL;
+
+	if (pstmt->utilityStmt != NULL && IsA(pstmt->utilityStmt, AlterTableStmt))
+		saved_views = bbf_drop_views_for_alter_type(pstmt->utilityStmt);
+
+	bbf_ProcessUtility_inner(pstmt, queryString, readOnlyTree, context, params, queryEnv, dest, qc);
+
+	if (saved_views != NIL)
+		bbf_recreate_views_after_alter_type(saved_views);
+}
+
+static void
+bbf_ProcessUtility_inner(PlannedStmt *pstmt,
+						 const char *queryString,
+						 bool readOnlyTree,
+						 ProcessUtilityContext context,
+						 ParamListInfo params,
+						 QueryEnvironment *queryEnv,
+						 DestReceiver *dest,
+						 QueryCompletion *qc)
 {
 	Node	   *parsetree;
 	ParseState *pstate = make_parsestate(NULL);

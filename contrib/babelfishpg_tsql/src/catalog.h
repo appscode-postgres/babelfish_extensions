@@ -212,6 +212,8 @@ typedef FormData_authid_user_ext *Form_authid_user_ext;
 #define BBF_VIEW_DEF_FLAG_CREATED_IN_OR_AFTER_2_4 (0<<2)
 #define BBF_VIEW_DEF_FLAG_IS_WEAK_VIEW (1<<3)
 #define BBF_VIEW_DEF_FLAG_IS_BROKEN (1<<4)
+/* created WITH SCHEMABINDING: the columns it reads cannot be altered or dropped */
+#define BBF_VIEW_DEF_FLAG_IS_SCHEMABOUND (1<<5)
 
 extern Oid	bbf_view_def_oid;
 extern Oid	bbf_view_def_idx_oid;

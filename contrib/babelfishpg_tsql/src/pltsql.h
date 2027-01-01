@@ -1868,6 +1868,10 @@ typedef struct PLtsql_protocol_plugin
 	int			datefirst;
 	int			lock_timeout;
 	const char *language;
+
+	/* like send_info, for an error token that does not end the statement */
+	void		(*send_error) (int number, int state, int error_class,
+							   char *message, int line_no);
 } PLtsql_protocol_plugin;
 
 /*
