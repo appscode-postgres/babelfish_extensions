@@ -4132,6 +4132,52 @@ CROSS JOIN (VALUES (1, 'IN_ROW_DATA'), (2, 'LOB_DATA')) AS k(type, type_desc)
 WHERE k.type = 1 OR sys.babelfish_partition_pages(p.partition_id, p.index_id, 5) > 0;
 GRANT SELECT ON sys.allocation_units TO PUBLIC;
 
+create or replace view  sys.sysindexes as
+select
+  i.object_id::integer as id
+  , null::integer as status
+  , null::binary(6) as first
+  , i.index_id::smallint as indid
+  , null::binary(6) as root
+  , 0::smallint as minlen
+  , 1::smallint as keycnt
+  , null::smallint as groupid
+  , CAST(coalesce(s.data_pages, 0) as int) as dpages
+  , CAST(coalesce(case when i.index_id < 2 then a.reserved_pages else s.reserved_pages end, 0) as int) as reserved
+  , CAST(coalesce(case when i.index_id < 2 then a.used_pages else s.used_pages end, 0) as int) as used
+  , CAST(coalesce(sys.babelfish_table_rows(CAST(i.object_id as oid)), 0) as bigint) as rowcnt
+  , 0 as rowmodctr
+  , 0 as reserved3
+  , 0 as reserved4
+  , 0::smallint as xmaxlen
+  , null::smallint as maxirow
+  , 90::sys.tinyint as "OrigFillFactor"
+  , 0::sys.tinyint as "StatVersion"
+  , 0 as reserved2
+  , null::binary(6) as "FirstIAM"
+  , 0::smallint as impid
+  , 0::smallint as lockflags
+  , 0 as pgmodctr
+  , null::sys.varbinary(816) as keys
+  , i.name::sys.sysname as name
+  , null::sys.image as statblob
+  , 0 as maxlen
+  , CAST(least(coalesce(sys.babelfish_table_rows(CAST(i.object_id as oid)), 0), 2147483647) as int) as rows
+from sys.indexes i
+-- Grouped by the keys, so the joins are left out when no page count is asked for. The
+-- keys are oids because ids are compared as oid. The pages of LOB data are not in this
+-- view. In the row of the table (indid 0 or 1), reserved and used are those of the table
+-- and of all its indexes.
+left join (
+  select cast(object_id as oid) as relid, index_id, sum(in_row_data_page_count) as data_pages, sum(in_row_used_page_count) as used_pages, sum(in_row_reserved_page_count) as reserved_pages
+  from sys.dm_db_partition_stats group by 1, 2
+) s on s.relid = cast(i.object_id as oid) and s.index_id = i.index_id
+left join (
+  select cast(object_id as oid) as relid, sum(in_row_used_page_count) as used_pages, sum(in_row_reserved_page_count) as reserved_pages
+  from sys.dm_db_partition_stats group by 1
+) a on a.relid = cast(i.object_id as oid);
+GRANT SELECT ON sys.sysindexes TO PUBLIC;
+
 CREATE OR REPLACE VIEW sys.sp_statistics_view AS
 SELECT
 CAST(t3."TABLE_CATALOG" AS sys.sysname) AS TABLE_QUALIFIER,
