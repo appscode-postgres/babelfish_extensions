@@ -1,0 +1,29 @@
+-- columns SQL Server never returns as NULL (Keycloak reads delayed_durability_desc)
+SELECT COUNT(*) FROM sys.databases WHERE delayed_durability_desc IS NULL
+GO
+~~START~~
+int
+0
+~~END~~
+
+SELECT DISTINCT delayed_durability, delayed_durability_desc FROM sys.databases
+GO
+~~START~~
+int#!#nvarchar
+0#!#DISABLED
+~~END~~
+
+SELECT COUNT(*) FROM sys.databases WHERE service_broker_guid IS NULL
+GO
+~~START~~
+int
+0
+~~END~~
+
+SELECT COUNT(DISTINCT service_broker_guid) - COUNT(*) FROM sys.databases
+GO
+~~START~~
+int
+0
+~~END~~
+

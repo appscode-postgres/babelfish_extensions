@@ -1,0 +1,49 @@
+-- Names read from sys.default_constraints must be accepted by DROP CONSTRAINT
+CREATE TABLE apps_dc1 (a int, b bit NOT NULL DEFAULT 1, c int DEFAULT 5)
+GO
+INSERT INTO apps_dc1 (a) VALUES (1)
+GO
+~~ROW COUNT: 1~~
+
+SELECT a, b, c FROM apps_dc1
+GO
+~~START~~
+int#!#bit#!#int
+1#!#1#!#5
+~~END~~
+
+DECLARE @sql nvarchar(max)
+SELECT @sql = N'ALTER TABLE apps_dc1 DROP CONSTRAINT ' + QUOTENAME(df.name)
+FROM sys.columns c INNER JOIN sys.default_constraints df ON df.object_id = c.default_object_id
+WHERE c.object_id = OBJECT_ID(N'apps_dc1') AND c.name = N'c'
+EXEC sp_executesql @sql
+GO
+-- the default of c is gone, the default of b stays
+INSERT INTO apps_dc1 (a) VALUES (2)
+GO
+~~ROW COUNT: 1~~
+
+SELECT a, b, c FROM apps_dc1 ORDER BY a
+GO
+~~START~~
+int#!#bit#!#int
+1#!#1#!#5
+2#!#1#!#<NULL>
+~~END~~
+
+SELECT COUNT(*) FROM sys.default_constraints WHERE parent_object_id = OBJECT_ID(N'apps_dc1')
+GO
+~~START~~
+int
+1
+~~END~~
+
+-- an unknown name is still an error
+ALTER TABLE apps_dc1 DROP CONSTRAINT DF_apps_dc1_1
+GO
+~~ERROR (Code: 3728)~~
+
+~~ERROR (Message: constraint "df_apps_dc1_1" of relation "apps_dc1" does not exist)~~
+
+DROP TABLE apps_dc1
+GO
