@@ -14,6 +14,8 @@ The rest of this file describes the unmodified 6.1 build. This branch adds:
 * MERGE, UPDATE and DELETE of a CTE, composable DML, CREATE OR ALTER, WAITFOR, DROP_EXISTING,
   ALTER and DROP COLUMN under a view, sp_refreshview
 * what Gitea, Keycloak, nopCommerce and the Bitwarden database need, see the notes below
+* `sys.dm_db_partition_stats`, `sys.allocation_units`, `sp_spaceused`, and row counts that do not
+  wait for ANALYZE, see the notes below
 
 Probes: 174 of 354 passed before, 210 now.
 
@@ -44,6 +46,9 @@ What the unmodified applications needed is fixed in the extensions; what is stil
 | Constraint names | `sys.indexes`, `sys.stats` and `sp_statistics` show a PRIMARY KEY or UNIQUE constraint with the spelling of the statement. `sys.key_constraints` and `sys.objects` still show the lower case name PostgreSQL keeps, and so does every CHECK and FOREIGN KEY constraint. Unnamed constraints get PostgreSQL names (`t_pkey`), not `PK__t__hash`. Table names are lower case in `sys.tables` and OBJECT_NAME (unchanged from the base image). |
 | Defaults | `sys.default_constraints` and `syscomments` show `((5))` and `('x')` for numeric and string literals. Any other expression is shown as the backend prints it, without the outer parentheses SQL Server adds (`getdate()` instead of `(getdate())`). |
 | `CLUSTERED` | Only the statements tell which index is clustered (index ids, type, `HEAP` row, sp_statistics); tables are still stored as PostgreSQL heaps. Inline `INDEX x CLUSTERED` in CREATE TABLE and table types do not record it. Creating a second clustered index is not an error (SQL Server refuses it). |
+| Row counts (`sys.partitions.rows`, `sys.dm_db_partition_stats.row_count`, `sys.sysindexes`, `sp_spaceused`) | Exact for the changes of the own session, also in an open transaction. Changes of other sessions appear when these are idle or commit, at most about one second late; uncommitted ones do not appear (SQL Server counts them). After a crash or `pg_stat_reset()` the counts of tables up to 32 pages are exact and those of larger ones an estimate (32 pages, or the density of the last ANALYZE) until the next VACUUM or ANALYZE, also an automatic one. A table with rows never shows 0; one of more than 4096 pages in which no row was found shows 1. |
+| Page counts of the same views and `sp_spaceused` | The pages of the PostgreSQL files: used is the main fork, reserved also the free space and visibility maps. Values that do not fit into the row are in the TOAST table and are LOB pages; row overflow is always 0. An index always has at least one page, in SQL Server an empty one has none. The size of a database is the sum of its tables and indexes, without a log. |
+| Rights on `sys.dm_db_partition_stats` | SQL Server requires VIEW DATABASE STATE, which cannot be granted here. Each user sees the tables on which they have a right. Temporary tables are not in the views. |
 | `sys.databases.is_broker_enabled` | 0; SQL Server reports 1 for a new database, but there is no Service Broker. |
 | `sys.databases.physical_database_name`, `sys.stats` | physical_database_name is NULL. sys.stats lists only index statistics (no auto or user created statistics). |
 
