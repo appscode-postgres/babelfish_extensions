@@ -1,0 +1,112 @@
+-- tsql
+-- A view that is rebuilt by ALTER COLUMN keeps everything that is not its text: the table privileges
+-- (also of the owner), the column privileges with their grant option, reloptions, comments, the
+-- extended property, create_date and the owner. The rows of the catalog are the same before and after.
+CREATE TABLE vat_t (id int PRIMARY KEY, name varchar(10) NOT NULL, note varchar(10) NULL)
+GO
+CREATE ROLE vat_role
+GO
+CREATE VIEW vat_v1 AS SELECT id, name, note FROM vat_t
+GO
+CREATE VIEW vat_v2 AS SELECT id, name FROM vat_v1
+GO
+GRANT SELECT ON vat_v1 TO vat_role WITH GRANT OPTION
+GRANT SELECT (id) ON vat_v2 TO vat_role WITH GRANT OPTION
+GRANT SELECT ON vat_v2 TO PUBLIC
+REVOKE INSERT ON vat_v2 FROM PUBLIC
+GO
+EXEC sp_addextendedproperty N'MS_Description', N'view one', N'SCHEMA', N'dbo', N'VIEW', N'vat_v1'
+GO
+SELECT name, create_date INTO #vat_before FROM sys.views WHERE name LIKE 'vat[_]v%'
+GO
+-- psql
+COMMENT ON VIEW master_dbo.vat_v1 IS 'comment of view one'
+GO
+COMMENT ON COLUMN master_dbo.vat_v1.name IS 'comment of a column'
+GO
+SELECT c.relname, pg_get_userbyid(c.relowner) AS owner, (SELECT string_agg(x::text, ',' ORDER BY x::text) FROM unnest(c.relacl) x) AS relacl, c.reloptions::text FROM pg_class c WHERE c.relnamespace = 'master_dbo'::regnamespace AND c.relname LIKE 'vat\_v%' ORDER BY c.relname
+GO
+~~START~~
+name#!#name#!#text#!#text
+vat_v1#!#master_dbo#!#master_db_datareader=r/master_dbo,master_db_datawriter=awd/master_dbo,master_db_ddladmin=D/master_dbo,master_dbo=arwdDxtm/master_dbo,master_vat_role=r*/master_dbo#!#{security_invoker=true}
+vat_v2#!#master_dbo#!#=r/master_dbo,master_db_datareader=r/master_dbo,master_db_datawriter=awd/master_dbo,master_db_ddladmin=D/master_dbo,master_dbo=arwdDxtm/master_dbo#!#{security_invoker=true}
+~~END~~
+
+SELECT c.relname, a.attname, (SELECT string_agg(x::text, ',' ORDER BY x::text) FROM unnest(a.attacl) x) AS attacl, a.attoptions::text FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid WHERE c.relnamespace = 'master_dbo'::regnamespace AND c.relname LIKE 'vat\_v%' AND a.attnum > 0 AND NOT a.attisdropped ORDER BY c.relname, a.attnum
+GO
+~~START~~
+name#!#name#!#text#!#text
+vat_v1#!#id#!#<NULL>#!#<NULL>
+vat_v1#!#name#!#<NULL>#!#<NULL>
+vat_v1#!#note#!#<NULL>#!#<NULL>
+vat_v2#!#id#!#master_vat_role=r*/master_dbo#!#<NULL>
+vat_v2#!#name#!#<NULL>#!#<NULL>
+~~END~~
+
+SELECT c.relname, d.objsubid, d.description FROM pg_description d JOIN pg_class c ON c.oid = d.objoid WHERE c.relnamespace = 'master_dbo'::regnamespace AND c.relname LIKE 'vat\_v%' ORDER BY c.relname, d.objsubid
+GO
+~~START~~
+name#!#int4#!#text
+vat_v1#!#0#!#comment of view one
+vat_v1#!#2#!#comment of a column
+~~END~~
+
+-- tsql
+ALTER TABLE vat_t ALTER COLUMN name varchar(50) NOT NULL
+GO
+-- psql
+SELECT c.relname, pg_get_userbyid(c.relowner) AS owner, (SELECT string_agg(x::text, ',' ORDER BY x::text) FROM unnest(c.relacl) x) AS relacl, c.reloptions::text FROM pg_class c WHERE c.relnamespace = 'master_dbo'::regnamespace AND c.relname LIKE 'vat\_v%' ORDER BY c.relname
+GO
+~~START~~
+name#!#name#!#text#!#text
+vat_v1#!#master_dbo#!#master_db_datareader=r/master_dbo,master_db_datawriter=awd/master_dbo,master_db_ddladmin=D/master_dbo,master_dbo=arwdDxtm/master_dbo,master_vat_role=r*/master_dbo#!#{security_invoker=true}
+vat_v2#!#master_dbo#!#=r/master_dbo,master_db_datareader=r/master_dbo,master_db_datawriter=awd/master_dbo,master_db_ddladmin=D/master_dbo,master_dbo=arwdDxtm/master_dbo#!#{security_invoker=true}
+~~END~~
+
+SELECT c.relname, a.attname, (SELECT string_agg(x::text, ',' ORDER BY x::text) FROM unnest(a.attacl) x) AS attacl, a.attoptions::text FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid WHERE c.relnamespace = 'master_dbo'::regnamespace AND c.relname LIKE 'vat\_v%' AND a.attnum > 0 AND NOT a.attisdropped ORDER BY c.relname, a.attnum
+GO
+~~START~~
+name#!#name#!#text#!#text
+vat_v1#!#id#!#<NULL>#!#<NULL>
+vat_v1#!#name#!#<NULL>#!#<NULL>
+vat_v1#!#note#!#<NULL>#!#<NULL>
+vat_v2#!#id#!#master_vat_role=r*/master_dbo#!#<NULL>
+vat_v2#!#name#!#<NULL>#!#<NULL>
+~~END~~
+
+SELECT c.relname, d.objsubid, d.description FROM pg_description d JOIN pg_class c ON c.oid = d.objoid WHERE c.relnamespace = 'master_dbo'::regnamespace AND c.relname LIKE 'vat\_v%' ORDER BY c.relname, d.objsubid
+GO
+~~START~~
+name#!#int4#!#text
+vat_v1#!#0#!#comment of view one
+vat_v1#!#2#!#comment of a column
+~~END~~
+
+-- tsql
+SELECT v.name, CASE WHEN v.create_date = b.create_date THEN 'same' ELSE 'changed' END AS create_date FROM sys.views v JOIN #vat_before b ON b.name = v.name WHERE v.name LIKE 'vat[_]v%' ORDER BY v.name
+GO
+~~START~~
+varchar#!#varchar
+vat_v1#!#same
+vat_v2#!#same
+~~END~~
+
+SELECT value FROM sys.extended_properties WHERE major_id = OBJECT_ID(N'vat_v1') AND name = N'MS_Description'
+GO
+~~START~~
+sql_variant
+view one
+~~END~~
+
+SELECT id, name FROM vat_v2
+GO
+~~START~~
+int#!#varchar
+~~END~~
+
+DROP TABLE #vat_before
+DROP VIEW vat_v2
+DROP VIEW vat_v1
+DROP TABLE vat_t
+DROP ROLE vat_role
+GO

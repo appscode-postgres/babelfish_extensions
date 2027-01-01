@@ -1,4 +1,4 @@
--- CRYPT_GEN_RANDOM: 1 to 8000 bytes, an error otherwise
+-- CRYPT_GEN_RANDOM: 1 to 8000 bytes, NULL otherwise
 SELECT DATALENGTH(CRYPT_GEN_RANDOM(1)), DATALENGTH(CRYPT_GEN_RANDOM(16)), DATALENGTH(CRYPT_GEN_RANDOM(8000))
 GO
 ~~START~~
@@ -10,25 +10,22 @@ SELECT CRYPT_GEN_RANDOM(0)
 GO
 ~~START~~
 varbinary
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: The number of bytes requested of CRYPT_GEN_RANDOM must be between 1 and 8000.)~~
+<NULL>
+~~END~~
 
 SELECT CRYPT_GEN_RANDOM(8001)
 GO
 ~~START~~
 varbinary
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: The number of bytes requested of CRYPT_GEN_RANDOM must be between 1 and 8000.)~~
+<NULL>
+~~END~~
 
 SELECT CRYPT_GEN_RANDOM(-1)
 GO
 ~~START~~
 varbinary
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: The number of bytes requested of CRYPT_GEN_RANDOM must be between 1 and 8000.)~~
+<NULL>
+~~END~~
 
 -- two calls differ, and the seed argument is accepted
 SELECT CASE WHEN CRYPT_GEN_RANDOM(32) <> CRYPT_GEN_RANDOM(32) THEN 'different' ELSE 'same' END

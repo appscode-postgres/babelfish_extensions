@@ -51,7 +51,7 @@ DROP PROCEDURE wf_p
 GO
 WAITFOR DELAY 'not a time'
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 148)~~
 
-~~ERROR (Message: Waitfor delay and waitfor time cannot be a date/time value or a string that is not a time: not a time)~~
+~~ERROR (Message: Incorrect time syntax in time string 'not a time' used with WAITFOR.)~~
 
