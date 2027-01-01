@@ -1400,6 +1400,14 @@ BEGIN
 		RETURN 1;
 	END
 	EXEC sys.babelfish_refresh_module @id, N'view';
+	DECLARE @def nvarchar(max) = OBJECT_DEFINITION(@id);
+	IF @def IS NULL
+		RETURN 0;
+	DECLARE @pos int = PATINDEX(N'%[^a-zA-Z_]view[^a-zA-Z_0-9]%', @def);
+	IF @pos = 0
+		RETURN 0;
+	DECLARE @sql nvarchar(max) = N'ALTER ' + SUBSTRING(@def, @pos + 1, LEN(@def));
+	EXEC sp_executesql @sql;
 	RETURN 0;
 END;
 $$;
@@ -1407,6 +1415,8 @@ GRANT EXECUTE ON PROCEDURE sys.sp_refreshview(sys.nvarchar) TO PUBLIC;
 
 -- sp_refreshsqlmodule: the body of a procedure or trigger is bound when it
 -- runs, so only a view or a function has something to refresh.
+-- sp_refreshsqlmodule: the body of a procedure, function or trigger is bound
+-- when it runs, so only a view has something to refresh.
 CREATE OR REPLACE PROCEDURE sys.sp_refreshsqlmodule(IN "@name" sys.nvarchar(776), IN "@namespace" sys.nvarchar(20) DEFAULT NULL)
 LANGUAGE 'pltsql'
 AS $$
@@ -1427,6 +1437,7 @@ BEGIN
 		EXEC sys.babelfish_refresh_module @id, N'view';
 	ELSE IF @type IN ('FN', 'IF', 'TF')
 		EXEC sys.babelfish_refresh_module @id, N'function';
+		EXEC sys.sp_refreshview @name;
 	RETURN 0;
 END;
 $$;

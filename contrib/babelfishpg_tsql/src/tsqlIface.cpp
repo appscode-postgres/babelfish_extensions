@@ -9114,6 +9114,22 @@ post_process_alter_table(TSqlParser::Alter_tableContext *ctx, PLtsql_stmt_execsq
 
 	if (ctx->ADD())
 	{
+		/*
+		 * ADD c1 int, c2 int, CONSTRAINT k ... is one ADD for all the items in
+		 * T-SQL. PostgreSQL wants one ADD for each.
+		 */
+		if (ctx->column_def_table_constraints())
+		{
+			bool		first = true;
+
+			for (auto cdtctx : ctx->column_def_table_constraints()->column_def_table_constraint())
+			{
+				if (!first && (cdtctx->column_definition() || cdtctx->table_constraint()))
+					merge_insert_at(cdtctx->getStart()->getStartIndex(), "ADD ", ctx);
+				first = false;
+			}
+		}
+
 		if (ctx->WITH())
 		{
 			Assert(ctx->CHECK().size() == 1 || ctx->NOCHECK().size() == 1);

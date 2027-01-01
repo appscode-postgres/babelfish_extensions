@@ -3961,3 +3961,55 @@ BEGIN
 END;
 $$;
 GRANT EXECUTE ON PROCEDURE sys.sp_helplogins TO PUBLIC;
+
+-- sp_refreshview: SQL Server binds "SELECT *" of a view when the view is
+-- created, and this procedure binds it again. The view is created again from
+-- its text with ALTER VIEW, which keeps its permissions.
+CREATE OR REPLACE PROCEDURE sys.sp_refreshview(IN "@viewname" sys.nvarchar(776))
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+	DECLARE @id int = OBJECT_ID(@viewname, N'V');
+	IF @id IS NULL
+	BEGIN
+		DECLARE @msg nvarchar(400) = FORMATMESSAGE('The object ''%s'' does not exist in database ''%s'' or is invalid for this operation.', @viewname, DB_NAME());
+		RAISERROR(@msg, 16, 1);
+		RETURN 1;
+	END
+	DECLARE @def nvarchar(max) = OBJECT_DEFINITION(@id);
+	IF @def IS NULL
+		RETURN 0;
+	DECLARE @pos int = PATINDEX(N'%[^a-zA-Z_]view[^a-zA-Z_0-9]%', @def);
+	IF @pos = 0
+		RETURN 0;
+	DECLARE @sql nvarchar(max) = N'ALTER ' + SUBSTRING(@def, @pos + 1, LEN(@def));
+	EXEC sp_executesql @sql;
+	RETURN 0;
+END;
+$$;
+GRANT EXECUTE ON PROCEDURE sys.sp_refreshview(sys.nvarchar) TO PUBLIC;
+
+-- sp_refreshsqlmodule: the body of a procedure, function or trigger is bound
+-- when it runs, so only a view has something to refresh.
+CREATE OR REPLACE PROCEDURE sys.sp_refreshsqlmodule(IN "@name" sys.nvarchar(776), IN "@namespace" sys.nvarchar(20) DEFAULT NULL)
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+	IF @namespace IS NOT NULL AND UPPER(@namespace) IN (N'DATABASE_DDL_TRIGGER', N'SERVER_DDL_TRIGGER')
+		RETURN 0;
+	DECLARE @id int = OBJECT_ID(@name);
+	DECLARE @type char(2) = NULL;
+	IF @id IS NOT NULL
+		SELECT @type = type FROM sys.all_objects WHERE object_id = @id;
+	IF @id IS NULL OR @type NOT IN ('V', 'P', 'FN', 'IF', 'TF', 'TR', 'PC', 'FS', 'FT')
+	BEGIN
+		DECLARE @msg nvarchar(400) = FORMATMESSAGE('Could not find object ''%s'' or you do not have permission.', @name);
+		RAISERROR(@msg, 16, 1);
+		RETURN 1;
+	END
+	IF @type = 'V'
+		EXEC sys.sp_refreshview @name;
+	RETURN 0;
+END;
+$$;
+GRANT EXECUTE ON PROCEDURE sys.sp_refreshsqlmodule(sys.nvarchar, sys.nvarchar) TO PUBLIC;
