@@ -450,6 +450,15 @@ ProcessTDSRequest(TDSRequest request)
 		MemoryContextSwitchTo(MessageContext);
 		pltsql_plugin_handler_ptr->stmt_needs_logging = false;
 
+		/*
+		 * From here until the request finishes, a client attention or a lost
+		 * client cancels the running statement. Bulk load reads further
+		 * packets while it executes, so it cannot be armed.
+		 */
+		if (request->reqType != TDS_REQUEST_BULK_LOAD &&
+			request->reqType != TDS_REQUEST_ATTN)
+			TdsAttentionArm();
+
 		switch (request->reqType)
 		{
 			case TDS_REQUEST_SP_NUMBER:
@@ -485,6 +494,7 @@ ProcessTDSRequest(TDSRequest request)
 
 		/* Disabling statement timeout after processing. */
 		disable_statement_timeout();
+		(void) TdsAttentionDisarm();
 
 		CommitTransactionCommand();
 		MemoryContextSwitchTo(MessageContext);
@@ -494,20 +504,47 @@ ProcessTDSRequest(TDSRequest request)
 	{
 		int			token_type;
 		int			command_type = TDS_CMD_UNKNOWN;
+		bool		attention;
+		bool		is_attention = false;
+		ErrorData  *edata;
 
+		attention = TdsAttentionDisarm();
 		disable_statement_timeout();
 		CommitTransactionCommand();
 		MemoryContextSwitchTo(MessageContext);
 
-		EmitErrorReport();
-		FlushErrorState();
+		/*
+		 * A statement cancelled because the client sent an attention is not
+		 * an error as far as the client is concerned: it asked for it, so no
+		 * error token is sent. The response to the aborted request still
+		 * ends with its own final DONE, as for a request that ran to the end,
+		 * and the acknowledgement is a separate DONE(ATTN) message sent when
+		 * the attention packet, still unread, is processed as the next
+		 * request. Drivers rely on that order (the JDBC driver reads one more
+		 * message after the response of a request it interrupted). Anything
+		 * else, including a cancel from another session, is reported as
+		 * before.
+		 */
+		edata = CopyErrorData();
+		if (attention && edata->sqlerrcode == ERRCODE_QUERY_CANCELED)
+		{
+			FreeErrorData(edata);
+			FlushErrorState();
+			is_attention = true;
+		}
+		else
+		{
+			FreeErrorData(edata);
+			EmitErrorReport();
+			FlushErrorState();
+		}
 
 		if (request->reqType == TDS_REQUEST_SP_NUMBER)
 			token_type = TDS_TOKEN_DONEPROC;
 		else
 			token_type = TDS_TOKEN_DONE;
 
-		TdsSendDone(token_type, TDS_DONE_ERROR, command_type, 0);
+		TdsSendDone(token_type, is_attention ? 0 : TDS_DONE_ERROR, command_type, 0);
 	}
 	PG_END_TRY();
 }
@@ -584,6 +621,7 @@ TdsSocketBackend(void)
 						oldContext = MemoryContextSwitchTo(TdsMemoryContext);
 
 						InitTDSResponse();
+						TdsAttentionInit();
 						StartTransactionCommand();
 						PushActiveSnapshot(GetTransactionSnapshot());
 

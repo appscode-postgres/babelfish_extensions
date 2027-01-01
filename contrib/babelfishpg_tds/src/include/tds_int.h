@@ -295,6 +295,13 @@ extern int	TdsPutUInt64LE(uint64_t value);
 extern int	TdsPutDate(uint32_t value);
 extern bool TdsGetRecvPacketEomStatus(void);
 
+/* Attention (client cancel) and lost-client detection while a request runs */
+extern void TdsAttentionInit(void);
+extern void TdsAttentionArm(void);
+extern bool TdsAttentionDisarm(void);
+extern bool TdsAttentionReceived(void);
+extern bool TdsTlsHasPendingData(void);
+
 /* Functions in backend/tds/tdslogin.c */
 extern void TdsSetBufferSize(uint32_t newSize);
 extern void TdsClientAuthentication(Port *port);

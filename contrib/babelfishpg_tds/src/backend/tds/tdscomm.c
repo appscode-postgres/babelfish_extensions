@@ -16,7 +16,15 @@
 
 #include "postgres.h"
 
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+
 #include "libpq/libpq.h"
+#include "libpq/pqsignal.h"
+#include "storage/ipc.h"
+#include "storage/latch.h"
+#include "tcop/tcopprot.h"
 
 #include "miscadmin.h"			/* for MyProcPort */
 #include "access/xact.h"		/* for IsTransactionOrTransactionBlock() */
@@ -451,6 +459,159 @@ InternalFlush(bool lastPacket)
 	TdsSendStart = 0;
 	TdsSendCur = TDS_PACKET_HEADER_SIZE;
 	return 0;
+}
+
+/* --------------------------------
+ * Attention and lost-client detection while a request executes
+ *
+ * A TDS client cancels a running request by sending an attention packet on
+ * the same connection, and nothing reads the socket while a request runs, so
+ * the attention used to be seen only after the statement finished. A client
+ * that timed out (Microsoft.Data.SqlClient, CommandTimeout) waited 5 s for the
+ * acknowledgement, gave up, and the statement kept running; a client that
+ * vanished did not stop its statement either.
+ *
+ * We ask the kernel to send SIGIO whenever the client socket changes state
+ * (O_ASYNC). While a request is armed the handler looks at the socket with
+ * poll(): a hangup means the client is gone (same path as PG's
+ * ClientConnectionLost, FATAL at the next CHECK_FOR_INTERRUPTS); readable
+ * data can only be an attention packet, because a client sends nothing else
+ * while a request is in progress, so the handler requests a query cancel. The
+ * handler never reads the socket: the attention packet stays queued and is
+ * acknowledged with DONE(ATTN) when the protocol loop reads it as the next
+ * request, exactly as before. Bulk load is not armed, since it reads more
+ * packets while executing.
+ *
+ * Data that arrived before we armed produces no new signal, so Arm() looks at
+ * the receive buffer, the TLS buffer and the socket once.
+ * --------------------------------
+ */
+static volatile sig_atomic_t TdsAttentionArmed = false;
+static volatile sig_atomic_t TdsAttentionSeen = false;
+static bool TdsAttentionInstalled = false;
+
+/* Async-signal-safe: poll() and plain stores only. */
+static void
+TdsAttentionCheckSocket(bool buffered)
+{
+	struct pollfd pfd;
+	bool		readable = buffered;
+	bool		hangup = false;
+
+	if (MyProcPort != NULL && MyProcPort->sock != PGINVALID_SOCKET)
+	{
+		pfd.fd = MyProcPort->sock;
+		pfd.events = POLLIN | POLLRDHUP;
+		pfd.revents = 0;
+		if (poll(&pfd, 1, 0) > 0)
+		{
+			if (pfd.revents & (POLLRDHUP | POLLHUP | POLLERR))
+				hangup = true;
+			else if (pfd.revents & POLLIN)
+				readable = true;
+		}
+	}
+
+	if (hangup)
+	{
+		ClientConnectionLost = 1;
+		InterruptPending = true;
+		SetLatch(MyLatch);
+	}
+	else if (readable)
+	{
+		TdsAttentionSeen = true;
+		if (!proc_exit_inprogress)
+		{
+			QueryCancelPending = true;
+			InterruptPending = true;
+		}
+		SetLatch(MyLatch);
+	}
+}
+
+static void
+TdsAttentionSigHandler(SIGNAL_ARGS)
+{
+	int			save_errno = errno;
+
+	if (TdsAttentionArmed)
+		TdsAttentionCheckSocket(false);
+	errno = save_errno;
+}
+
+/*
+ * TdsAttentionInit - start watching the client socket; call once per backend
+ * after login. Not armed until a request executes.
+ */
+void
+TdsAttentionInit(void)
+{
+	int			flags;
+
+	if (TdsAttentionInstalled || MyProcPort == NULL ||
+		MyProcPort->sock == PGINVALID_SOCKET)
+		return;
+
+	/* the handler must exist before the first signal can be generated */
+	pqsignal(SIGIO, TdsAttentionSigHandler);
+	if (fcntl(MyProcPort->sock, F_SETOWN, MyProcPid) < 0 ||
+		(flags = fcntl(MyProcPort->sock, F_GETFL)) < 0 ||
+		fcntl(MyProcPort->sock, F_SETFL, flags | O_ASYNC) < 0)
+	{
+		ereport(LOG,
+				(errcode_for_socket_access(),
+				 errmsg("could not enable attention detection on the TDS socket: %m")));
+		return;
+	}
+	TdsAttentionInstalled = true;
+}
+
+/*
+ * TdsAttentionArm - a request is about to execute; start honoring attention
+ */
+void
+TdsAttentionArm(void)
+{
+	bool		buffered;
+
+	if (!TdsAttentionInstalled)
+		return;
+
+	TdsAttentionSeen = false;
+	TdsAttentionArmed = true;
+
+	/* bytes already read ahead by us or by TLS will not raise a signal */
+	buffered = (TdsRecvStart < TdsRecvEnd) ||
+		TdsTlsHasPendingData();
+	TdsAttentionCheckSocket(buffered);
+}
+
+/*
+ * TdsAttentionDisarm - the request is over. Returns true if an attention was
+ * seen while it ran. A cancel we requested but nobody consumed must not leak
+ * into the next request.
+ */
+bool
+TdsAttentionDisarm(void)
+{
+	bool		seen;
+
+	TdsAttentionArmed = false;
+	seen = TdsAttentionSeen;
+	if (seen)
+	{
+		QueryCancelPending = false;
+		TdsAttentionSeen = false;
+	}
+	return seen;
+}
+
+/* true if an attention arrived during the request that is executing */
+bool
+TdsAttentionReceived(void)
+{
+	return TdsAttentionSeen;
 }
 
 /* --------------------------------

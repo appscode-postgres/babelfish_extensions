@@ -337,6 +337,23 @@ TdsFreeSslStruct(Port *port)
 }
 
 /*
+ * TdsTlsHasPendingData
+ *
+ * OpenSSL reads ahead from the socket, so a record the client sent while we
+ * were busy can sit in the TLS buffer with nothing left for poll() to see.
+ * The attention check needs to know about it.
+ */
+bool
+TdsTlsHasPendingData(void)
+{
+#ifdef USE_OPENSSL
+	if (MyProcPort != NULL && MyProcPort->ssl_in_use && MyProcPort->ssl != NULL)
+		return SSL_has_pending(MyProcPort->ssl) != 0;
+#endif
+	return false;
+}
+
+/*
  *	Read data from a secure connection.
  */
 ssize_t
