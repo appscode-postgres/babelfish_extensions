@@ -51,6 +51,10 @@ max_connections = 200
 # SERIALIZABLE gives (no phantoms); the price is that a conflict can surface as a serialization
 # failure (SQLSTATE 40001) where SQL Server would block or deadlock.
 babelfishpg_tsql.isolation_level_serializable = 'pg_isolation'
+# REPEATABLE READ is refused the same way. PostgreSQL's repeatable read is a snapshot: it never
+# blocks a reader and never shows a phantom, and a concurrent update of a row the transaction
+# changed fails with 40001 where SQL Server would have waited for the lock.
+babelfishpg_tsql.isolation_level_repeatable_read = 'pg_isolation'
 # The TDS listener cannot do SCRAM (tdslogin.c rejects uaSCRAM), only md5/password,
 # so passwords must be stored as md5 verifiers. md5 in pg_hba still means
 # "md5 or scram" for plain libpq clients.
