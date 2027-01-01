@@ -3751,11 +3751,11 @@ from pg_class t
 where (t.relkind = 'r' or t.relkind = 'p')
 /* a table with a clustered index is not a heap, a clustered columnstore index is one
    (one that says so, or a primary key that does not say NONCLUSTERED: the same
-   as c in sys.babelfish_index_map, which would number all indexes for this).
-   CASE: as a join the planner takes it for a few rows and compares all pairs */
-and CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_index ci
-    LEFT JOIN pg_catalog.pg_class cc ON cc.oid = ci.indexrelid AND cc.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1', 'bbf_clustered=0']
-    WHERE ci.indrelid = t.oid AND (cc.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1'] OR (ci.indisprimary AND cc.oid IS NULL))) THEN false ELSE true END
+   as c in sys.babelfish_index_map, which would number all indexes for this) */
+and NOT EXISTS (SELECT 1 FROM pg_catalog.pg_index ci
+    INNER JOIN pg_catalog.pg_class cc ON cc.oid = ci.indexrelid
+    WHERE ci.indrelid = t.oid AND (cc.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1']
+      OR (ci.indisprimary AND NOT COALESCE(cc.reloptions && ARRAY['bbf_clustered=0'], false))))
 and t.relispartition = false
 -- filter to get all the objects that belong to sys or babelfish schemas
 and (t.relnamespace = (select oid from pg_namespace where nspname = 'sys') or t.relnamespace = any (array(select schema_id from sys.schemas)))
@@ -3972,39 +3972,45 @@ where
    ));
 GRANT SELECT ON sys.types TO PUBLIC;
 
+-- The number of rows of a table as exactly as it is known without reading it, see
+-- src/relation_stats.c. Parallel restricted: the changes of this session that the
+-- statistics do not have yet are known to this process only.
+CREATE OR REPLACE FUNCTION sys.babelfish_table_rows(IN relid pg_catalog.oid)
+RETURNS pg_catalog.int8
+AS 'babelfishpg_tsql', 'babelfish_table_rows'
+LANGUAGE C STABLE STRICT PARALLEL RESTRICTED;
+GRANT EXECUTE ON FUNCTION sys.babelfish_table_rows(pg_catalog.oid) TO PUBLIC;
+
 CREATE OR REPLACE VIEW sys.partitions AS
-with tt_internal as MATERIALIZED
-(
-  select * from sys.table_types_internal
-)
+-- No CTE in this view: with one, the planner computes all columns, and the row counts
+-- are not free.
 -- entries for non-partitioned tables
 SELECT
   CAST(t.oid as sys.BIGINT) as partition_id,
   CAST(t.oid as int) as object_id,
   CAST(0 as int) as index_id,
   CAST(1 as int) as partition_number,
-  CAST(0 as sys.bigint) AS hobt_id,
-  CAST(case when t.reltuples = -1 then 0 else t.reltuples end as sys.bigint) AS rows,
+  CAST(t.oid as sys.bigint) AS hobt_id,
+  CAST(sys.babelfish_table_rows(t.oid) as sys.bigint) AS rows,
   CAST(0 as smallint) as filestream_filegroup_id,
   CAST(0 as sys.tinyint) as data_compression,
   CAST('NONE' as sys.nvarchar(60)) as data_compression_desc,
   CAST(0 as sys.bit) as xml_compression,
   CAST('OFF' as sys.varchar(3)) as xml_compression_desc
 FROM pg_class t
-INNER JOIN pg_namespace nsp on t.relnamespace = nsp.oid
-INNER JOIN sys.babelfish_namespace_ext ext on (nsp.nspname = ext.nspname and ext.dbid = sys.db_id())
-LEFT JOIN tt_internal tt on t.oid = tt.typrelid
-WHERE tt.typrelid is null
+WHERE t.relnamespace = ANY (ARRAY(SELECT schema_id FROM sys.schemas))
 AND t.relkind = 'r'
 AND t.relispartition = false
 AND has_table_privilege(t.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
+-- not a table type, see sys.table_types_internal
+AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_depend dep WHERE dep.classid = 'pg_catalog.pg_class'::pg_catalog.regclass AND dep.objid = t.oid AND dep.deptype = 'i')
 /* a table with a clustered index is not a heap: its rows are those of index 1
    (one that says so, or a primary key that does not say NONCLUSTERED: the same
-   as c in sys.babelfish_index_map, which would number all indexes for this).
-   CASE: as a join the planner takes it for a few rows and compares all pairs */
-AND CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_index ci
-    LEFT JOIN pg_catalog.pg_class cc ON cc.oid = ci.indexrelid AND cc.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1', 'bbf_clustered=0']
-    WHERE ci.indrelid = t.oid AND (cc.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1'] OR (ci.indisprimary AND cc.oid IS NULL))) THEN false ELSE true END
+   as c in sys.babelfish_index_map, which would number all indexes for this) */
+AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_index ci
+    INNER JOIN pg_catalog.pg_class cc ON cc.oid = ci.indexrelid
+    WHERE ci.indrelid = t.oid AND (cc.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1']
+      OR (ci.indisprimary AND NOT COALESCE(cc.reloptions && ARRAY['bbf_clustered=0'], false))))
 
 UNION ALL
 -- entries for non-partitioned indexes
@@ -4013,8 +4019,8 @@ SELECT
   CAST(idx.indrelid as int) as object_id,
   CAST(idx.index_id as int) as index_id,
   CAST(1 as int) as partition_number,
-  CAST(0 as sys.bigint) AS hobt_id,
-  CAST(case when t.reltuples = -1 then 0 else t.reltuples end as sys.bigint) AS rows,
+  CAST(idx.indexrelid as sys.bigint) AS hobt_id,
+  CAST(sys.babelfish_table_rows(t.oid) as sys.bigint) AS rows,
   CAST(0 as smallint) as filestream_filegroup_id,
   CAST(0 as sys.tinyint) as data_compression,
   CAST('NONE' as sys.nvarchar(60)) as data_compression_desc,
@@ -4022,9 +4028,8 @@ SELECT
   CAST('OFF' as sys.varchar(3)) as xml_compression_desc
 FROM sys.babelfish_index_map idx
 INNER JOIN pg_class t on t.oid = idx.indrelid and t.relkind = 'r' and t.relispartition = false
-INNER JOIN pg_namespace nsp on t.relnamespace = nsp.oid
-INNER JOIN sys.babelfish_namespace_ext ext on (nsp.nspname = ext.nspname and ext.dbid = sys.db_id())
 where idx.indislive
+AND t.relnamespace = ANY (ARRAY(SELECT schema_id FROM sys.schemas))
 
 UNION ALL
 -- entries for partitions of partitioned tables
@@ -4033,8 +4038,8 @@ SELECT
   CAST(pgi.inhparent as int) as object_id,
   CAST(0 as int) as index_id,
   CAST(row_number() over(partition by pgi.inhparent order by ctbl.relname) as int) as partition_number,
-  CAST(0 as sys.bigint) AS hobt_id,
-  CAST(case when ctbl.reltuples = -1 then 0 else ctbl.reltuples end as sys.bigint) AS rows,
+  CAST(pgi.inhrelid as sys.bigint) AS hobt_id,
+  CAST(sys.babelfish_table_rows(ctbl.oid) as sys.bigint) AS rows,
   CAST(0 as smallint) as filestream_filegroup_id,
   CAST(0 as sys.tinyint) as data_compression,
   CAST('NONE' as sys.nvarchar(60)) as data_compression_desc,
@@ -4042,13 +4047,12 @@ SELECT
   CAST('OFF' as sys.varchar(3)) as xml_compression_desc
 FROM pg_inherits pgi
 INNER JOIN pg_class ctbl on (ctbl.oid = pgi.inhrelid and ctbl.relkind = 'r' and ctbl.relispartition)
-INNER JOIN pg_namespace nsp on ctbl.relnamespace = nsp.oid
-INNER JOIN sys.babelfish_namespace_ext ext on (nsp.nspname = ext.nspname and ext.dbid = sys.db_id())
-WHERE 
-has_table_privilege(ctbl.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
-AND CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_index ci
-    LEFT JOIN pg_catalog.pg_class cc ON cc.oid = ci.indexrelid AND cc.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1', 'bbf_clustered=0']
-    WHERE ci.indrelid = pgi.inhparent AND (cc.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1'] OR (ci.indisprimary AND cc.oid IS NULL))) THEN false ELSE true END
+WHERE ctbl.relnamespace = ANY (ARRAY(SELECT schema_id FROM sys.schemas))
+AND has_table_privilege(ctbl.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
+AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_index ci
+    INNER JOIN pg_catalog.pg_class cc ON cc.oid = ci.indexrelid
+    WHERE ci.indrelid = pgi.inhparent AND (cc.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1']
+      OR (ci.indisprimary AND NOT COALESCE(cc.reloptions && ARRAY['bbf_clustered=0'], false))))
 
 UNION ALL
 -- entries for partitions of partitioned indexes
@@ -4057,8 +4061,8 @@ SELECT
   CAST(pidx.indrelid as int) as object_id,
   CAST(pidx.index_id as int) as index_id,
   CAST(row_number() over(partition by pgi.inhparent order by ctbl.relname) as int) as partition_number,
-  CAST(0 as sys.bigint) AS hobt_id,
-  CAST(case when ctbl.reltuples = -1 then 0 else ctbl.reltuples end as sys.bigint) AS rows,
+  CAST(pgi.inhrelid as sys.bigint) AS hobt_id,
+  CAST(sys.babelfish_table_rows(ctbl.oid) as sys.bigint) AS rows,
   CAST(0 as smallint) as filestream_filegroup_id,
   CAST(0 as sys.tinyint) as data_compression,
   CAST('NONE' as sys.nvarchar(60)) as data_compression_desc,
@@ -4068,9 +4072,8 @@ FROM pg_inherits pgi
 INNER JOIN pg_index cidx on cidx.indexrelid = pgi.inhrelid
 INNER JOIN sys.babelfish_index_map pidx on pidx.indexrelid = pgi.inhparent
 INNER JOIN pg_class ctbl on (ctbl.oid = cidx.indrelid and ctbl.relkind = 'r' and ctbl.relispartition)
-INNER JOIN pg_namespace nsp on ctbl.relnamespace = nsp.oid
-INNER JOIN sys.babelfish_namespace_ext ext on (nsp.nspname = ext.nspname and ext.dbid = sys.db_id())
 WHERE cidx.indislive
+AND ctbl.relnamespace = ANY (ARRAY(SELECT schema_id FROM sys.schemas))
 /* an array, because that filter goes into the map: only the indexes of these tables are numbered */
 AND pidx.indrelid = ANY (ARRAY(SELECT partrelid FROM pg_catalog.pg_partitioned_table));
 GRANT SELECT ON sys.partitions TO PUBLIC;
