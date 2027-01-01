@@ -62,6 +62,10 @@ static int	exec_stmt_decl_table(PLtsql_execstate *estate, PLtsql_stmt_decl_table
 static int	exec_stmt_return_table(PLtsql_execstate *estate, PLtsql_stmt_return_query *stmt);
 static int	exec_stmt_exec_batch(PLtsql_execstate *estate, PLtsql_stmt_exec_batch *stmt);
 static int	exec_stmt_exec_sp(PLtsql_execstate *estate, PLtsql_stmt_exec_sp *stmt);
+static int	run_exec_batch(PLtsql_execstate *estate, PLtsql_stmt *stmt);
+static int	run_exec_sp(PLtsql_execstate *estate, PLtsql_stmt *stmt);
+static int	exec_in_call_context(PLtsql_execstate *estate, PLtsql_stmt *stmt,
+								 int (*run) (PLtsql_execstate *, PLtsql_stmt *));
 static int	exec_stmt_deallocate(PLtsql_execstate *estate, PLtsql_stmt_deallocate *stmt);
 static int	exec_stmt_decl_cursor(PLtsql_execstate *estate, PLtsql_stmt_decl_cursor *stmt);
 static int	exec_run_dml_with_output(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt,
@@ -1526,9 +1530,63 @@ exec_stmt_return_table(PLtsql_execstate *estate, PLtsql_stmt_return_query *stmt)
 /*
  * Execute an EXEC statement of a character string
  */
+/*
+ * Run a statement that executes dynamic SQL in a memory context of its own.
+ *
+ * Compiling and calling the dynamic batch needs a pile of scratch data: the
+ * parameter definition, the argument and value arrays, the code block, the
+ * fcinfo, the row of OUTPUT variables, copies of the database name.  None of it
+ * outlives the call, but it was allocated in the caller's context, which lives
+ * as long as the calling batch, so a loop grew by some 5 kB per iteration.
+ *
+ * What does outlive the call is allocated elsewhere: a cached batch
+ * (sp_prepexec) in TopMemoryContext with its own copy of the parameter
+ * definition, sp_cursor* state in CursorHashtabContext and saved plans,
+ * expression state in the simple-expression EState, the nested batch's data in
+ * its own SPI context.  The one pointer left behind is cursor.c's list of
+ * sp_cursor* parameter names, which is cleared here.  Variables are the trap:
+ * exec_assign_value() copies a by-reference value into CurrentMemoryContext,
+ * so code called from here must switch to estate->datum_context before it
+ * assigns one.
+ */
+static int
+exec_in_call_context(PLtsql_execstate *estate, PLtsql_stmt *stmt,
+					 int (*run) (PLtsql_execstate *, PLtsql_stmt *))
+{
+	volatile int rc = PLTSQL_RC_OK;
+	MemoryContext oldcontext = CurrentMemoryContext;
+	MemoryContext callcontext;
+
+	callcontext = AllocSetContextCreate(oldcontext,
+										"PL/tsql dynamic SQL call",
+										ALLOCSET_DEFAULT_SIZES);
+	MemoryContextSwitchTo(callcontext);
+
+	PG_TRY();
+	{
+		rc = run(estate, stmt);
+	}
+	PG_FINALLY();
+	{
+		MemoryContextSwitchTo(oldcontext);
+		reset_sp_cursor_params();
+		MemoryContextDelete(callcontext);
+	}
+	PG_END_TRY();
+
+	return rc;
+}
+
 static int
 exec_stmt_exec_batch(PLtsql_execstate *estate, PLtsql_stmt_exec_batch *stmt)
 {
+	return exec_in_call_context(estate, (PLtsql_stmt *) stmt, run_exec_batch);
+}
+
+static int
+run_exec_batch(PLtsql_execstate *estate, PLtsql_stmt *pstmt)
+{
+	PLtsql_stmt_exec_batch *stmt = (PLtsql_stmt_exec_batch *) pstmt;
 	Datum		query;
 	bool		isnull;
 	Oid			restype;
@@ -1737,10 +1795,15 @@ execute_batch(PLtsql_execstate *estate, char *batch, InlineCodeBlockArgs *args, 
 	 */
 	if (row)
 	{
+		/* see exec_in_call_context() */
+		MemoryContext oldcontext = MemoryContextSwitchTo(estate->datum_context);
+
 		if (retval)
 			exec_move_row_from_datum(estate, (PLtsql_variable *) row, retval);
 		else
 			exec_move_row(estate, (PLtsql_variable *) row, NULL, NULL);
+
+		MemoryContextSwitchTo(oldcontext);
 
 		/* Cleanup after move row */
 		exec_eval_cleanup(estate);
@@ -1830,6 +1893,13 @@ evaluate_sp_cursor_param_values(PLtsql_execstate *estate, int paramno, List *par
 static int
 exec_stmt_exec_sp(PLtsql_execstate *estate, PLtsql_stmt_exec_sp *stmt)
 {
+	return exec_in_call_context(estate, (PLtsql_stmt *) stmt, run_exec_sp);
+}
+
+static int
+run_exec_sp(PLtsql_execstate *estate, PLtsql_stmt *pstmt)
+{
+	PLtsql_stmt_exec_sp *stmt = (PLtsql_stmt_exec_sp *) pstmt;
 	int			cursor_handle;
 	int			prepared_handle;
 	Datum		val;
@@ -2271,7 +2341,11 @@ exec_stmt_exec_sp(PLtsql_execstate *estate, PLtsql_stmt_exec_sp *stmt)
 
 					if (stmt->return_code_dno != -1)
 					{
+						/* see exec_in_call_context() */
+						MemoryContext oldcontext = MemoryContextSwitchTo(estate->datum_context);
+
 						exec_assign_value(estate, estate->datums[stmt->return_code_dno], Int32GetDatum(ret), false, INT4OID, 0);
+						MemoryContextSwitchTo(oldcontext);
 					}
 				}
 				PG_FINALLY();
@@ -2723,6 +2797,8 @@ read_param_def(InlineCodeBlockArgs *args, const char *paramdefstr)
 	const char *str1 = "CREATE PROC p_tmp_spexecutesql (";
 	const char *str2 = ") AS BEGIN END; DROP PROC p_tmp_spexecutesql;";
 	StringInfoData proc_stmt;
+	MemoryContext callercontext = CurrentMemoryContext;
+	MemoryContext parsecontext;
 
 	Assert(args);
 
@@ -2731,6 +2807,12 @@ read_param_def(InlineCodeBlockArgs *args, const char *paramdefstr)
 		args->numargs = 0;
 		return;
 	}
+
+	/* only what goes into args has to survive the parse */
+	parsecontext = AllocSetContextCreate(callercontext,
+										 "PL/tsql parameter definition",
+										 ALLOCSET_SMALL_SIZES);
+	MemoryContextSwitchTo(parsecontext);
 
 	/*
 	 * Create a fake CREATE PROCEDURE statement to get the param definition
@@ -2761,17 +2843,17 @@ read_param_def(InlineCodeBlockArgs *args, const char *paramdefstr)
 						list_length(params), PREPARE_STMT_MAX_ARGS)));
 
 	args->numargs = list_length(params);
-	args->argtypes = (Oid *) palloc(sizeof(Oid) * args->numargs);
-	args->argtypmods = (int32 *) palloc(sizeof(int32) * args->numargs);
-	args->argnames = (char **) palloc(sizeof(char *) * args->numargs);
-	args->argmodes = (char *) palloc(sizeof(char) * args->numargs);
+	args->argtypes = (Oid *) MemoryContextAlloc(callercontext, sizeof(Oid) * args->numargs);
+	args->argtypmods = (int32 *) MemoryContextAlloc(callercontext, sizeof(int32) * args->numargs);
+	args->argnames = (char **) MemoryContextAlloc(callercontext, sizeof(char *) * args->numargs);
+	args->argmodes = (char *) MemoryContextAlloc(callercontext, sizeof(char) * args->numargs);
 
 	foreach(lc, params)
 	{
 		FunctionParameter *p;
 
 		p = (FunctionParameter *) lfirst(lc);
-		args->argnames[i] = pstrdup(p->name);
+		args->argnames[i] = MemoryContextStrdup(callercontext, p->name);
 		args->argmodes[i] = p->mode;
 
 		/*
@@ -2785,6 +2867,9 @@ read_param_def(InlineCodeBlockArgs *args, const char *paramdefstr)
 		typenameTypeIdAndMod(NULL, p->argType, &(args->argtypes[i]), &(args->argtypmods[i]));
 		i++;
 	}
+
+	MemoryContextSwitchTo(callercontext);
+	MemoryContextDelete(parsecontext);
 }
 
 InlineCodeBlockArgs *

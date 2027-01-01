@@ -1,0 +1,349 @@
+-- Dynamic SQL in a loop must not accumulate memory until the batch ends.
+-- sp_executesql kept about 5 kB per call (the parse of the parameter
+-- definition, argument arrays, the row of OUTPUT variables) in the caller's
+-- SPI Proc; EXEC('...') and the sp_cursor procedures kept smaller amounts, and
+-- every result set left its column names in MessageContext.
+
+-- psql
+GRANT pg_read_all_stats TO master_dbo;
+GO
+
+-- tsql
+CREATE TABLE babel_dynmem_t(i INT, s VARCHAR(100));
+GO
+
+CREATE VIEW babel_dynmem_check AS
+SELECT CASE WHEN max(CASE WHEN name = 'SPI Proc' THEN total_bytes ELSE 0 END) < 1048576
+             AND sum(CASE WHEN name = 'ExprContext' THEN 1 ELSE 0 END) < 100
+        THEN 'ok' ELSE 'leak' END AS result
+FROM pg_catalog.pg_backend_memory_contexts;
+GO
+
+-- no parameters
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @z INT, @rc INT, @ph INT, @h INT, @s VARCHAR(50), @q NVARCHAR(200);
+
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    EXEC sp_executesql N'DECLARE @a INT = 1';
+END
+SELECT result FROM babel_dynmem_check;
+
+GO
+
+-- input and output parameters
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @z INT, @rc INT, @ph INT, @h INT, @s VARCHAR(50), @q NVARCHAR(200);
+
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    EXEC sp_executesql N'SET @r = CONCAT(''v'', @x)', N'@x INT, @r VARCHAR(50) OUTPUT', @i, @s OUTPUT;
+END
+SELECT result FROM babel_dynmem_check;
+
+GO
+
+-- named parameters and return code
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @z INT, @rc INT, @ph INT, @h INT, @s VARCHAR(50), @q NVARCHAR(200);
+
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    EXEC @rc = sp_executesql N'SET @r = @x', N'@x INT, @r INT OUTPUT', @r = @z OUTPUT, @x = @i;
+END
+SELECT result FROM babel_dynmem_check;
+
+GO
+
+-- text that changes on every call
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @z INT, @rc INT, @ph INT, @h INT, @s VARCHAR(50), @q NVARCHAR(200);
+
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    SET @q = CONCAT(N'DECLARE @a INT = ', @i); EXEC sp_executesql @q;
+END
+SELECT result FROM babel_dynmem_check;
+
+GO
+
+-- nested
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @z INT, @rc INT, @ph INT, @h INT, @s VARCHAR(50), @q NVARCHAR(200);
+
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    EXEC sp_executesql N'EXEC sp_executesql N''SELECT @y = 1'', N''@y INT OUTPUT'', @y OUTPUT', N'@y INT OUTPUT', @z OUTPUT;
+END
+SELECT result FROM babel_dynmem_check;
+
+GO
+
+-- failing, caught outside
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @z INT, @rc INT, @ph INT, @h INT, @s VARCHAR(50), @q NVARCHAR(200);
+
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRY EXEC sp_executesql N'SELECT @x = 1/0', N'@x INT', @i; END TRY BEGIN CATCH END CATCH;
+END
+SELECT result FROM babel_dynmem_check;
+
+GO
+
+-- EXEC of a string
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @z INT, @rc INT, @ph INT, @h INT, @s VARCHAR(50), @q NVARCHAR(200);
+
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    SET @q = CONCAT(N'DECLARE @a INT = ', @i); EXEC(@q);
+END
+SELECT result FROM babel_dynmem_check;
+
+GO
+
+-- EXEC of a failing string
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @z INT, @rc INT, @ph INT, @h INT, @s VARCHAR(50), @q NVARCHAR(200);
+
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRY EXEC('SELECT 1/0'); END TRY BEGIN CATCH END CATCH;
+END
+SELECT result FROM babel_dynmem_check;
+
+GO
+
+-- sp_prepare, sp_execute
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @z INT, @rc INT, @ph INT, @h INT, @s VARCHAR(50), @q NVARCHAR(200);
+EXEC sp_prepare @ph OUTPUT, N'@x INT', N'DECLARE @a INT = @x';
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    EXEC sp_execute @ph, @i;
+END
+SELECT result FROM babel_dynmem_check;
+EXEC sp_unprepare @ph;
+GO
+
+-- sp_cursoropen
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @z INT, @rc INT, @ph INT, @h INT, @s VARCHAR(50), @q NVARCHAR(200);
+
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    EXEC sp_cursoropen @h OUTPUT, N'SELECT @x', 2, 8193, 1, N'@x INT', @i; EXEC sp_cursorclose @h;
+END
+SELECT result FROM babel_dynmem_check;
+
+GO
+
+-- result sets returned to the client: their metadata must not pile up
+SET NOCOUNT ON;
+DECLARE @i INT = 0;
+WHILE @i < 20
+BEGIN
+    SET @i += 1;
+    EXEC sp_executesql N'SELECT 1 AS c00, 1 AS c01, 1 AS c02, 1 AS c03, 1 AS c04, 1 AS c05, 1 AS c06, 1 AS c07, 1 AS c08, 1 AS c09, 1 AS c10, 1 AS c11, 1 AS c12, 1 AS c13, 1 AS c14, 1 AS c15, 1 AS c16, 1 AS c17, 1 AS c18, 1 AS c19, 1 AS c20, 1 AS c21, 1 AS c22, 1 AS c23, 1 AS c24, 1 AS c25, 1 AS c26, 1 AS c27, 1 AS c28, 1 AS c29, 1 AS c30, 1 AS c31, 1 AS c32, 1 AS c33, 1 AS c34, 1 AS c35, 1 AS c36, 1 AS c37, 1 AS c38, 1 AS c39, 1 AS c40, 1 AS c41, 1 AS c42, 1 AS c43, 1 AS c44, 1 AS c45, 1 AS c46, 1 AS c47, 1 AS c48, 1 AS c49';
+END
+SELECT CASE WHEN max(total_bytes) < 524288 THEN 'ok' ELSE 'leak' END
+FROM pg_catalog.pg_backend_memory_contexts WHERE name = 'MessageContext';
+GO
+
+-- OUTPUT values of by-reference types are copied out of the freed call
+-- context, short and long, and also when an argument is passed as NULL
+CREATE PROCEDURE babel_dynmem_out AS
+BEGIN
+    DECLARE @i INT = 0, @v VARCHAR(MAX), @n NVARCHAR(100), @d DATETIME2, @m NUMERIC(38, 10),
+            @g UNIQUEIDENTIFIER, @b VARBINARY(20), @sv SQL_VARIANT, @nul VARCHAR(10) = 'x', @z VARCHAR(8000);
+    WHILE @i < 3
+    BEGIN
+        SET @i += 1;
+        EXEC sp_executesql
+            N'SET @v = REPLICATE(CAST(''a'' AS VARCHAR(MAX)), 100000 * @i); SET @n = CONCAT(N''n'', @i);
+              SET @d = ''2026-01-02 03:04:05.1234567''; SET @m = 12345.6789 * @i;
+              SET @g = ''6F9619FF-8B86-D011-B42D-00C04FC964FF''; SET @b = 0x0102; SET @sv = CONCAT(''sv'', @i); SET @nul = NULL',
+            N'@i INT, @v VARCHAR(MAX) OUTPUT, @n NVARCHAR(100) OUTPUT, @d DATETIME2 OUTPUT, @m NUMERIC(38, 10) OUTPUT,
+              @g UNIQUEIDENTIFIER OUTPUT, @b VARBINARY(20) OUTPUT, @sv SQL_VARIANT OUTPUT, @nul VARCHAR(10) OUTPUT',
+            @i, @v OUTPUT, @n OUTPUT, @d OUTPUT, @m OUTPUT, @g OUTPUT, @b OUTPUT, @sv OUTPUT, @nul OUTPUT;
+        -- another call, which reuses the memory of the one before
+        EXEC sp_executesql N'SET @x = REPLICATE(''z'', 8000)', N'@x VARCHAR(8000) OUTPUT', @z OUTPUT;
+        SELECT DATALENGTH(@v), LEFT(@v, 3), @n, @d, @m, @g, @b, CAST(@sv AS VARCHAR(10)), @nul, LEFT(@z, 3);
+    END
+END
+GO
+
+SET NOCOUNT ON;
+EXEC babel_dynmem_out;
+GO
+
+-- return code assigned to a character variable
+SET NOCOUNT ON;
+DECLARE @rc VARCHAR(20);
+EXEC @rc = sp_executesql N'DECLARE @a INT';
+EXEC sp_executesql N'SELECT 1';
+SELECT CONCAT('rc=', @rc);
+GO
+
+-- OUTPUT values are kept when the dynamic SQL rolls back or fails later
+SET NOCOUNT ON;
+DECLARE @s VARCHAR(100) = 'before';
+EXEC sp_executesql N'BEGIN TRAN; ROLLBACK; SET @s = ''after rollback''', N'@s VARCHAR(100) OUTPUT', @s OUTPUT;
+SELECT @s, @@TRANCOUNT;
+BEGIN TRY
+    EXEC sp_executesql N'SET @s = ''lost''; RAISERROR(''dyn %s'', 16, 1, @s)', N'@s VARCHAR(100) OUTPUT', @s OUTPUT;
+END TRY
+BEGIN CATCH
+    SELECT @s, ERROR_MESSAGE(), ERROR_NUMBER(), ERROR_PROCEDURE();
+END CATCH
+BEGIN TRAN;
+EXEC sp_executesql N'SET @s = ''in transaction''; INSERT INTO babel_dynmem_t VALUES (1, @s)', N'@s VARCHAR(100) OUTPUT', @s OUTPUT;
+SELECT @s, @@TRANCOUNT, (SELECT count(*) FROM babel_dynmem_t);
+ROLLBACK;
+SELECT @s, count(*) FROM babel_dynmem_t;
+GO
+
+-- INSERT ... EXECUTE
+SET NOCOUNT ON;
+DECLARE @i INT = 0;
+WHILE @i < 3
+BEGIN
+    SET @i += 1;
+    INSERT INTO babel_dynmem_t EXEC('SELECT 1, ''exec''');
+    INSERT INTO babel_dynmem_t EXEC('SELECT 2, ''exec again''');
+END
+SELECT i, s, count(*) FROM babel_dynmem_t GROUP BY i, s ORDER BY i;
+TRUNCATE TABLE babel_dynmem_t;
+GO
+
+-- a cursor over a parameter, inside the dynamic SQL
+SET NOCOUNT ON;
+DECLARE @s VARCHAR(100);
+EXEC sp_executesql N'DECLARE @v VARCHAR(30); SET @o = '''';
+    DECLARE c CURSOR LOCAL FOR SELECT CONCAT(@p, ''-'', n) FROM (VALUES (1), (2), (3)) x(n) ORDER BY n;
+    OPEN c; FETCH NEXT FROM c INTO @v;
+    WHILE @@FETCH_STATUS = 0 BEGIN SET @o = CONCAT(@o, @v, '';''); FETCH NEXT FROM c INTO @v; END
+    CLOSE c; DEALLOCATE c;', N'@p VARCHAR(20), @o VARCHAR(100) OUTPUT', 'cursor', @s OUTPUT;
+SELECT @s;
+GO
+
+-- table-valued parameter
+CREATE TYPE babel_dynmem_tt AS TABLE (a INT, b VARCHAR(20));
+GO
+
+SET NOCOUNT ON;
+DECLARE @t babel_dynmem_tt, @i INT = 0;
+INSERT INTO @t VALUES (1, 'one'), (2, 'two');
+WHILE @i < 3
+BEGIN
+    SET @i += 1;
+    EXEC sp_executesql N'SELECT a, b FROM @p ORDER BY a', N'@p babel_dynmem_tt READONLY', @t;
+END
+GO
+
+DROP TYPE babel_dynmem_tt;
+GO
+
+-- dynamic SQL in a trigger, which then rolls the transaction back
+CREATE TABLE babel_dynmem_trg_t(a INT);
+GO
+
+CREATE TRIGGER babel_dynmem_trg ON babel_dynmem_trg_t AFTER INSERT AS
+BEGIN
+    DECLARE @s VARCHAR(50);
+    EXEC sp_executesql N'SET @o = ''from trigger''', N'@o VARCHAR(50) OUTPUT', @s OUTPUT;
+    SELECT @s;
+    IF EXISTS (SELECT 1 FROM inserted WHERE a > 1)
+    BEGIN
+        ROLLBACK;
+        EXEC sp_executesql N'SET @o = ''after rollback in trigger''', N'@o VARCHAR(50) OUTPUT', @s OUTPUT;
+        SELECT @s;
+    END
+END
+GO
+
+INSERT INTO babel_dynmem_trg_t VALUES (1);
+GO
+INSERT INTO babel_dynmem_trg_t VALUES (2);
+GO
+SELECT a, @@TRANCOUNT FROM babel_dynmem_trg_t;
+GO
+
+DROP TABLE babel_dynmem_trg_t;
+GO
+
+-- temporary table and DDL
+SET NOCOUNT ON;
+DECLARE @i INT = 0;
+WHILE @i < 3
+BEGIN
+    SET @i += 1;
+    EXEC sp_executesql N'CREATE TABLE #t(a INT); INSERT #t VALUES (@i); SELECT a FROM #t; DROP TABLE #t', N'@i INT', @i;
+    EXEC('CREATE TABLE babel_dynmem_ddl(a INT); DROP TABLE babel_dynmem_ddl');
+END
+GO
+
+-- recursion: a procedure calls itself through dynamic SQL and returns values
+CREATE PROCEDURE babel_dynmem_rec @d INT, @r VARCHAR(100) OUTPUT AS
+BEGIN
+    DECLARE @inner VARCHAR(100) = '';
+    IF @d > 0
+    BEGIN
+        DECLARE @n INT = @d - 1;
+        EXEC sp_executesql N'EXEC babel_dynmem_rec @n, @o OUTPUT', N'@n INT, @o VARCHAR(100) OUTPUT', @n, @inner OUTPUT;
+    END
+    SET @r = CONCAT(@d, ':', @inner);
+END
+GO
+
+SET NOCOUNT ON;
+DECLARE @r VARCHAR(100);
+EXEC babel_dynmem_rec 5, @r OUTPUT;
+SELECT @r;
+GO
+
+-- errors in the parameter definition and values leave the session usable
+SET NOCOUNT ON;
+BEGIN TRY
+    EXEC sp_executesql N'SELECT 1', N'@x INT', 1, 2;
+END TRY
+BEGIN CATCH
+    SELECT 'caught';
+END CATCH
+GO
+EXEC sp_executesql N'SELECT @x', N'@x nosuchtype', 1;
+GO
+EXEC sp_executesql N'SELECT @x', N'@x INT', 7;
+GO
+
+-- sp_cursoropen with and without a parameter definition, in one batch
+SET NOCOUNT ON;
+DECLARE @h INT;
+EXEC sp_cursoropen @h OUTPUT, N'SELECT @x', 2, 8193, 1, N'@x INT', 5;
+EXEC sp_cursorfetch @h;
+EXEC sp_cursorclose @h;
+EXEC sp_cursoropen @h OUTPUT, N'SELECT 6', 2, 8193, 1;
+EXEC sp_cursorfetch @h;
+EXEC sp_cursorclose @h;
+GO
+
+DROP PROCEDURE babel_dynmem_rec;
+DROP PROCEDURE babel_dynmem_out;
+DROP VIEW babel_dynmem_check;
+DROP TABLE babel_dynmem_t;
+GO
+
+-- psql
+REVOKE pg_read_all_stats FROM master_dbo;
+GO
