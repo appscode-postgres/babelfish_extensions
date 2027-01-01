@@ -1,0 +1,148 @@
+-- Gitea: ALTER DATABASE CURRENT COLLATE Latin1_General_CS_AS on its empty database
+CREATE DATABASE apps_coll_db
+GO
+CREATE DATABASE apps_coll_ci
+GO
+SELECT collation_name FROM sys.databases WHERE name = 'apps_coll_db'
+GO
+~~START~~
+varchar
+bbf_unicode_cp1_ci_as
+~~END~~
+
+USE apps_coll_db
+GO
+ALTER DATABASE CURRENT COLLATE Latin1_General_CS_AS
+GO
+SELECT collation_name FROM sys.databases WHERE name = 'apps_coll_db'
+GO
+~~START~~
+varchar
+bbf_unicode_cp1_cs_as
+~~END~~
+
+SELECT DATABASEPROPERTYEX(DB_NAME(), 'Collation')
+GO
+~~START~~
+sql_variant
+BBF_Unicode_CP1_CS_AS
+~~END~~
+
+-- the collation governs comparisons of the objects created afterwards, not only the catalog
+CREATE TABLE apps_coll_t (a varchar(10), b nvarchar(10), CONSTRAINT apps_coll_uq UNIQUE (a))
+GO
+INSERT INTO apps_coll_t VALUES ('Abc', N'Abc')
+GO
+~~ROW COUNT: 1~~
+
+-- a case-differing key is a different key under a case-sensitive collation
+INSERT INTO apps_coll_t VALUES ('abc', N'abc')
+GO
+~~ROW COUNT: 1~~
+
+SELECT COUNT(*) FROM apps_coll_t WHERE a = 'abc'
+GO
+~~START~~
+int
+1
+~~END~~
+
+SELECT COUNT(*) FROM apps_coll_t WHERE b = N'ABC'
+GO
+~~START~~
+int
+0
+~~END~~
+
+SELECT COUNT(*) FROM apps_coll_t WHERE a LIKE 'a%'
+GO
+~~START~~
+int
+1
+~~END~~
+
+SELECT a FROM apps_coll_t ORDER BY a
+GO
+~~START~~
+varchar
+abc
+Abc
+~~END~~
+
+SELECT CASE WHEN 'a' = 'A' THEN 'equal' ELSE 'different' END
+GO
+~~START~~
+varchar
+different
+~~END~~
+
+-- now it holds a table: no further change
+ALTER DATABASE CURRENT COLLATE Latin1_General_CI_AS
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: Changing the collation of database 'apps_coll_db' is not currently supported in Babelfish once the database contains objects.)~~
+
+-- the same collation is always accepted
+ALTER DATABASE CURRENT COLLATE Latin1_General_CS_AS
+GO
+DROP TABLE apps_coll_t
+GO
+USE apps_coll_ci
+GO
+-- the untouched database stays case-insensitive: same statements, other answers
+SELECT DATABASEPROPERTYEX(DB_NAME(), 'Collation')
+GO
+~~START~~
+sql_variant
+BBF_Unicode_CP1_CI_AS
+~~END~~
+
+CREATE TABLE apps_coll_t (a varchar(10), b nvarchar(10), CONSTRAINT apps_coll_uq UNIQUE (a))
+GO
+INSERT INTO apps_coll_t VALUES ('Abc', N'Abc')
+GO
+~~ROW COUNT: 1~~
+
+INSERT INTO apps_coll_t VALUES ('abc', N'abc')
+GO
+~~ERROR (Code: 2627)~~
+
+~~ERROR (Message: duplicate key value violates unique constraint "apps_coll_uq")~~
+
+SELECT COUNT(*) FROM apps_coll_t WHERE a = 'abc'
+GO
+~~START~~
+int
+1
+~~END~~
+
+SELECT COUNT(*) FROM apps_coll_t WHERE b = N'ABC'
+GO
+~~START~~
+int
+1
+~~END~~
+
+SELECT CASE WHEN 'a' = 'A' THEN 'equal' ELSE 'different' END
+GO
+~~START~~
+varchar
+equal
+~~END~~
+
+DROP TABLE apps_coll_t
+GO
+USE master
+GO
+-- an unknown collation
+ALTER DATABASE apps_coll_db COLLATE No_Such_Collation
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: Invalid collation 'No_Such_Collation'.)~~
+
+DROP DATABASE apps_coll_db
+GO
+DROP DATABASE apps_coll_ci
+GO

@@ -18,6 +18,9 @@
 #include "access/xact.h"
 #include "access/xlog.h"
 #include "catalog/indexing.h"
+#include "catalog/namespace.h"
+#include "executor/spi.h"
+#include "nodes/makefuncs.h"
 #include "fmgr.h"
 #include "miscadmin.h"
 #include "nodes/parsenodes.h"
@@ -388,32 +391,97 @@ bbf_alter_database_set(const char *dbname, List *options)
 		record_options(dbname, options);
 }
 
-/* Only the collation the database already has can be "set" */
+/*
+ * A database that holds no object (the sysdatabases view that every new
+ * database gets does not count) has nothing that depends on its collation,
+ * so SQL Server lets it change (Gitea relies on this for its empty database).
+ */
+static bool
+database_is_empty(const char *dbname)
+{
+	bool		empty;
+	int			dbid = get_db_id(dbname);
+	char	   *query;
+
+	query = psprintf("SELECT 1 FROM sys.babelfish_namespace_ext e "
+					 "JOIN pg_catalog.pg_namespace n ON n.nspname = e.nspname "
+					 "WHERE e.dbid = %d AND (EXISTS (SELECT 1 FROM pg_catalog.pg_class c "
+					 "WHERE c.relnamespace = n.oid AND c.relkind IN ('r','p','v','m','f','S','c') "
+					 "AND NOT (c.relkind = 'v' AND c.relname = 'sysdatabases')) "
+					 "OR EXISTS (SELECT 1 FROM pg_catalog.pg_proc p WHERE p.pronamespace = n.oid) "
+					 "OR EXISTS (SELECT 1 FROM pg_catalog.pg_type t WHERE t.typnamespace = n.oid "
+					 "AND t.typtype = 'd')) LIMIT 1", dbid);
+
+	if (SPI_connect() != SPI_OK_CONNECT)
+		elog(ERROR, "SPI_connect failed");
+	if (SPI_execute(query, true, 1) != SPI_OK_SELECT)
+		elog(ERROR, "could not look for the objects of database \"%s\"", dbname);
+	empty = (SPI_processed == 0);
+	SPI_finish();
+	pfree(query);
+
+	return empty;
+}
+
+/*
+ * ALTER DATABASE ... COLLATE.  The collation the database already has is a
+ * no-op.  Any other collation is recorded only when the database holds no
+ * object; otherwise it would leave columns and indexes behind that were built
+ * with the old one, which Babelfish cannot rebuild.
+ */
 void
 bbf_alter_database_collate(const char *dbname, const char *collation)
 {
 	Relation	rel;
 	HeapTuple	tuple;
+	HeapTuple	newtuple;
 	bool		isnull;
 	Datum		current;
 	const char *requested;
+	Datum		values[SYSDATABASES_NUM_COLS] = {0};
+	bool		nulls[SYSDATABASES_NUM_COLS] = {0};
+	bool		replaces[SYSDATABASES_NUM_COLS] = {0};
+	NameData	newname;
+	bool		same;
 
 	check_can_alter_database(dbname);
 
 	requested = tsql_translate_tsql_collation_to_bbf_collation(collation);
+	if (requested == NULL ||
+		!OidIsValid(get_collation_oid(list_make2(makeString("sys"), makeString(pstrdup(requested))), true)))
+		ereport(ERROR,
+				(errcode(ERRCODE_UNDEFINED_OBJECT),
+				 errmsg("Invalid collation '%s'.", collation)));
 
-	rel = table_open(sysdatabases_oid, AccessShareLock);
+	rel = table_open(sysdatabases_oid, RowExclusiveLock);
 	tuple = search_database(dbname);
 	current = heap_getattr(tuple, Anum_sysdatabases_default_collation,
 						   RelationGetDescr(rel), &isnull);
+	same = !isnull && pg_strcasecmp(requested, NameStr(*DatumGetName(current))) == 0;
 
-	if (isnull || requested == NULL ||
-		pg_strcasecmp(requested, NameStr(*DatumGetName(current))) != 0)
-		ereport(ERROR,
-				(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
-				 errmsg("Changing the collation of database '%s' is not currently supported in Babelfish.",
-						dbname)));
+	if (!same)
+	{
+		if (!database_is_empty(dbname))
+			ereport(ERROR,
+					(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+					 errmsg("Changing the collation of database '%s' is not currently supported in Babelfish once the database contains objects.",
+							dbname)));
+
+		namestrcpy(&newname, requested);
+		values[Anum_sysdatabases_default_collation - 1] = NameGetDatum(&newname);
+		replaces[Anum_sysdatabases_default_collation - 1] = true;
+		newtuple = heap_modify_tuple(tuple, RelationGetDescr(rel), values, nulls, replaces);
+		CatalogTupleUpdate(rel, &newtuple->t_self, newtuple);
+		heap_freetuple(newtuple);
+	}
 
 	ReleaseSysCache(tuple);
-	table_close(rel, AccessShareLock);
+	table_close(rel, RowExclusiveLock);
+
+	if (!same)
+	{
+		CommandCounterIncrement();
+		if (pg_strcasecmp(dbname, get_cur_db_name()) == 0)
+			set_db_collation_internal(dbname);
+	}
 }
