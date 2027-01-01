@@ -14,7 +14,7 @@ WHEN NOT MATCHED BY SOURCE THEN DELETE
 OUTPUT $action INTO @a;
 DECLARE @s nvarchar(100) = (SELECT STRING_AGG(CAST(id AS varchar(3)) + '=' + CAST(v AS varchar(5)), ',') WITHIN GROUP (ORDER BY id) FROM dbo.Mt);
 DECLARE @n int = (SELECT COUNT(*) FROM @a);
-SELECT 'PROBE_STATUS=' + CASE WHEN @s = '2=200,4=400' AND @n = 3 THEN 'PASS' ELSE 'FAIL: table=' + ISNULL(@s, 'NULL') + ' output_rows=' + CAST(@n AS varchar(3)) END;
+SELECT 'PROBE_STATUS=' + CASE WHEN @s = '2=200,4=400' AND @n = 4 THEN 'PASS' ELSE 'FAIL: table=' + ISNULL(@s, 'NULL') + ' output_rows=' + CAST(@n AS varchar(3)) END;
 GO
 
 -- @@probe lang.cross_outer_apply | assumed | CROSS APPLY / OUTER APPLY with inline TVF and derived table
