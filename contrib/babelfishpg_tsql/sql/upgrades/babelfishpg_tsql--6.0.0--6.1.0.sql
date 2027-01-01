@@ -2127,10 +2127,6 @@ LANGUAGE 'plpgsql' STABLE;
 
 CALL sys.babelfish_drop_deprecated_object('function', 'sys', 'fn_helpcollations_deprecated_in_6_1_0');
 
--- Drops the temporary procedure used by the upgrade script.
--- Please have this be one of the last statements executed in this upgrade script.
-DROP PROCEDURE sys.babelfish_drop_deprecated_object(varchar, varchar, varchar, varchar);
-
 -- sp_statistics reports the original index name (bbf_original_rel_name) so long names are not cut
 CREATE OR REPLACE VIEW sys.sp_statistics_view AS
 SELECT
@@ -6033,6 +6029,10 @@ $$;
 GRANT EXECUTE ON PROCEDURE sys.sp_server_info(INT) TO PUBLIC;
 
 /* End of server state: functions, views and procedures */
+
+-- Drops the temporary procedure used by the upgrade script.
+-- Please have this be one of the last statements executed in this upgrade script.
+DROP PROCEDURE sys.babelfish_drop_deprecated_object(varchar, varchar, varchar, varchar);
 
 -- After upgrade, always run analyze for all babelfish catalogs.
 CALL sys.analyze_babelfish_catalogs();
