@@ -6157,7 +6157,10 @@ bbf_ProcessUtility_inner(PlannedStmt *pstmt,
 					if (original_name && !stmt->isconstraint)
 					{
 						/* Store the original index name in reloptions */
-						exec_add_original_index_name(stmt->idxname, stmt->relation->schemaname, original_name);
+						char	   *full_name = bbf_recover_long_identifier(queryString, original_name);
+
+						exec_add_original_index_name(stmt->idxname, stmt->relation->schemaname,
+													 full_name ? full_name : original_name);
 						/* Restore the original index name so that cached plan remains valid */
 						stmt->idxname = original_name;
 					}
