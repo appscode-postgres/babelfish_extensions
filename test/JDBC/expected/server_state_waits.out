@@ -1,0 +1,87 @@
+-- tsql
+CREATE LOGIN ssw_login WITH PASSWORD = '12345678'
+GO
+
+-- only the waits that somebody counts, no zeros for the others
+SELECT wait_type FROM sys.dm_os_wait_stats ORDER BY wait_type
+SELECT COUNT(*) FROM sys.dm_os_wait_stats WHERE wait_time_ms < 0 OR max_wait_time_ms > wait_time_ms + 1 OR signal_wait_time_ms <> 0
+SELECT COUNT(*) FROM sys.dm_os_latch_stats
+GO
+~~START~~
+nvarchar
+ASYNC_NETWORK_IO
+LCK_M_IX
+LCK_M_S
+LCK_M_SCH_M
+LCK_M_SCH_S
+LCK_M_SIX
+LCK_M_U
+LCK_M_X
+PAGEIOLATCH_SH
+WAITFOR
+WRITELOG
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+CREATE TABLE #w (n bigint, ms bigint)
+INSERT #w SELECT waiting_tasks_count, wait_time_ms FROM sys.dm_os_wait_stats WHERE wait_type = 'WAITFOR'
+GO
+~~ROW COUNT: 1~~
+
+-- one wait, although it sleeps in slices
+WAITFOR DELAY '00:00:01.200'
+GO
+SELECT CASE WHEN s.waiting_tasks_count - w.n >= 1 THEN 1 ELSE 0 END AS waits, CASE WHEN s.wait_time_ms - w.ms >= 1200 THEN 1 ELSE 0 END AS ms, CASE WHEN s.max_wait_time_ms >= 1200 THEN 1 ELSE 0 END AS longest
+FROM sys.dm_os_wait_stats s CROSS JOIN #w w WHERE s.wait_type = 'WAITFOR'
+GO
+~~START~~
+int#!#int#!#int
+1#!#1#!#1
+~~END~~
+
+
+-- tsql user=ssw_login password=12345678
+SELECT * FROM sys.dm_os_wait_stats
+GO
+~~START~~
+nvarchar#!#bigint#!#bigint#!#bigint#!#bigint
+~~ERROR (Code: 300)~~
+
+~~ERROR (Message: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.)~~
+
+SELECT * FROM sys.dm_os_latch_stats
+GO
+~~START~~
+nvarchar#!#bigint#!#bigint#!#bigint
+~~ERROR (Code: 300)~~
+
+~~ERROR (Message: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.)~~
+
+-- psql user=ssw_login password=12345678
+SELECT * FROM sys.babelfish_wait_counters()
+GO
+~~ERROR (Code: 0)~~
+
+~~ERROR (Message: ERROR: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.
+    Server SQLState: 42501)~~
+
+-- psql
+SELECT bool_and(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE usename = 'ssw_login'
+GO
+~~START~~
+bool
+t
+~~END~~
+
+-- tsql
+DROP LOGIN ssw_login
+GO

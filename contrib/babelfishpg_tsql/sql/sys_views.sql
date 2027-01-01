@@ -5415,4 +5415,35 @@ CREATE OR REPLACE VIEW sys.sysperfinfo AS
 SELECT object_name, counter_name, instance_name, cntr_value, cntr_type FROM sys.dm_os_performance_counters;
 GRANT SELECT ON sys.sysperfinfo TO PUBLIC;
 
+/*
+ * Only the waits that somebody counts.  SQL Server has 1400 rows, most of them 0; a
+ * name that is missing here is not known, and not 0.
+ *
+ * Locks are looked for every 10 ms, so the time is right on average, and a shorter
+ * wait is often not counted.  The longest wait is not known for WRITELOG and
+ * PAGEIOLATCH_SH and is 0.
+ */
+CREATE OR REPLACE VIEW sys.dm_os_wait_stats AS
+SELECT
+  CAST(COALESCE(w.wait_type, sys.babelfish_wait_type(w.wait_event_type, w.wait_event)) AS sys.nvarchar(60)) AS wait_type,
+  CAST(w.waits AS BIGINT) AS waiting_tasks_count,
+  CAST(w.wait_ms AS BIGINT) AS wait_time_ms,
+  CAST(w.max_wait_ms AS BIGINT) AS max_wait_time_ms,
+  CAST(0 AS BIGINT) AS signal_wait_time_ms
+FROM sys.babelfish_wait_counters() w;
+GRANT SELECT ON sys.dm_os_wait_stats TO PUBLIC;
+
+/*
+ * PostgreSQL does not count how long its latches are waited for.
+ */
+CREATE OR REPLACE VIEW sys.dm_os_latch_stats AS
+SELECT
+  CAST('' AS sys.nvarchar(60)) AS latch_class,
+  CAST(NULL AS BIGINT) AS waiting_requests_count,
+  CAST(NULL AS BIGINT) AS wait_time_ms,
+  CAST(NULL AS BIGINT) AS max_wait_time_ms
+/* no row, or the error */
+WHERE NOT sys.babelfish_require_server_state();
+GRANT SELECT ON sys.dm_os_latch_stats TO PUBLIC;
+
 /* End of server state: views */
