@@ -32,10 +32,6 @@ go
 
 ALTER TABLE trans2 WITH NOCHECK ADD CONSTRAINT exd_check CHECK (source > 1) ;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: 'ALTER TABLE WITH [NO]CHECK ADD' is not currently supported in Babelfish. please use babelfishpg_tsql.escape_hatch_nocheck_add_constraint to ignore)~~
-
 
 ALTER TABLE trans2 ADD CONSTRAINT col_b_def DEFAULT 50 FOR target ;
 GO
@@ -47,13 +43,13 @@ GO
 
 ALTER TABLE trans2 ADD AddDate smalldatetime NULL CONSTRAINT AddDateDflt DEFAULT GETDATE() with values ;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: 'values' is not currently supported in Babelfish)~~
-
 
 ALTER TABLE trans2 ADD AddDate smalldatetime NULL CONSTRAINT AddDateDflt DEFAULT GETDATE() ;
 GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: column "adddate" of relation "trans2" already exists)~~
+
 
 alter table trans2 add unique (source asc);
 GO

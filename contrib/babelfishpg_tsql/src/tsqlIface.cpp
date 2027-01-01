@@ -9717,6 +9717,14 @@ post_process_column_constraint(TSqlParser::Column_constraintContext *ctx, PLtsql
 
 	if (ctx && ctx->for_replication())
 		removeCtxStringFromQuery(stmt->sqlstmt, ctx->for_replication(), baseCtx);
+
+	/* WITH VALUES: the backend does not know it, and ADD COLUMN ... DEFAULT already fills existing rows */
+	if (ctx && ctx->VALUES())
+	{
+		if (ctx->WITH())
+			removeTokenStringFromQuery(stmt->sqlstmt, ctx->WITH(), baseCtx);
+		removeTokenStringFromQuery(stmt->sqlstmt, ctx->VALUES(), baseCtx);
+	}
 }
 
 /*
