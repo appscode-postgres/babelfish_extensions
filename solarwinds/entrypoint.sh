@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Initialise Babelfish on first start, then exec postgres.
+#   BABELFISH_PASSWORD   required, no default (admin login and PG superuser)
+#   BABELFISH_USER       admin login name (default: babelfish_admin)
+#   BABELFISH_DB         PG database holding Babelfish (default: babelfish_db)
+set -euo pipefail
+
+if [ "$(id -u)" = 0 ]; then
+  mkdir -p "$PGDATA" && chown -R postgres "$(dirname "$PGDATA")"
+  exec gosu postgres "$0" "$@"
+fi
+
+[ "${1:-}" = postgres ] || exec "$@"
+: "${BABELFISH_PASSWORD:?BABELFISH_PASSWORD must be set (there is no default)}"
+USER_NAME="${BABELFISH_USER:-babelfish_admin}"
+DB_NAME="${BABELFISH_DB:-babelfish_db}"
+[[ "$USER_NAME" =~ ^[a-z_][a-z0-9_]*$ && "$DB_NAME" =~ ^[a-z_][a-z0-9_]*$ ]] || { echo "BABELFISH_USER/BABELFISH_DB must match [a-z_][a-z0-9_]*" >&2; exit 1; }
+# Passwords are interpolated into SQL literals: refuse the quote characters.
+case "$BABELFISH_PASSWORD" in *"'"*|*'\'*) echo "password may not contain ' or backslash" >&2; exit 1;; esac
+
+if [ ! -s "$PGDATA/PG_VERSION" ]; then
+  echo "[entrypoint] first start: initdb"
+  pwf="$(mktemp)"; printf '%s' "$BABELFISH_PASSWORD" > "$pwf"
+  initdb -D "$PGDATA" --locale=C --encoding=UTF8 --username=postgres \
+         --auth-local=scram-sha-256 --auth-host=scram-sha-256 --pwfile="$pwf" >/dev/null
+  rm -f "$pwf"
+  # Self-signed server certificate so SqlClient can negotiate Encrypt=true
+  # (TrustServerCertificate=true on the client). Replace by mounting your own.
+  openssl req -x509 -nodes -newkey rsa:2048 -days 825 -subj "/CN=babelfish-sw" \
+    -keyout "$PGDATA/server.key" -out "$PGDATA/server.crt" 2>/dev/null
+  chmod 600 "$PGDATA/server.key"
+  cat >> "$PGDATA/postgresql.conf" <<CONF
+ssl = on
+ssl_cert_file = 'server.crt'
+ssl_key_file = 'server.key'
+listen_addresses = '*'
+shared_preload_libraries = 'babelfishpg_tds'
+babelfishpg_tds.listen_addresses = '*'
+babelfishpg_tds.tds_default_numeric_precision = 38
+babelfishpg_tds.tds_default_protocol_version = 'DEFAULT'
+babelfishpg_tsql.database_name = '$DB_NAME'
+babelfishpg_tsql.migration_mode = 'multi-db'
+babelfishpg_tsql.server_collation_name = 'sql_latin1_general_cp1_ci_as'
+max_connections = 200
+CONF
+  # Never trust: scram for every connection, local and remote.
+  cat > "$PGDATA/pg_hba.conf" <<HBA
+local   all  all                 scram-sha-256
+host    all  all  127.0.0.1/32   scram-sha-256
+host    all  all  ::1/128        scram-sha-256
+host    all  all  0.0.0.0/0      scram-sha-256
+host    all  all  ::/0           scram-sha-256
+HBA
+  export PGPASSWORD="$BABELFISH_PASSWORD"
+  # Temporary server on the unix socket only (no TCP, no TDS listener).
+  pg_ctl -D "$PGDATA" -w -o "-c listen_addresses='' -c unix_socket_directories=/tmp" start >/dev/null
+  P=(psql -X -v ON_ERROR_STOP=1 -h /tmp -U postgres -d postgres -q)
+  "${P[@]}" <<SQL
+CREATE USER "$USER_NAME" WITH CREATEDB CREATEROLE PASSWORD '$BABELFISH_PASSWORD' INHERIT;
+CREATE DATABASE "$DB_NAME" OWNER "$USER_NAME";
+SQL
+  P=(psql -X -v ON_ERROR_STOP=1 -h /tmp -U postgres -d "$DB_NAME" -q)
+  "${P[@]}" <<SQL
+CREATE EXTENSION IF NOT EXISTS babelfishpg_tds CASCADE;
+GRANT ALL ON SCHEMA sys TO "$USER_NAME";
+ALTER DATABASE "$DB_NAME" SET babelfishpg_tsql.migration_mode = 'multi-db';
+SELECT pg_reload_conf();
+SQL
+  "${P[@]}" -c "CALL sys.initialize_babelfish('$USER_NAME');"
+  pg_ctl -D "$PGDATA" -w stop >/dev/null
+  unset PGPASSWORD
+  echo "[entrypoint] babelfish initialised (multi-db, sql_latin1_general_cp1_ci_as)"
+fi
+exec postgres -D "$PGDATA" -c babelfishpg_tds.port=1433

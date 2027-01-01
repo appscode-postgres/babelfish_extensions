@@ -1,0 +1,5 @@
+.git
+test
+**/*.o
+**/*.so
+solarwinds/probes
