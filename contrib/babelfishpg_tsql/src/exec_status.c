@@ -88,7 +88,12 @@ static BbfExecShared *
 get_shared(void)
 {
 	if (shared == NULL)
+	{
 		shared = *(BbfExecShared **) find_rendezvous_variable(BBF_EXEC_RENDEZVOUS);
+		/* a babelfishpg_tds of another build, until the server starts again */
+		if (shared && shared->slot_size != sizeof(BbfExecSlot))
+			shared = NULL;
+	}
 	return shared;
 }
 

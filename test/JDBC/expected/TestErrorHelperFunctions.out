@@ -304,6 +304,9 @@ P0001#!#%s#!#Conversion failed when converting date and/or time from character s
 2BP01#!#ALTER TABLE DROP COLUMN %s failed because one or more objects access this column.#!##!#4922
 42704#!#Invalid collation '%s'.#!##!#448
 42704#!#No item by the name of '%s' could be found in the current database '%s', given that @itemtype was input as '%s'.#!##!#15225
+22023#!#The handle that was passed to %s was invalid.#!##!#569
+3D000#!#Could not find database '%s'. The database either does not exist, or was dropped before a statement tried to use it. Verify if the database exists by querying the sys.databases catalog view.#!##!#2520
+42501#!#User '%s' does not have permission to run DBCC %s for database '%s'.#!##!#7983
 ~~END~~
 
 

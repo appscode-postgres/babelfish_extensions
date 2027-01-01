@@ -110,6 +110,7 @@ typedef struct BbfTextEntry
 
 typedef struct BbfExecShared
 {
+	Size		slot_size;		/* both libraries must come from one build */
 	int			nslots;
 	int			nblocks;		/* and as many entries and buckets */
 	LWLock		text_lock;
@@ -154,6 +155,7 @@ bbf_exec_shmem_init(int nslots, int nblocks)
 
 	/* the blocks stay as they are, so that unused ones take no memory */
 	memset(ptr, 0, bbf_exec_shmem_size(nslots, 0));
+	shared->slot_size = sizeof(BbfExecSlot);
 	shared->nslots = nslots;
 	shared->nblocks = nblocks;
 	LWLockInitialize(&shared->text_lock, LWLockNewTrancheId());
