@@ -2143,6 +2143,37 @@ WHERE CAST(t4."ORDINAL_POSITION" AS smallint) = ANY (t5.indkey)
     AND CAST(t4."ORDINAL_POSITION" AS smallint) = t5.indkey[seq];
 GRANT SELECT on sys.sp_statistics_view TO PUBLIC;
 
+-- sys.stats lists the statistics of every index
+CREATE OR REPLACE VIEW sys.stats
+AS
+/*
+ * Every index has a statistics object of the same name and id on SQL Server
+ * (the JDBC driver joins sys.indexes to sys.stats on the name, so an empty view
+ * hides every index from DatabaseMetaData.getIndexInfo and from Liquibase).
+ * Only the statistics that belong to indexes exist here: auto-created and
+ * user-created statistics are not emulated.
+ */
+SELECT
+   CAST(i.object_id as INT) AS object_id,
+   CAST(i.name as SYSNAME) AS name,
+   CAST(i.index_id as INT) AS stats_id,
+   CAST(0 as sys.BIT) AS auto_created,
+   CAST(0 as sys.BIT) AS user_created,
+   CAST(0 as sys.BIT) AS no_recompute,
+   CAST(i.has_filter as sys.BIT) AS has_filter,
+   CAST(i.filter_definition as sys.NVARCHAR) AS filter_definition,
+   CAST(0 as sys.BIT) AS is_temporary,
+   CAST(0 as sys.BIT) AS is_incremental,
+   CAST(0 as sys.BIT) AS has_persisted_sample,
+   CAST(0 as INT) AS stats_generation_method,
+   CAST('SQL Server' as sys.VARCHAR(255)) AS stats_generation_method_desc
+FROM sys.indexes i
+JOIN pg_catalog.pg_class c ON c.oid = i.object_id
+WHERE i.name IS NOT NULL
+  /* not the catalogs of Babelfish itself */
+  AND c.relnamespace <> (SELECT oid FROM pg_catalog.pg_namespace WHERE nspname = 'sys');
+GRANT SELECT ON sys.stats TO PUBLIC;
+
 -- After upgrade, always run analyze for all babelfish catalogs.
 CALL sys.analyze_babelfish_catalogs();
 
