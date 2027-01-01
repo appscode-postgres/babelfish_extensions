@@ -319,7 +319,7 @@ CREATE OR REPLACE VIEW information_schema_tsql.columns_internal AS
 			CAST(NULL as sys.nvarchar(128)) AS "COLLATION_SCHEMA",
 
 			/* Returns Babelfish specific collation name. */
-			CAST(co.collname AS sys.nvarchar(128)) AS "COLLATION_NAME",
+			CAST(sys.babelfish_collation_display_name(co.collname) AS sys.nvarchar(128)) AS "COLLATION_NAME",
 
 			CAST(CASE WHEN t.typtype = 'd' AND nt.nspname <> 'pg_catalog' AND nt.nspname <> 'sys'
 				THEN nc.dbname ELSE null END
@@ -409,8 +409,8 @@ CREATE OR REPLACE VIEW information_schema_tsql.domains AS
 		/* Returns Babelfish specific collation name. */
 		CAST(
 			CASE co.collname
-				WHEN 'default' THEN current_setting('babelfishpg_tsql.server_collation_name')
-				ELSE co.collname
+				WHEN 'default' THEN sys.babelfish_collation_display_name(current_setting('babelfishpg_tsql.server_collation_name'))
+				ELSE sys.babelfish_collation_display_name(co.collname)
 			END
 		AS sys.nvarchar(128)) AS "COLLATION_NAME",
 
@@ -737,8 +737,8 @@ CREATE OR REPLACE VIEW information_schema_tsql.routines AS
            CAST(NULL AS sys.nvarchar(128)) AS "COLLATION_SCHEMA",
            CAST(
                  CASE co.collname
-                       WHEN 'default' THEN current_setting('babelfishpg_tsql.server_collation_name')
-                       ELSE co.collname
+                       WHEN 'default' THEN sys.babelfish_collation_display_name(current_setting('babelfishpg_tsql.server_collation_name'))
+                       ELSE sys.babelfish_collation_display_name(co.collname)
                  END
             AS sys.nvarchar(128)) AS "COLLATION_NAME",
             CAST(NULL AS sys.nvarchar(128)) AS "CHARACTER_SET_CATALOG",

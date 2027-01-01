@@ -1293,7 +1293,7 @@ ELSE CAST(COALESCE((SELECT pg_catalog.string_agg(CASE WHEN option LIKE 'bbf_orig
                    pg_catalog.SUBSTRING(t6.relname,1,LENGTH(t6.relname)-32-LENGTH(t1.relname))) AS sys.sysname)
 END AS INDEX_NAME,
 CASE
-WHEN t5.indisclustered = 't' THEN CAST(1 AS smallint)
+WHEN t5.indisclustered OR (t5.indisprimary AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_index x WHERE x.indrelid = t5.indrelid AND x.indisclustered)) THEN CAST(1 AS smallint)
 ELSE CAST(3 AS smallint)
 END AS TYPE,
 CAST(seq + 1 AS smallint) AS SEQ_IN_INDEX,

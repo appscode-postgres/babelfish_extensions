@@ -427,7 +427,7 @@ select CAST(c.oid as int) as object_id
       else 
         sys.tsql_type_scale_helper(coalesce(tsql_type_name, tsql_base_type_name), t.typtypmod, false)
     end as sys.tinyint) as scale
-  , CAST(coll.collname as sys.sysname) as collation_name
+  , CAST(sys.babelfish_collation_display_name(coll.collname) as sys.sysname) as collation_name
   , case when a.attnotnull then CAST(0 as sys.bit) else CAST(1 as sys.bit) end as is_nullable
   , CAST(0 as sys.bit) as is_ansi_padded
   , CAST(0 as sys.bit) as is_rowguidcol
@@ -540,7 +540,7 @@ BEGIN
 			ELSE 
 				sys.tsql_type_scale_helper(coalesce(tsql_type_name, tsql_base_type_name), t.typtypmod, false)
 			END,
-			CAST(coll.collname AS sys.sysname),
+			CAST(sys.babelfish_collation_display_name(coll.collname) AS sys.sysname),
 			CAST(a.attcollation AS int),
 			CAST(a.attnum AS smallint),
 			CAST(case when a.attnotnull then 0 else 1 end AS sys.bit),
@@ -617,7 +617,7 @@ BEGIN
 			ELSE 
 				sys.tsql_type_scale_helper(coalesce(tsql_type_name, tsql_base_type_name), t.typtypmod, false)
 			END,
-			CAST(coll.collname AS sys.sysname),
+			CAST(sys.babelfish_collation_display_name(coll.collname) AS sys.sysname),
 			CAST(a.attcollation AS int),
 			CAST(a.attnum AS smallint),
 			CAST(case when a.attnotnull then 0 else 1 end AS sys.bit),
@@ -834,7 +834,8 @@ with index_id_map as MATERIALIZED(
   select
     indexrelid,
     case
-      when indisclustered then 1
+      /* SQL Server makes the primary key the clustered index unless another index was declared clustered */
+      when indisclustered OR (indisprimary AND NOT pg_catalog.bool_or(indisclustered) OVER (PARTITION BY indrelid)) then 1
       else 1+row_number() over(partition by indrelid order by indexrelid)
     end as index_id
   from pg_index
@@ -855,13 +856,13 @@ select
   , cast(case
       when 'bbf_columnstore=clustered' = any(I.reloptions) then 5
       when 'bbf_columnstore=nonclustered' = any(I.reloptions) then 6
-      when X.indisclustered then 1
+      when imap.index_id = 1 then 1
       else 2
     end as sys.tinyint) as type
   , cast(case
       when 'bbf_columnstore=clustered' = any(I.reloptions) then 'CLUSTERED COLUMNSTORE'
       when 'bbf_columnstore=nonclustered' = any(I.reloptions) then 'NONCLUSTERED COLUMNSTORE'
-      when X.indisclustered then 'CLUSTERED'
+      when imap.index_id = 1 then 'CLUSTERED'
       else 'NONCLUSTERED'
     end as sys.nvarchar(60)) as type_desc
   , cast(X.indisunique as sys.bit) as is_unique
@@ -2191,7 +2192,7 @@ WITH index_id_map AS MATERIALIZED (
   SELECT
     indexrelid,
     CASE
-      WHEN indisclustered THEN 1
+      WHEN indisclustered OR (indisprimary AND NOT pg_catalog.bool_or(indisclustered) OVER (PARTITION BY indrelid)) THEN 1
       ELSE 1+row_number() OVER(PARTITION BY indrelid ORDER BY indexrelid)
     END AS index_id
   FROM pg_index
@@ -3468,7 +3469,7 @@ with index_id_map as MATERIALIZED(
   select
     *,
     case
-      when indisclustered then 1
+      when indisclustered OR (indisprimary AND NOT pg_catalog.bool_or(indisclustered) OVER (PARTITION BY indrelid)) then 1
       else 1+row_number() over(partition by indrelid order by indexrelid)
     end as index_id
   from pg_index
