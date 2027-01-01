@@ -22,6 +22,11 @@
 #include "access/table.h"
 #include "catalog/heap.h"
 #include "catalog/indexing.h"
+#include "catalog/pg_attrdef.h"
+#include "catalog/pg_constraint.h"
+#include "commands/comment.h"
+#include "utils/fmgroids.h"
+#include "access/genam.h"
 #include "catalog/namespace.h"
 #include "catalog/pg_authid.h"
 #include "catalog/pg_collation.h"
@@ -3233,6 +3238,7 @@ bbf_recreate_views_after_alter_type(List *saved)
 				elog(ERROR, "could not give view %s back to its owner", v->qualname);
 
 			if (v->grants && v->grants[0])
+			if (v->grants && v->grants[0])
 				if (SPI_execute(v->grants, false, 0) < 0)
 					elog(ERROR, "could not grant on view %s again", v->qualname);
 			if (v->colgrants && v->colgrants[0])
@@ -3482,6 +3488,8 @@ bbf_map_default_constraint_drops(PlannedStmt *pstmt, bool *readOnlyTree)
 			continue;
 		}
 		(void) bbf_is_default_constraint_drop(relid, cmd, true);
+		if (cmd->subtype == AT_DropConstraint)
+			(void) bbf_is_default_constraint_drop(relid, cmd, true);
 	}
 	return pstmt;
 }
@@ -3570,6 +3578,8 @@ bbf_collect_default_names(Node *stmt)
 				 * AT_ColumnDefault does not read. The tree may be a cached one
 				 * that runs again, so it must stay as it is.
 				 */
+				/* the grammar borrowed the field: give it back */
+				cmd->newowner = NULL;
 			}
 		}
 	}
@@ -3609,6 +3619,8 @@ bbf_original_constraint_name(const char *query, const char *folded)
 
 static void
 bbf_record_default_names(RangeVar *relation, List *names, const char *query)
+static void
+bbf_record_default_names(RangeVar *relation, List *names, const char *query)
 {
 	Oid			relid;
 	ListCell   *lc;
@@ -3642,6 +3654,7 @@ bbf_record_default_names(RangeVar *relation, List *names, const char *query)
 			CreateComments(((Form_pg_attrdef) GETSTRUCT(tup))->oid, AttrDefaultRelationId, 0,
 						   written ? written : d->name);
 		}
+			CreateComments(((Form_pg_attrdef) GETSTRUCT(tup))->oid, AttrDefaultRelationId, 0, d->name);
 		systable_endscan(scan);
 		table_close(adrel, RowExclusiveLock);
 	}
@@ -3716,9 +3729,19 @@ bbf_ProcessUtility(PlannedStmt *pstmt,
 				   QueryCompletion *qc)
 {
 	List	   *saved_views = NIL;
+	List	   *default_names = NIL;
+	RangeVar   *default_rel = NULL;
 
+	if (pstmt->utilityStmt != NULL && IsA(pstmt->utilityStmt, CreateStmt))
+	{
+		default_names = bbf_collect_default_names(pstmt->utilityStmt);
+		default_rel = ((CreateStmt *) pstmt->utilityStmt)->relation;
+	}
 	if (pstmt->utilityStmt != NULL && IsA(pstmt->utilityStmt, AlterTableStmt))
 	{
+		default_names = bbf_collect_default_names(pstmt->utilityStmt);
+		default_rel = ((AlterTableStmt *) pstmt->utilityStmt)->relation;
+		pstmt = bbf_map_default_constraint_drops(pstmt, &readOnlyTree);
 		bbf_break_views_for_drop_column(pstmt->utilityStmt);
 		saved_views = bbf_drop_views_for_alter_type(pstmt->utilityStmt);
 	}
@@ -3727,6 +3750,8 @@ bbf_ProcessUtility(PlannedStmt *pstmt,
 
 	if (saved_views != NIL)
 		bbf_recreate_views_after_alter_type(saved_views);
+	if (default_names != NIL)
+		bbf_record_default_names(default_rel, default_names, queryString);
 }
 
 static void

@@ -60,6 +60,7 @@
 %type <str> tsql_OptTranName tsql_IsolationLevelStr
 
 %type <node> tsql_alter_table_cmd
+%type <str> tsql_opt_constraint_name
 
 %type <ival> tsql_TriggerActionTime
 %type <list> tsql_TriggerEvents tsql_TriggerOneEvent

@@ -3230,8 +3230,8 @@ tsql_constraint_check:
 		;
 
 tsql_opt_constraint_name:
-			CONSTRAINT name
-			| /* EMPTY */
+			CONSTRAINT name			{ $$ = $2; }
+			| /* EMPTY */			{ $$ = NULL; }
 		;
 
 /*
@@ -4880,6 +4880,18 @@ tsql_alter_table_cmd:
 					n->subtype = AT_ColumnDefault;
 					n->name = $6;
 					n->def = $4;
+					/*
+					 * PostgreSQL has no name for a default. The name the
+					 * statement gave it travels in newowner (unused by this
+					 * subcommand) to bbf_ProcessUtility, which records it.
+					 */
+					if ($2 != NULL)
+					{
+						n->newowner = makeNode(RoleSpec);
+						n->newowner->roletype = ROLESPEC_CSTRING;
+						n->newowner->rolename = $2;
+						n->newowner->location = @2;
+					}
 					$$ = (Node *)n;
 				}
 			/*
