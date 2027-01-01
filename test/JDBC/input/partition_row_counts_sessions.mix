@@ -1,0 +1,27 @@
+-- tsql
+-- A session sends its changes to the statistics at most once per second. If one
+-- inserts a row and another deletes it and sends that first, the counter of live
+-- rows stays at 1 (it is not allowed to be negative in between).
+CREATE TABLE prc_two (i int)
+GO
+WAITFOR DELAY '00:00:01.200'
+GO
+INSERT prc_two VALUES (1)
+GO
+
+-- psql
+DELETE FROM master_dbo.prc_two;
+GO
+SELECT pg_sleep(1.2);
+GO
+
+-- tsql
+WAITFOR DELAY '00:00:01.200'
+GO
+SELECT 'none', rows FROM sys.partitions WHERE object_id = OBJECT_ID('prc_two')
+GO
+INSERT prc_two VALUES (1), (2)
+SELECT 'two', rows FROM sys.partitions WHERE object_id = OBJECT_ID('prc_two')
+GO
+DROP TABLE prc_two
+GO
