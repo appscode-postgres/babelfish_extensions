@@ -1,0 +1,14 @@
+CREATE TABLE apps_wv (a int)
+GO
+INSERT INTO apps_wv VALUES (1), (2)
+GO
+ALTER TABLE apps_wv ADD v int CONSTRAINT DF_apps_wv_v DEFAULT 7 WITH VALUES
+GO
+SELECT a, v FROM apps_wv ORDER BY a
+GO
+INSERT INTO apps_wv (a) VALUES (3)
+GO
+SELECT a, v FROM apps_wv ORDER BY a
+GO
+DROP TABLE apps_wv
+GO

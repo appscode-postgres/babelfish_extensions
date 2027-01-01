@@ -552,9 +552,13 @@ antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitColumn_constraint(TSqlPars
 	if (ctx->for_replication())
 		handle_for_replication(ctx->for_replication());
 
+	/*
+	 * WITH VALUES (ALTER TABLE ... ADD col ... DEFAULT x WITH VALUES) fills the
+	 * existing rows with the default.  ADD COLUMN ... DEFAULT always does that
+	 * here, so the option is accepted and needs no action.
+	 */
+
 	// unsupported generally
-	if (ctx->VALUES())
-		handle(INSTR_UNSUPPORTED_TSQL_COLUMN_OPTION_VALUES, ctx->VALUES());
 	if (ctx->CONNECTION())
 		handle(INSTR_UNSUPPORTED_TSQL_COLUMN_OPTION_CONNECTION, ctx->CONNECTION());
 
