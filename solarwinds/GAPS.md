@@ -1,5 +1,23 @@
 # Babelfish for SolarWinds Platform (Orion): feature gap report
 
+## Status of the solarwinds-integration branch (2027-01-01)
+
+The rest of this file describes the unmodified 6.1 build. This branch adds:
+
+* columnstore syntax backed by row storage (`escape_hatch_index_columnstore`)
+* `ALTER DATABASE ... SET` options (`escape_hatch_database_alter_options`) and
+  `sp_configure` / `RECONFIGURE` (`escape_hatch_sp_configure`)
+* T-SQL loops no longer grow per statement; client timeouts and cancels stop the statement
+* the image reports SQL Server 2022 and turns on the three escape hatches above
+
+Probes: 174 of 354 passed before, 194 now. Of the 348 probes also run on SQL Server 2022
+Developer, 150 passed there but not here before; 130 now.
+
+Still open, most relevant first: `sp_executesql` in a loop keeps about 5 KB per call and an
+error caught by TRY/CATCH about 4-10 KB until the batch ends; concurrent `CREATE DATABASE`
+fails with "tuple concurrently updated"; restoring a whole-database dump fails on the
+unmodified build too; SQL CLR, MERGE, WAITFOR, UPDLOCK/READPAST and ordinary ALTER INDEX.
+
 Measured on Babelfish 6.1.0 (engine `BABEL_6_1_STABLE__PG_18_4`, extensions `BABEL_6_1_STABLE`), multi-db mode, `server_collation_name=sql_latin1_general_cp1_ci_as`, built from `solarwinds/Dockerfile`. Client: go-sqlcmd 1.11.0 and Microsoft.Data.SqlClient 5.2.2 on .NET 8.
 
 Nothing here was fixed in the engine. The real Orion schema was not available, so a probe is **documented** only when the SolarWinds 2026.4 documentation states the dependency (three databases, case-insensitive collation, SQL Server 2017 to 2025, SQL CLR procedures, columnstore recommended, Simple recovery, sysadmin-like wizard login, .NET SqlClient). Everything else is **assumed**: a feature an application of this kind plausibly uses. Do not read an assumed FAIL as "Orion breaks".
