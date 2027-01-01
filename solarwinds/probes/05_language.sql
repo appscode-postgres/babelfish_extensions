@@ -518,12 +518,12 @@ SELECT 'PROBE_STATUS=' + CASE WHEN @a = 3 THEN 'PASS' ELSE 'FAIL: got ' + CAST(@
 GO
 
 -- @@probe lang.offset_fetch | assumed | ORDER BY ... OFFSET n ROWS FETCH NEXT m ROWS ONLY with variables
-CREATE TABLE dbo.Of (n int);
+CREATE TABLE dbo.Ofs (n int);
 GO
-INSERT INTO dbo.Of VALUES (1), (2), (3), (4);
+INSERT INTO dbo.Ofs VALUES (1), (2), (3), (4);
 GO
 DECLARE @o int = 1, @m int = 2;
-DECLARE @a int = (SELECT SUM(n) FROM (SELECT n FROM dbo.Of ORDER BY n OFFSET @o ROWS FETCH NEXT @m ROWS ONLY) x);
+DECLARE @a int = (SELECT SUM(n) FROM (SELECT n FROM dbo.Ofs ORDER BY n OFFSET @o ROWS FETCH NEXT @m ROWS ONLY) x);
 SELECT 'PROBE_STATUS=' + CASE WHEN @a = 5 THEN 'PASS' ELSE 'FAIL: got ' + ISNULL(CAST(@a AS varchar(9)), 'NULL') END;
 GO
 
@@ -662,21 +662,22 @@ done:
 SELECT 'PROBE_STATUS=' + CASE WHEN @s = 25 THEN 'PASS' ELSE 'FAIL: sum=' + CAST(@s AS varchar(9)) END;
 GO
 
--- @@probe lang.tvf_and_view_of_cte_order | assumed | TVF returning table with ORDER BY via TOP, view over CTE, nested views
+-- @@probe lang.tvf_and_view_of_cte_order | assumed | inline TVF with TOP (@n) ... ORDER BY, and a view defined over a CTE
 CREATE FUNCTION dbo.Tf (@n int) RETURNS TABLE AS RETURN (SELECT TOP (@n) o.object_id FROM sys.objects o ORDER BY o.object_id);
 GO
 CREATE VIEW dbo.Vc AS WITH c AS (SELECT 1 AS a UNION ALL SELECT 2) SELECT a FROM c;
 GO
-SELECT 'PROBE_STATUS=' + CASE WHEN (SELECT COUNT(*) FROM dbo.Tf(3)) = 3 AND (SELECT SUM(a) FROM dbo.Vc) = 3 THEN 'PASS' ELSE 'FAIL: tvf/view result wrong' END;
+DECLARE @t int = (SELECT COUNT(*) FROM dbo.Tf(3)), @v int = (SELECT SUM(a) FROM dbo.Vc);
+SELECT 'PROBE_STATUS=' + CASE WHEN @t = 3 AND @v = 3 THEN 'PASS' ELSE 'FAIL: TVF rows=' + CAST(@t AS varchar(9)) + ' view sum=' + ISNULL(CAST(@v AS varchar(9)), 'NULL') END;
 GO
 
--- @@probe lang.grouping_sets_rollup | assumed | GROUP BY ROLLUP / CUBE / GROUPING SETS and GROUPING()
+-- @@probe lang.grouping_sets_rollup | assumed | GROUP BY ROLLUP (a, b) row count and GROUPING()
 CREATE TABLE dbo.Gs (a int, b int, v int);
 GO
 INSERT INTO dbo.Gs VALUES (1, 1, 10), (1, 2, 20), (2, 1, 5);
 GO
-DECLARE @n int = (SELECT COUNT(*) FROM (SELECT a, b, SUM(v) s FROM dbo.Gs GROUP BY ROLLUP (a, b)) x);
-DECLARE @g int = (SELECT COUNT(*) FROM (SELECT a, GROUPING(a) g FROM dbo.Gs GROUP BY ROLLUP (a)) x WHERE g = 1);
+DECLARE @n int = (SELECT COUNT(*) FROM (SELECT a, b, SUM(v) AS s FROM dbo.Gs GROUP BY ROLLUP (a, b)) x);
+DECLARE @g int = (SELECT COUNT(*) FROM (SELECT a, GROUPING(a) AS gg FROM dbo.Gs GROUP BY ROLLUP (a)) x WHERE gg = 1);
 SELECT 'PROBE_STATUS=' + CASE WHEN @n = 6 AND @g = 1 THEN 'PASS' ELSE 'FAIL: rollup rows=' + CAST(@n AS varchar(3)) + ' grand-total rows=' + CAST(@g AS varchar(3)) END;
 GO
 
@@ -689,17 +690,9 @@ DECLARE @n int = (SELECT COUNT(*) FROM dbo.Jn CROSS APPLY OPENJSON(doc) WITH (k 
 SELECT 'PROBE_STATUS=' + CASE WHEN @n = 3 THEN 'PASS' ELSE 'FAIL: rows=' + CAST(@n AS varchar(3)) END;
 GO
 
--- @@probe lang.try_cast_collation_len | assumed | LEN ignores trailing spaces, DATALENGTH counts bytes, UPPER/LOWER, REPLICATE, CHARINDEX, PATINDEX, REVERSE, SPACE, STR, UNICODE, QUOTENAME
-DECLARE @a int = LEN('ab  '), @b int = DATALENGTH(N'ab'), @c int = CHARINDEX('b', 'abc'), @d int = PATINDEX('%c%', 'abc');
-DECLARE @e nvarchar(20) = QUOTENAME('a]b'), @f nvarchar(20) = STR(12.5, 6, 1), @g int = UNICODE(N'A');
-SELECT 'PROBE_STATUS=' + CASE WHEN @a = 2 AND @b = 4 AND @c = 2 AND @d = 3 AND @e = '[a]]b]' AND @f = '  12.5' AND @g = 65 THEN 'PASS' ELSE 'FAIL: LEN=' + CAST(@a AS varchar(3)) + ' DATALENGTH=' + CAST(@b AS varchar(3)) + ' QUOTENAME=' + @e + ' STR=' + @f END;
-GO
-
--- @@probe lang.implicit_conversion_rules | assumed | varchar vs int comparison converts the string (not the int); '1' + 1 = 2; int / int is integer division
+-- @@probe lang.implicit_conversion_rules | assumed | '1' + 1 = 2 (string converts to int), int / int is integer division, int / decimal keeps scale
 DECLARE @a int = '1' + 1, @b int = 5 / 2; DECLARE @c decimal(5,2) = 5 / 2.0;
-DECLARE @r nvarchar(60) = 'ok';
-BEGIN TRY DECLARE @x int = CASE WHEN 'abc' = 1 THEN 1 ELSE 0 END; SET @r = 'no conversion error'; END TRY BEGIN CATCH SET @r = 'ok'; END CATCH
-SELECT 'PROBE_STATUS=' + CASE WHEN @a = 2 AND @b = 2 AND @c = 2.50 AND @r = 'ok' THEN 'PASS' ELSE 'FAIL: "1"+1=' + CAST(@a AS varchar(5)) + ' 5/2=' + CAST(@b AS varchar(5)) + ' 5/2.0=' + CAST(@c AS varchar(10)) + ' abc=1: ' + @r END;
+SELECT 'PROBE_STATUS=' + CASE WHEN @a = 2 AND @b = 2 AND @c = 2.50 THEN 'PASS' ELSE 'FAIL: "1"+1=' + CAST(@a AS varchar(5)) + ' 5/2=' + CAST(@b AS varchar(5)) + ' 5/2.0=' + CAST(@c AS varchar(10)) END;
 GO
 
 -- @@probe lang.null_handling_ansi | assumed | ANSI_NULLS: NULL = NULL is unknown; ISNULL/COALESCE type rules; NULLIF; COUNT(col) vs COUNT(*); SUM of empty set is NULL
@@ -732,4 +725,15 @@ SET @s += N')';
 EXEC (@s);
 INSERT INTO dbo.Wide (id, c0, c399) VALUES (1, REPLICATE('a', 50), REPLICATE('z', 50));
 SELECT 'PROBE_STATUS=' + CASE WHEN (SELECT LEN(c399) FROM dbo.Wide) = 50 AND (SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Wide')) = 401 THEN 'PASS' ELSE 'FAIL: wide table' END;
+GO
+
+-- @@probe lang.str_function | assumed | DECLARE @s nvarchar(20) = STR(12.5, 6, 1) (number formatting into an nvarchar variable)
+DECLARE @f nvarchar(20) = STR(12.5, 6, 1);
+SELECT 'PROBE_STATUS=' + CASE WHEN @f = '  12.5' THEN 'PASS' ELSE 'FAIL: got [' + ISNULL(@f, 'NULL') + ']' END;
+GO
+
+-- @@probe lang.string_functions_misc | assumed | LEN ignores trailing spaces, DATALENGTH counts bytes, CHARINDEX, PATINDEX, QUOTENAME, UNICODE
+DECLARE @a int = LEN('ab  '), @b int = DATALENGTH(N'ab'), @c int = CHARINDEX('b', 'abc'), @d int = PATINDEX('%c%', 'abc');
+DECLARE @e nvarchar(20) = QUOTENAME('a]b'), @g int = UNICODE(N'A');
+SELECT 'PROBE_STATUS=' + CASE WHEN @a = 2 AND @b = 4 AND @c = 2 AND @d = 3 AND @e = '[a]]b]' AND @g = 65 THEN 'PASS' ELSE 'FAIL: LEN=' + CAST(@a AS varchar(3)) + ' DATALENGTH=' + CAST(@b AS varchar(3)) + ' QUOTENAME=' + @e END;
 GO

@@ -60,7 +60,9 @@ HBA
   pg_ctl -D "$PGDATA" -w -o "-c listen_addresses='' -c unix_socket_directories=/tmp" start >/dev/null
   P=(psql -X -v ON_ERROR_STOP=1 -h /tmp -U postgres -d postgres -q)
   "${P[@]}" <<SQL
-CREATE USER "$USER_NAME" WITH CREATEDB CREATEROLE PASSWORD '$BABELFISH_PASSWORD' INHERIT;
+-- SUPERUSER as upstream INSTALLING.md and test/JDBC/init.sh do. With CREATEROLE only, CREATE USER fails on
+-- PG 16+ ("permission denied to revoke role <db>_guest", rolecmds.c:1375-1393); see solarwinds/GAPS.md.
+CREATE USER "$USER_NAME" WITH SUPERUSER CREATEDB CREATEROLE PASSWORD '$BABELFISH_PASSWORD' INHERIT;
 CREATE DATABASE "$DB_NAME" OWNER "$USER_NAME";
 SQL
   P=(psql -X -v ON_ERROR_STOP=1 -h /tmp -U postgres -d "$DB_NAME" -q)

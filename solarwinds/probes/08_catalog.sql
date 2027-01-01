@@ -160,17 +160,16 @@ DECLARE @n int = (SELECT COUNT(*) FROM sys.availability_groups);
 SELECT 'PROBE_STATUS=PASS';
 GO
 
--- @@probe cat.sys_objects_family | documented | sys.objects, sys.tables, sys.columns, sys.types, sys.schemas, sys.indexes, sys.index_columns, sys.foreign_keys, sys.key_constraints, sys.default_constraints, sys.check_constraints, sys.sql_modules, sys.parameters
+-- @@probe cat.sys_objects_family | documented | sys.tables, sys.columns, sys.indexes (index_id > 0), sys.key_constraints, sys.default_constraints, sys.check_constraints row counts for one table
 CREATE TABLE dbo.Cm (id int PRIMARY KEY, v varchar(5) DEFAULT 'x' CHECK (v <> ''));
 GO
-DECLARE @n int = 0;
-SET @n += (SELECT COUNT(*) FROM sys.tables WHERE name = 'Cm');
-SET @n += (SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Cm'));
-SET @n += (SELECT COUNT(*) FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.Cm'));
-SET @n += (SELECT COUNT(*) FROM sys.key_constraints WHERE parent_object_id = OBJECT_ID('dbo.Cm'));
-SET @n += (SELECT COUNT(*) FROM sys.default_constraints WHERE parent_object_id = OBJECT_ID('dbo.Cm'));
-SET @n += (SELECT COUNT(*) FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID('dbo.Cm'));
-SELECT 'PROBE_STATUS=' + CASE WHEN @n = 1 + 2 + 1 + 1 + 1 + 1 THEN 'PASS' ELSE 'FAIL: catalog rows total ' + CAST(@n AS varchar(9)) + ', expected 7' END;
+DECLARE @t int = (SELECT COUNT(*) FROM sys.tables WHERE name = 'Cm');
+DECLARE @c int = (SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Cm'));
+DECLARE @i int = (SELECT COUNT(*) FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.Cm') AND index_id > 0);
+DECLARE @k int = (SELECT COUNT(*) FROM sys.key_constraints WHERE parent_object_id = OBJECT_ID('dbo.Cm'));
+DECLARE @d int = (SELECT COUNT(*) FROM sys.default_constraints WHERE parent_object_id = OBJECT_ID('dbo.Cm'));
+DECLARE @x int = (SELECT COUNT(*) FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID('dbo.Cm'));
+SELECT 'PROBE_STATUS=' + CASE WHEN @t = 1 AND @c = 2 AND @i = 1 AND @k = 1 AND @d = 1 AND @x = 1 THEN 'PASS' ELSE 'FAIL: tables=' + CAST(@t AS varchar(3)) + ' columns=' + CAST(@c AS varchar(3)) + ' indexes=' + CAST(@i AS varchar(3)) + ' key_constraints=' + CAST(@k AS varchar(3)) + ' defaults=' + CAST(@d AS varchar(3)) + ' checks=' + CAST(@x AS varchar(3)) END;
 GO
 
 -- @@probe cat.sys_sql_modules_definition | assumed | sys.sql_modules.definition and OBJECT_DEFINITION return the original CREATE text
@@ -268,4 +267,12 @@ GO
 -- @@probe cat.sys_time_zone_info | assumed | sys.time_zone_info (Windows zone names for AT TIME ZONE)
 DECLARE @n int = (SELECT COUNT(*) FROM sys.time_zone_info WHERE name = 'Pacific Standard Time');
 SELECT 'PROBE_STATUS=' + CASE WHEN @n = 1 THEN 'PASS' ELSE 'FAIL: rows=' + CAST(@n AS varchar(3)) END;
+GO
+
+-- @@probe cat.pk_is_clustered_in_catalog | assumed | a default PRIMARY KEY shows as CLUSTERED in sys.indexes and there is no extra HEAP row (index_id 0)
+CREATE TABLE dbo.Pc2 (id int PRIMARY KEY, v int);
+GO
+DECLARE @t nvarchar(60) = (SELECT type_desc FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.Pc2') AND is_primary_key = 1);
+DECLARE @h int = (SELECT COUNT(*) FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.Pc2') AND type = 0);
+SELECT 'PROBE_STATUS=' + CASE WHEN @t = 'CLUSTERED' AND @h = 0 THEN 'PASS' ELSE 'FAIL: PK type_desc=' + ISNULL(@t, 'NULL') + ' heap rows=' + CAST(@h AS varchar(3)) END;
 GO

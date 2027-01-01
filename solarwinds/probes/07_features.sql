@@ -202,12 +202,6 @@ GO
 SELECT 'PROBE_STATUS=PASS';
 GO
 
--- @@probe feat.sys_sp_executesql_sqlcmd_vars | assumed | sp_executesql with N'' string parameters of 4000+ chars and nvarchar(max) dynamic SQL
-DECLARE @s nvarchar(max) = N'SELECT @n = LEN(@t)'; DECLARE @n int;
-EXEC sp_executesql @s, N'@t nvarchar(max), @n int OUTPUT', @t = REPLICATE(CAST(N'x' AS nvarchar(max)), 50000), @n = @n OUTPUT;
-SELECT 'PROBE_STATUS=' + CASE WHEN @n = 50000 THEN 'PASS' ELSE 'FAIL: len=' + ISNULL(CAST(@n AS varchar(9)), 'NULL') END;
-GO
-
 -- @@probe feat.print_and_messages | assumed | PRINT and RAISERROR severity 0-10 messages are delivered as info messages (SqlInfoMessage), not errors [accept-only]
 PRINT 'swp info message';
 RAISERROR('swp raiserror info', 10, 1);
@@ -272,4 +266,10 @@ GO
 DBCC CHECKIDENT ('dbo.Dn', NORESEED);
 GO
 SELECT 'PROBE_STATUS=PASS';
+GO
+
+-- @@probe feat.nvarchar_max_param | assumed | sp_executesql with a 50000-character nvarchar(max) parameter
+DECLARE @s nvarchar(max) = N'SELECT @n = LEN(@t)'; DECLARE @n int; DECLARE @big nvarchar(max) = REPLICATE(CAST(N'x' AS nvarchar(max)), 50000);
+EXEC sp_executesql @s, N'@t nvarchar(max), @n int OUTPUT', @t = @big, @n = @n OUTPUT;
+SELECT 'PROBE_STATUS=' + CASE WHEN @n = 50000 THEN 'PASS' ELSE 'FAIL: len=' + ISNULL(CAST(@n AS varchar(9)), 'NULL') END;
 GO

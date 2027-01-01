@@ -192,9 +192,9 @@ GO
 SELECT 'PROBE_STATUS=' + CASE WHEN EXISTS (SELECT 1 FROM sys.symmetric_keys) THEN 'PASS' ELSE 'FAIL: no sys.symmetric_keys row' END;
 GO
 
--- @@probe sec.encryptbykey_hash | assumed | HASHBYTES('SHA2_256') known answer
+-- @@probe sec.encryptbykey_hash | assumed | HASHBYTES('SHA2_256', 'abc') known answer (compared as varbinary)
 DECLARE @h varbinary(32) = HASHBYTES('SHA2_256', 'abc');
-SELECT 'PROBE_STATUS=' + CASE WHEN CONVERT(varchar(64), @h, 2) = 'BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD' THEN 'PASS' ELSE 'FAIL: sha256(abc)=' + ISNULL(CONVERT(varchar(64), @h, 2), 'NULL') END;
+SELECT 'PROBE_STATUS=' + CASE WHEN @h = 0xBA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD THEN 'PASS' ELSE 'FAIL: sha256(abc) differs' END;
 GO
 
 -- @@probe sec.schema_create_owner | assumed | CREATE SCHEMA ... AUTHORIZATION dbo and objects created in it

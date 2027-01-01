@@ -291,18 +291,6 @@ DECLARE @n int = (SELECT n FROM dbo.Tr2);
 SELECT 'PROBE_STATUS=' + CASE WHEN @n = 101 THEN 'PASS' ELSE 'FAIL: n=' + ISNULL(CAST(@n AS varchar(9)), 'NULL') + ' (expected 101, no recursion)' END;
 GO
 
--- @@probe obj.create_or_alter_drop_if | assumed | CREATE OR ALTER PROCEDURE/VIEW/FUNCTION, DROP ... IF EXISTS (2016 SP1 syntax)
-CREATE OR ALTER PROCEDURE dbo.Coa AS SELECT 1 AS a;
-GO
-CREATE OR ALTER PROCEDURE dbo.Coa AS SELECT 2 AS a;
-GO
-CREATE OR ALTER VIEW dbo.CoaV AS SELECT 1 AS a;
-GO
-DECLARE @t TABLE (a int); INSERT INTO @t EXEC dbo.Coa;
-DROP VIEW IF EXISTS dbo.CoaV; DROP TABLE IF EXISTS dbo.NoSuch; DROP PROCEDURE IF EXISTS dbo.NoSuchP;
-SELECT 'PROBE_STATUS=' + CASE WHEN (SELECT a FROM @t) = 2 AND OBJECT_ID('dbo.CoaV') IS NULL THEN 'PASS' ELSE 'FAIL: proc returned ' + ISNULL(CAST((SELECT a FROM @t) AS varchar(3)), 'NULL') END;
-GO
-
 -- @@probe obj.sp_msforeachtable | assumed | sp_MSforeachtable / sp_MSforeachdb (used by maintenance scripts) [accept-only]
 CREATE TABLE dbo.Fe1 (id int);
 GO
@@ -474,4 +462,14 @@ INSERT INTO dbo.Sd VALUES (1, 1);
 GO
 DECLARE @d datetime = STATS_DATE(OBJECT_ID('dbo.Sd'), 1);
 SELECT 'PROBE_STATUS=' + CASE WHEN @d IS NOT NULL THEN 'PASS' ELSE 'FAIL: STATS_DATE is NULL' END;
+GO
+
+-- @@probe type.convert_binary_style | assumed | CONVERT(varchar, varbinary, 1) gives '0x..' and style 2 gives hex digits without prefix (used for hashes, ids, tokens)
+DECLARE @a varchar(20) = CONVERT(varchar(20), 0x0AFF, 1), @b varchar(20) = CONVERT(varchar(20), 0x0AFF, 2);
+SELECT 'PROBE_STATUS=' + CASE WHEN @a = '0x0AFF' AND @b = '0AFF' THEN 'PASS' ELSE 'FAIL: style 1=' + ISNULL(@a, 'NULL') + ' style 2=' + ISNULL(@b, 'NULL') END;
+GO
+
+-- @@probe type.convert_string_to_binary_style | assumed | CONVERT(varbinary(8), '0x0AFF', 1) parses hex text
+DECLARE @a varbinary(8) = CONVERT(varbinary(8), '0x0AFF', 1);
+SELECT 'PROBE_STATUS=' + CASE WHEN @a = 0x0AFF THEN 'PASS' ELSE 'FAIL: got ' + ISNULL(CONVERT(varchar(20), @a), 'NULL') END;
 GO

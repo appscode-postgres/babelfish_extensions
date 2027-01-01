@@ -314,13 +314,13 @@ Check("net.server_collation_via_connection", () =>
     return s == "SQL_Latin1_General_CP1_CI_AS" && d == "SQL_Latin1_General_CP1_CI_AS" ? null : $"IGNORED: server={s} database={d}";
 });
 
-try
+SqlConnection.ClearAllPools();
+for (int i = 0; ; i++)
 {
-    using var m = new SqlConnection($"Server={host},{port};User Id={user};Password={pw};Encrypt=True;TrustServerCertificate=True");
-    SqlConnection.ClearAllPools(); m.Open();
-    for (int i = 0; ; i++) { try { Exec(m, $"DROP DATABASE [{dbName}]"); break; } catch (SqlException) when (i < 10) { Thread.Sleep(500); } }
+    try { using var m = new SqlConnection($"Server={host},{port};User Id={user};Password={pw};Encrypt=True;TrustServerCertificate=True;Pooling=False"); m.Open(); Exec(m, $"DROP DATABASE [{dbName}]"); break; }
+    catch (Exception e) when (i < 10) { Thread.Sleep(500); }
+    catch (Exception e) { R("net.cleanup", "FAIL", Ex(e)); break; }
 }
-catch (Exception e) { R("net.cleanup", "FAIL", Ex(e)); }
 Flush();
 return 0;
 
