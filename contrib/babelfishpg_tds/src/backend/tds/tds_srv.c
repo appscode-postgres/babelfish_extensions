@@ -278,6 +278,7 @@ pe_tds_init(ClientSocket *client_sock)
 	memset(pltsql_plugin_handler_ptr, 0, sizeof(PLtsql_protocol_plugin));
 
 	pltsql_plugin_handler_ptr->send_info = &TdsSendInfo;
+	pltsql_plugin_handler_ptr->send_error = &TdsSendError;
 	pltsql_plugin_handler_ptr->send_done = &TdsSendDone;
 	pltsql_plugin_handler_ptr->send_env_change = &TdsSendEnvChange;
 	pltsql_plugin_handler_ptr->send_env_change_binary = &TdsSendEnvChangeBinary;

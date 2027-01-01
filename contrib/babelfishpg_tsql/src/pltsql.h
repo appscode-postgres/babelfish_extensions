@@ -1895,6 +1895,9 @@ typedef struct PLtsql_protocol_plugin
 
 	/* procedure, function or trigger that raised the error being reported */
 	const char *(*pltsql_get_error_procedure) (void);
+	/* like send_info, for an error token that does not end the statement */
+	void		(*send_error) (int number, int state, int error_class,
+							   char *message, const char *proc_name, int line_no);
 } PLtsql_protocol_plugin;
 
 /*

@@ -260,3 +260,6 @@ P0001 ERRCODE_RAISE_EXCEPTION	"%s"	SQL_ERROR_241	16	"Conversion failed when conv
 0A000 ERRCODE_FEATURE_NOT_SUPPORTED "Cannot update the view or function because it contains aggregates, or a DISTINCT or GROUP BY clause, or PIVOT or UNPIVOT operator." SQL_ERROR_4403 16
 0A000 ERRCODE_FEATURE_NOT_SUPPORTED "View or function is not updatable because the modification affects multiple base tables." SQL_ERROR_4405 16
 0A000 ERRCODE_FEATURE_NOT_SUPPORTED "Update or insert of view or function failed because it contains a derived or constant field." SQL_ERROR_4406 16
+22007 ERRCODE_INVALID_DATETIME_FORMAT "Incorrect time syntax in time string '%s' used with WAITFOR." SQL_ERROR_148 15
+2BP01 ERRCODE_DEPENDENT_OBJECTS_STILL_EXIST "ALTER TABLE ALTER COLUMN %s failed because one or more objects access this column." SQL_ERROR_4922 16
+2BP01 ERRCODE_DEPENDENT_OBJECTS_STILL_EXIST "ALTER TABLE DROP COLUMN %s failed because one or more objects access this column." SQL_ERROR_4922 16
