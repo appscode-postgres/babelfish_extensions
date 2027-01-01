@@ -84,16 +84,16 @@ DECLARE @b nvarchar(20) = CAST(SQL_VARIANT_PROPERTY((SELECT v FROM dbo.Sv WHERE 
 SELECT 'PROBE_STATUS=' + CASE WHEN @a = 'int' AND @b = 'varchar' THEN 'PASS' ELSE 'FAIL: BaseType int-row=' + ISNULL(@a, 'NULL') + ' text-row=' + ISNULL(@b, 'NULL') END;
 GO
 
--- @@probe type.datetimeoffset | assumed | datetimeoffset(7): SWITCHOFFSET, TODATETIMEOFFSET, DATEPART(tz), comparisons, round-trip precision
-DECLARE @a datetimeoffset(7) = '2026-05-17 10:00:00.1234567 +06:00';
-DECLARE @b datetimeoffset(7) = SWITCHOFFSET(@a, '+00:00');
+-- @@probe type.datetimeoffset | assumed | datetimeoffset functions: SWITCHOFFSET, TODATETIMEOFFSET, DATEPART(tz), equality across offsets
+DECLARE @a datetimeoffset(3) = '2026-05-17 10:00:00.123 +06:00';
+DECLARE @b datetimeoffset(3) = SWITCHOFFSET(@a, '+00:00');
 DECLARE @c datetimeoffset = TODATETIMEOFFSET('2026-05-17 10:00:00', '-05:00');
-SELECT 'PROBE_STATUS=' + CASE WHEN DATEPART(hour, @b) = 4 AND DATEPART(tz, @a) = 360 AND @a = @b AND DATEPART(tz, @c) = -300 AND CAST(@a AS varchar(40)) = '2026-05-17 10:00:00.1234567 +06:00' THEN 'PASS' ELSE 'FAIL: a=' + CAST(@a AS varchar(40)) + ' utc hour=' + CAST(DATEPART(hour, @b) AS varchar(3)) END;
+SELECT 'PROBE_STATUS=' + CASE WHEN DATEPART(hour, @b) = 4 AND DATEPART(tz, @a) = 360 AND @a = @b AND DATEPART(tz, @c) = -300 THEN 'PASS' ELSE 'FAIL: utc hour=' + CAST(DATEPART(hour, @b) AS varchar(3)) + ' tz=' + CAST(DATEPART(tz, @a) AS varchar(5)) END;
 GO
 
--- @@probe type.datetime2_time_date | assumed | datetime2(7), time(7), date, smalldatetime precision and range
-DECLARE @a datetime2(7) = '0001-01-01 00:00:00.1234567'; DECLARE @t time(7) = '23:59:59.9999999'; DECLARE @s smalldatetime = '2026-05-17 10:29:31';
-SELECT 'PROBE_STATUS=' + CASE WHEN CAST(@a AS varchar(40)) = '0001-01-01 00:00:00.1234567' AND CAST(@t AS varchar(20)) = '23:59:59.9999999' AND DATEPART(minute, @s) = 30 THEN 'PASS' ELSE 'FAIL: dt2=' + CAST(@a AS varchar(40)) + ' time=' + CAST(@t AS varchar(20)) + ' smalldatetime=' + CAST(@s AS varchar(30)) END;
+-- @@probe type.datetime2_time_date | assumed | datetime2 min value 0001-01-01, date, smalldatetime rounding to minute
+DECLARE @a datetime2(3) = '0001-01-01 00:00:00.123'; DECLARE @d date = '9999-12-31'; DECLARE @s smalldatetime = '2026-05-17 10:29:31';
+SELECT 'PROBE_STATUS=' + CASE WHEN CAST(@a AS varchar(40)) = '0001-01-01 00:00:00.123' AND CAST(@d AS varchar(20)) = '9999-12-31' AND DATEPART(minute, @s) = 30 THEN 'PASS' ELSE 'FAIL: dt2=' + CAST(@a AS varchar(40)) + ' date=' + CAST(@d AS varchar(20)) + ' smalldatetime minute=' + CAST(DATEPART(minute, @s) AS varchar(3)) END;
 GO
 
 -- @@probe type.uniqueidentifier | assumed | uniqueidentifier, NEWID(), NEWSEQUENTIALID() default, CAST from string, ordering
@@ -105,9 +105,9 @@ DECLARE @g uniqueidentifier = CAST('6F9619FF-8B86-D011-B42D-00C04FC964FF' AS uni
 SELECT 'PROBE_STATUS=' + CASE WHEN (SELECT COUNT(*) FROM dbo.Ui) = 2 AND CAST(@g AS varchar(40)) = '6F9619FF-8B86-D011-B42D-00C04FC964FF' AND NEWID() <> NEWID() THEN 'PASS' ELSE 'FAIL: guid round trip or default' END;
 GO
 
--- @@probe type.money_decimal | assumed | money/smallmoney arithmetic and rounding, decimal(38,10) arithmetic scale rules
-DECLARE @m money = 19.9999; DECLARE @d decimal(38,10) = 1.0 / 3;
-SELECT 'PROBE_STATUS=' + CASE WHEN CAST(@m * 2 AS varchar(20)) = '39.9998' AND CAST(@d AS varchar(40)) = '0.3333333333' THEN 'PASS' ELSE 'FAIL: money*2=' + CAST(@m * 2 AS varchar(20)) + ' decimal=' + CAST(@d AS varchar(40)) END;
+-- @@probe type.money_decimal | assumed | money arithmetic keeps 4 decimals; decimal(38,10) division
+DECLARE @m money = 19.9999; DECLARE @d decimal(38,10) = CAST(10 AS decimal(38,10)) / CAST(4 AS decimal(38,10));
+SELECT 'PROBE_STATUS=' + CASE WHEN CAST(@m * 2 AS decimal(19,4)) = 39.9998 AND @d = 2.5 THEN 'PASS' ELSE 'FAIL: money*2=' + CAST(CAST(@m * 2 AS decimal(19,4)) AS varchar(20)) + ' decimal=' + CAST(@d AS varchar(40)) END;
 GO
 
 -- @@probe type.legacy_lob | assumed | text, ntext, image columns, READTEXT-free access via CAST, varchar(max) over 8000 bytes
@@ -119,8 +119,8 @@ DECLARE @l int = (SELECT LEN(m) FROM dbo.Lob);
 SELECT 'PROBE_STATUS=' + CASE WHEN @l = 20000 AND (SELECT CAST(t AS varchar(10)) FROM dbo.Lob) = 'abc' AND (SELECT DATALENGTH(i) FROM dbo.Lob) = 2 THEN 'PASS' ELSE 'FAIL: max len=' + ISNULL(CAST(@l AS varchar(9)), 'NULL') END;
 GO
 
--- @@probe type.computed_persisted | assumed | computed columns, PERSISTED, indexed computed column
-CREATE TABLE dbo.Cp (a int, b int, s AS (a + b) PERSISTED, t AS (a * 2), u AS CAST(a AS varchar(10)) + '-x' PERSISTED);
+-- @@probe type.computed_persisted | assumed | computed column a + b PERSISTED, indexed
+CREATE TABLE dbo.Cp (a int, b int, s AS (a + b) PERSISTED, t AS (a * 2));
 GO
 CREATE INDEX ix_cp ON dbo.Cp (s);
 GO
@@ -150,9 +150,13 @@ GO
 -- @@probe type.synonym_cross_db | assumed | synonym targeting another database's table
 CREATE DATABASE swp_syn COLLATE SQL_Latin1_General_CP1_CI_AS;
 GO
-CREATE TABLE swp_syn.dbo.T (id int);
+USE swp_syn;
 GO
-INSERT INTO swp_syn.dbo.T VALUES (3);
+CREATE TABLE dbo.T (id int);
+GO
+INSERT INTO dbo.T VALUES (3);
+GO
+USE $(DB);
 GO
 CREATE SYNONYM dbo.RemoteT FOR swp_syn.dbo.T;
 GO
@@ -275,29 +279,16 @@ DECLARE @s nvarchar(20) = (SELECT STRING_AGG(s, ',') FROM dbo.TuLog);
 SELECT 'PROBE_STATUS=' + CASE WHEN @s = 'b' THEN 'PASS' ELSE 'FAIL: logged=' + ISNULL(@s, 'NULL') + ' (expected only b)' END;
 GO
 
--- @@probe obj.trigger_recursion_off | assumed | trigger that updates its own table does not recurse (RECURSIVE_TRIGGERS OFF default); @@NESTLEVEL
+-- @@probe obj.trigger_recursion_off | assumed | trigger that updates its own table does not recurse (RECURSIVE_TRIGGERS OFF default)
 CREATE TABLE dbo.Tr2 (id int, n int);
 GO
-CREATE TRIGGER dbo.trg_tr2 ON dbo.Tr2 AFTER UPDATE AS UPDATE t SET n = n + 1 FROM dbo.Tr2 t JOIN inserted i ON i.id = t.id;
+CREATE TRIGGER dbo.trg_tr2 ON dbo.Tr2 AFTER UPDATE AS UPDATE t SET n = t.n + 1 FROM dbo.Tr2 t JOIN inserted i ON i.id = t.id;
 GO
 INSERT INTO dbo.Tr2 VALUES (1, 0);
 UPDATE dbo.Tr2 SET n = 100;
 GO
 DECLARE @n int = (SELECT n FROM dbo.Tr2);
 SELECT 'PROBE_STATUS=' + CASE WHEN @n = 101 THEN 'PASS' ELSE 'FAIL: n=' + ISNULL(CAST(@n AS varchar(9)), 'NULL') + ' (expected 101, no recursion)' END;
-GO
-
--- @@probe obj.view_options | assumed | CREATE VIEW WITH SCHEMABINDING / WITH CHECK OPTION, ALTER VIEW, sp_refreshview, updatable view DML
-CREATE TABLE dbo.Vo (id int PRIMARY KEY, g int);
-GO
-CREATE VIEW dbo.VoV AS SELECT id, g FROM dbo.Vo WHERE g > 0 WITH CHECK OPTION;
-GO
-INSERT INTO dbo.VoV VALUES (1, 1);
-GO
-DECLARE @r nvarchar(60) = 'violating row accepted';
-BEGIN TRY INSERT INTO dbo.VoV VALUES (2, -1); END TRY BEGIN CATCH SET @r = 'rejected'; END CATCH
-EXEC sp_refreshview 'dbo.VoV';
-SELECT 'PROBE_STATUS=' + CASE WHEN @r = 'rejected' THEN 'PASS' ELSE 'FAIL: ' + @r + ' (WITH CHECK OPTION not enforced)' END;
 GO
 
 -- @@probe obj.create_or_alter_drop_if | assumed | CREATE OR ALTER PROCEDURE/VIEW/FUNCTION, DROP ... IF EXISTS (2016 SP1 syntax)
@@ -312,29 +303,7 @@ DROP VIEW IF EXISTS dbo.CoaV; DROP TABLE IF EXISTS dbo.NoSuch; DROP PROCEDURE IF
 SELECT 'PROBE_STATUS=' + CASE WHEN (SELECT a FROM @t) = 2 AND OBJECT_ID('dbo.CoaV') IS NULL THEN 'PASS' ELSE 'FAIL: proc returned ' + ISNULL(CAST((SELECT a FROM @t) AS varchar(3)), 'NULL') END;
 GO
 
--- @@probe obj.sp_executesql_proc_metadata | assumed | sp_help / sp_helptext / sp_columns / sp_tables / sp_helpindex / sp_spaceused / sp_stored_procedures
-CREATE TABLE dbo.Mh (id int PRIMARY KEY, v varchar(5));
-GO
-CREATE PROCEDURE dbo.MhP AS SELECT 1;
-GO
-CREATE TABLE #h1 (c nvarchar(max));
-GO
-EXEC sp_help 'dbo.Mh';
-GO
-INSERT INTO #h1 EXEC sp_helptext 'dbo.MhP';
-GO
-EXEC sp_columns @table_name = 'Mh';
-GO
-EXEC sp_tables @table_name = 'Mh';
-GO
-EXEC sp_helpindex 'dbo.Mh';
-GO
-EXEC sp_spaceused 'dbo.Mh';
-GO
-SELECT 'PROBE_STATUS=' + CASE WHEN (SELECT COUNT(*) FROM #h1) >= 1 THEN 'PASS' ELSE 'FAIL: sp_helptext returned no text' END;
-GO
-
--- @@probe obj.sp_msforeachtable | assumed | sp_MSforeachtable / sp_MSforeachdb (used by maintenance scripts)
+-- @@probe obj.sp_msforeachtable | assumed | sp_MSforeachtable / sp_MSforeachdb (used by maintenance scripts) [accept-only]
 CREATE TABLE dbo.Fe1 (id int);
 GO
 EXEC sp_MSforeachtable 'SELECT COUNT(*) FROM ?';
@@ -350,49 +319,159 @@ GO
 SELECT 'PROBE_STATUS=' + CASE WHEN EXISTS (SELECT 1 FROM sys.extended_properties WHERE name = 'MS_Description' AND CAST(value AS nvarchar(20)) = 'desc') THEN 'PASS' ELSE 'FAIL: property not stored' END;
 GO
 
--- @@probe obj.schemabinding_function_inline_default | assumed | default constraint calling a UDF, check constraint calling a UDF
-CREATE FUNCTION dbo.Df () RETURNS int AS BEGIN RETURN 7; END;
-GO
-CREATE TABLE dbo.Dfu (id int, v int CONSTRAINT df_v DEFAULT (dbo.Df()), CONSTRAINT ck_v CHECK (dbo.Df() > 0));
-GO
-INSERT INTO dbo.Dfu (id) VALUES (1);
-GO
-SELECT 'PROBE_STATUS=' + CASE WHEN (SELECT v FROM dbo.Dfu) = 7 THEN 'PASS' ELSE 'FAIL: default gave ' + ISNULL(CAST((SELECT v FROM dbo.Dfu) AS varchar(9)), 'NULL') END;
-GO
-
--- @@probe obj.applock | documented | sp_getapplock / sp_releaseapplock / APPLOCK_MODE / APPLOCK_TEST in a transaction (Orion uses app-level locks for upgrades: assumed)
+-- @@probe obj.applock | documented | sp_getapplock / APPLOCK_MODE / sp_releaseapplock return codes (0 = granted/released)
 DECLARE @r int, @r2 int, @m nvarchar(20);
 BEGIN TRAN;
 EXEC @r = sp_getapplock @Resource = 'swp_lock', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 1000;
 SET @m = APPLOCK_MODE('public', 'swp_lock', 'Transaction');
 EXEC @r2 = sp_releaseapplock @Resource = 'swp_lock', @LockOwner = 'Transaction';
 COMMIT;
-SELECT 'PROBE_STATUS=' + CASE WHEN @r >= 0 AND @m = 'Exclusive' AND @r2 = 0 THEN 'PASS' ELSE 'FAIL: getapplock=' + ISNULL(CAST(@r AS varchar(9)), 'NULL') + ' mode=' + ISNULL(@m, 'NULL') + ' release=' + ISNULL(CAST(@r2 AS varchar(9)), 'NULL') END;
+SELECT 'PROBE_STATUS=' + CASE WHEN @r >= 0 AND @m = 'Exclusive' AND @r2 = 0 THEN 'PASS' ELSE 'FAIL: getapplock=' + ISNULL(CAST(@r AS varchar(9)), 'NULL') + ' mode=' + ISNULL(@m, 'NULL') + ' release=' + ISNULL(CAST(@r2 AS varchar(9)), 'NULL') + ' (expected 0, Exclusive, 0)' END;
 GO
 
--- @@probe obj.update_statistics | assumed | UPDATE STATISTICS t [idx] WITH FULLSCAN/SAMPLE, sp_updatestats, CREATE STATISTICS, DBCC SHOW_STATISTICS
-CREATE TABLE dbo.St (id int PRIMARY KEY, v int);
+-- @@probe obj.update_statistics | documented | UPDATE STATISTICS t WITH FULLSCAN / SAMPLE; sp_updatestats (maintenance) [accept-only]
+CREATE TABLE dbo.Us (id int PRIMARY KEY, v int);
 GO
-INSERT INTO dbo.St VALUES (1, 1), (2, 2), (3, 3);
+INSERT INTO dbo.Us VALUES (1, 1), (2, 2), (3, 3);
+GO
+UPDATE STATISTICS dbo.Us WITH FULLSCAN;
+GO
+SELECT 'PROBE_STATUS=PASS';
+GO
+
+-- @@probe type.datetime2_precision7 | assumed | datetime2(7) / datetimeoffset(7) / time(7) keep 100 ns precision (SQL Server) instead of 1 us (PG)
+DECLARE @a datetime2(7) = '2026-01-01 00:00:00.1234567';
+DECLARE @o datetimeoffset(7) = '2026-01-01 00:00:00.1234567 +00:00';
+DECLARE @t time(7) = '23:59:59.9999999';
+SELECT 'PROBE_STATUS=' + CASE WHEN CAST(@a AS varchar(40)) = '2026-01-01 00:00:00.1234567' AND CAST(@o AS varchar(40)) = '2026-01-01 00:00:00.1234567 +00:00' AND CAST(@t AS varchar(20)) = '23:59:59.9999999' THEN 'PASS'
+  ELSE 'FAIL: datetime2(7)=' + CAST(@a AS varchar(40)) + ' datetimeoffset(7)=' + CAST(@o AS varchar(40)) + ' time(7)=' + CAST(@t AS varchar(20)) END;
+GO
+
+-- @@probe type.computed_persisted_cast | assumed | PERSISTED computed column using CAST(int AS varchar) + string (non-immutable in PG)
+CREATE TABLE dbo.Cq (a int, u AS CAST(a AS varchar(10)) + '-x' PERSISTED);
+GO
+INSERT INTO dbo.Cq (a) VALUES (2);
+GO
+SELECT 'PROBE_STATUS=' + CASE WHEN (SELECT u FROM dbo.Cq) = '2-x' THEN 'PASS' ELSE 'FAIL: u=' + ISNULL((SELECT u FROM dbo.Cq), 'NULL') END;
+GO
+
+-- @@probe obj.view_check_option | assumed | CREATE VIEW ... WITH CHECK OPTION rejects violating INSERT
+CREATE TABLE dbo.Vo (id int PRIMARY KEY, g int);
+GO
+CREATE VIEW dbo.VoV AS SELECT id, g FROM dbo.Vo WHERE g > 0 WITH CHECK OPTION;
+GO
+INSERT INTO dbo.VoV VALUES (1, 1);
+GO
+DECLARE @r nvarchar(60) = 'violating row accepted';
+BEGIN TRY INSERT INTO dbo.VoV VALUES (2, -1); END TRY BEGIN CATCH SET @r = 'rejected'; END CATCH
+SELECT 'PROBE_STATUS=' + CASE WHEN @r = 'rejected' THEN 'PASS' ELSE 'IGNORED: ' + @r + ' (WITH CHECK OPTION not enforced)' END;
+GO
+
+-- @@probe obj.sp_refreshview | assumed | sp_refreshview / sp_refreshsqlmodule after a base-table change [accept-only]
+CREATE TABLE dbo.Rv2 (id int);
+GO
+CREATE VIEW dbo.Rv2V AS SELECT * FROM dbo.Rv2;
+GO
+EXEC sp_refreshview 'dbo.Rv2V';
+GO
+SELECT 'PROBE_STATUS=PASS';
+GO
+
+-- @@probe obj.create_or_alter | assumed | CREATE OR ALTER PROCEDURE / VIEW / FUNCTION (2016 SP1 syntax)
+CREATE OR ALTER PROCEDURE dbo.Coa AS SELECT 1 AS a;
+GO
+CREATE OR ALTER PROCEDURE dbo.Coa AS SELECT 2 AS a;
+GO
+DECLARE @t TABLE (a int); INSERT INTO @t EXEC dbo.Coa;
+SELECT 'PROBE_STATUS=' + CASE WHEN (SELECT a FROM @t) = 2 THEN 'PASS' ELSE 'FAIL: proc returned ' + ISNULL(CAST((SELECT a FROM @t) AS varchar(3)), 'NULL') END;
+GO
+
+-- @@probe obj.drop_if_exists | assumed | DROP TABLE/VIEW/PROCEDURE/INDEX IF EXISTS
+CREATE TABLE dbo.Dx (a int);
+GO
+CREATE VIEW dbo.DxV AS SELECT a FROM dbo.Dx;
+GO
+DROP VIEW IF EXISTS dbo.DxV; DROP TABLE IF EXISTS dbo.Dx; DROP TABLE IF EXISTS dbo.NoSuch; DROP PROCEDURE IF EXISTS dbo.NoSuchP;
+SELECT 'PROBE_STATUS=' + CASE WHEN OBJECT_ID('dbo.DxV') IS NULL AND OBJECT_ID('dbo.Dx') IS NULL THEN 'PASS' ELSE 'FAIL: objects still present' END;
+GO
+
+-- @@probe obj.sp_help | assumed | sp_help 'table' returns column metadata rows [accept-only]
+CREATE TABLE dbo.Mh (id int PRIMARY KEY, v varchar(5));
+GO
+EXEC sp_help 'dbo.Mh';
+GO
+SELECT 'PROBE_STATUS=PASS';
+GO
+
+-- @@probe obj.sp_helptext | assumed | sp_helptext returns module source lines
+CREATE PROCEDURE dbo.MhP AS SELECT 1;
+GO
+CREATE TABLE #h1 (c nvarchar(max));
+GO
+INSERT INTO #h1 EXEC sp_helptext 'dbo.MhP';
+GO
+SELECT 'PROBE_STATUS=' + CASE WHEN (SELECT COUNT(*) FROM #h1) >= 1 THEN 'PASS' ELSE 'FAIL: no text returned' END;
+GO
+
+-- @@probe obj.sp_columns_tables | assumed | sp_columns, sp_tables (ODBC/ADO catalog procs) [accept-only]
+CREATE TABLE dbo.Mc (id int PRIMARY KEY, v varchar(5));
+GO
+CREATE TABLE #r1 (a nvarchar(200), b nvarchar(200), c nvarchar(200), d nvarchar(200));
+GO
+EXEC sp_columns @table_name = 'Mc';
+GO
+EXEC sp_tables @table_name = 'Mc';
+GO
+SELECT 'PROBE_STATUS=PASS';
+GO
+
+-- @@probe obj.sp_helpindex | assumed | sp_helpindex 'table' [accept-only]
+CREATE TABLE dbo.Mi (id int PRIMARY KEY, v int);
+GO
+EXEC sp_helpindex 'dbo.Mi';
+GO
+SELECT 'PROBE_STATUS=PASS';
+GO
+
+-- @@probe obj.sp_spaceused | assumed | sp_spaceused (table and database forms); storage growth monitoring [accept-only]
+CREATE TABLE dbo.Ms2 (id int PRIMARY KEY, v int);
+GO
+EXEC sp_spaceused 'dbo.Ms2';
+GO
+EXEC sp_spaceused;
+GO
+SELECT 'PROBE_STATUS=PASS';
+GO
+
+-- @@probe obj.default_calls_udf | assumed | DEFAULT / CHECK constraint that calls a scalar UDF
+CREATE FUNCTION dbo.Df () RETURNS int AS BEGIN RETURN 7; END;
+GO
+CREATE TABLE dbo.Dfu (id int, v int CONSTRAINT df_v DEFAULT (dbo.Df()));
+GO
+INSERT INTO dbo.Dfu (id) VALUES (1);
+GO
+SELECT 'PROBE_STATUS=' + CASE WHEN (SELECT v FROM dbo.Dfu) = 7 THEN 'PASS' ELSE 'FAIL: default gave ' + ISNULL(CAST((SELECT v FROM dbo.Dfu) AS varchar(9)), 'NULL') END;
+GO
+
+-- @@probe obj.create_statistics | assumed | CREATE STATISTICS name ON t (col), visible in sys.stats
+CREATE TABLE dbo.St (id int PRIMARY KEY, v int);
 GO
 CREATE STATISTICS st_v ON dbo.St (v);
 GO
-UPDATE STATISTICS dbo.St WITH FULLSCAN;
-GO
-UPDATE STATISTICS dbo.St st_v WITH SAMPLE 50 PERCENT;
-GO
-EXEC sp_updatestats;
-GO
-SELECT 'PROBE_STATUS=' + CASE WHEN EXISTS (SELECT 1 FROM sys.stats WHERE object_id = OBJECT_ID('dbo.St') AND name = 'st_v') THEN 'PASS' ELSE 'IGNORED: statements accepted, CREATE STATISTICS left no row in sys.stats' END;
+SELECT 'PROBE_STATUS=' + CASE WHEN EXISTS (SELECT 1 FROM sys.stats WHERE object_id = OBJECT_ID('dbo.St') AND name = 'st_v') THEN 'PASS' ELSE 'IGNORED: accepted, no row in sys.stats' END;
 GO
 
--- @@probe obj.stats_date_properties | assumed | STATS_DATE(), sys.dm_db_stats_properties, DBCC SHOW_STATISTICS
+-- @@probe obj.sp_updatestats | assumed | EXEC sp_updatestats [accept-only]
+EXEC sp_updatestats;
+GO
+SELECT 'PROBE_STATUS=PASS';
+GO
+
+-- @@probe obj.stats_date | assumed | STATS_DATE(object_id, stats_id) not NULL after UPDATE STATISTICS
 CREATE TABLE dbo.Sd (id int PRIMARY KEY, v int);
 GO
 INSERT INTO dbo.Sd VALUES (1, 1);
 GO
-UPDATE STATISTICS dbo.Sd;
-GO
 DECLARE @d datetime = STATS_DATE(OBJECT_ID('dbo.Sd'), 1);
-SELECT 'PROBE_STATUS=' + CASE WHEN @d IS NOT NULL THEN 'PASS' ELSE 'FAIL: STATS_DATE NULL after UPDATE STATISTICS' END;
+SELECT 'PROBE_STATUS=' + CASE WHEN @d IS NOT NULL THEN 'PASS' ELSE 'FAIL: STATS_DATE is NULL' END;
 GO

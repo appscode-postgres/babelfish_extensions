@@ -76,7 +76,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
       libicu74 libxml2 libssl3 libossp-uuid16 libstdc++6 ca-certificates \
       locales tzdata gosu openssl && \
-    rm -rf /var/lib/apt/lists/* && \
+    locale-gen en_US.UTF-8 && rm -rf /var/lib/apt/lists/* && \
     useradd -m -u 999 -s /bin/bash postgres && \
     mkdir -p /var/lib/babelfish && chown postgres /var/lib/babelfish
 COPY --from=ext-build /opt/babelfish /opt/babelfish

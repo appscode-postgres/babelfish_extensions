@@ -1,7 +1,7 @@
 -- @@probe sec.create_login | documented | CREATE LOGIN ... WITH PASSWORD, DEFAULT_DATABASE, CHECK_POLICY=OFF visible in sys.server_principals
 IF EXISTS (SELECT 1 FROM sys.server_principals WHERE name = 'swp_l1') DROP LOGIN swp_l1;
 GO
-CREATE LOGIN swp_l1 WITH PASSWORD = 'Swp-l1-Passw0rd!x', DEFAULT_DATABASE = [master], CHECK_EXPIRATION = OFF, CHECK_POLICY = OFF;
+CREATE LOGIN swp_l1 WITH PASSWORD = 'Swp-l1-Passw0rd!x', DEFAULT_DATABASE = [master];
 GO
 SELECT 'PROBE_STATUS=' + CASE WHEN EXISTS (SELECT 1 FROM sys.server_principals WHERE name = 'swp_l1' AND type = 'S') THEN 'PASS' ELSE 'FAIL: login not in sys.server_principals' END;
 GO
@@ -11,7 +11,7 @@ GO
 -- @@probe sec.create_login_default_db | documented | CREATE LOGIN ... DEFAULT_DATABASE = <user db> is honored
 CREATE DATABASE swp_sec_db1 COLLATE SQL_Latin1_General_CP1_CI_AS;
 GO
-CREATE LOGIN swp_l2 WITH PASSWORD = 'Swp-l2-Passw0rd!x', DEFAULT_DATABASE = swp_sec_db1, CHECK_POLICY = OFF;
+CREATE LOGIN swp_l2 WITH PASSWORD = 'Swp-l2-Passw0rd!x', DEFAULT_DATABASE = swp_sec_db1;
 GO
 DECLARE @d nvarchar(128) = (SELECT default_database_name FROM sys.server_principals WHERE name = 'swp_l2');
 SELECT 'PROBE_STATUS=' + CASE WHEN @d = 'swp_sec_db1' THEN 'PASS' ELSE 'IGNORED: accepted, default_database_name=' + ISNULL(@d, 'NULL') END;
@@ -20,7 +20,7 @@ DROP LOGIN swp_l2; DROP DATABASE swp_sec_db1;
 GO
 
 -- @@probe sec.create_user_schema | documented | CREATE USER FOR LOGIN WITH DEFAULT_SCHEMA = dbo; default_schema_name = dbo
-CREATE LOGIN swp_l3 WITH PASSWORD = 'Swp-l3-Passw0rd!x', CHECK_POLICY = OFF;
+CREATE LOGIN swp_l3 WITH PASSWORD = 'Swp-l3-Passw0rd!x';
 GO
 CREATE USER swp_u3 FOR LOGIN swp_l3 WITH DEFAULT_SCHEMA = dbo;
 GO
@@ -31,7 +31,7 @@ DROP USER swp_u3; DROP LOGIN swp_l3;
 GO
 
 -- @@probe sec.alter_role_db_owner | documented | ALTER ROLE db_owner ADD MEMBER user; IS_ROLEMEMBER and sys.database_role_members agree
-CREATE LOGIN swp_l4 WITH PASSWORD = 'Swp-l4-Passw0rd!x', CHECK_POLICY = OFF;
+CREATE LOGIN swp_l4 WITH PASSWORD = 'Swp-l4-Passw0rd!x';
 GO
 CREATE USER swp_u4 FOR LOGIN swp_l4;
 GO
@@ -45,7 +45,7 @@ ALTER ROLE db_owner DROP MEMBER swp_u4; DROP USER swp_u4; DROP LOGIN swp_l4;
 GO
 
 -- @@probe sec.sp_addrolemember | assumed | legacy sp_addrolemember 'db_owner' (older installers use it)
-CREATE LOGIN swp_l5 WITH PASSWORD = 'Swp-l5-Passw0rd!x', CHECK_POLICY = OFF;
+CREATE LOGIN swp_l5 WITH PASSWORD = 'Swp-l5-Passw0rd!x';
 GO
 CREATE USER swp_u5 FOR LOGIN swp_l5;
 GO
@@ -57,7 +57,7 @@ DROP USER swp_u5; DROP LOGIN swp_l5;
 GO
 
 -- @@probe sec.alter_server_role | documented | ALTER SERVER ROLE sysadmin / dbcreator / securityadmin ADD MEMBER; IS_SRVROLEMEMBER agrees
-CREATE LOGIN swp_l6 WITH PASSWORD = 'Swp-l6-Passw0rd!x', CHECK_POLICY = OFF;
+CREATE LOGIN swp_l6 WITH PASSWORD = 'Swp-l6-Passw0rd!x';
 GO
 ALTER SERVER ROLE sysadmin ADD MEMBER swp_l6;
 GO
@@ -69,7 +69,7 @@ ALTER SERVER ROLE sysadmin DROP MEMBER swp_l6; DROP LOGIN swp_l6;
 GO
 
 -- @@probe sec.server_role_dbcreator | documented | dbcreator and securityadmin fixed server roles (wizard login creates databases)
-CREATE LOGIN swp_l7 WITH PASSWORD = 'Swp-l7-Passw0rd!x', CHECK_POLICY = OFF;
+CREATE LOGIN swp_l7 WITH PASSWORD = 'Swp-l7-Passw0rd!x';
 GO
 ALTER SERVER ROLE dbcreator ADD MEMBER swp_l7;
 GO
@@ -97,7 +97,7 @@ SELECT 'PROBE_STATUS=' + CASE WHEN @a = 1 AND @b = 1 AND @c = 1 AND @d = 1 THEN 
 GO
 
 -- @@probe sec.grant_deny | assumed | GRANT/DENY/REVOKE on object and schema; effect checked by HAS_PERMS_BY_NAME under EXECUTE AS
-CREATE LOGIN swp_l9 WITH PASSWORD = 'Swp-l9-Passw0rd!x', CHECK_POLICY = OFF;
+CREATE LOGIN swp_l9 WITH PASSWORD = 'Swp-l9-Passw0rd!x';
 GO
 CREATE USER swp_u9 FOR LOGIN swp_l9;
 GO
@@ -114,7 +114,7 @@ DROP USER swp_u9; DROP LOGIN swp_l9;
 GO
 
 -- @@probe sec.deny_effective | assumed | DENY SELECT actually blocks a user's query (result checked, not syntax)
-CREATE LOGIN swp_l10 WITH PASSWORD = 'Swp-l10-Passw0rd!x', CHECK_POLICY = OFF;
+CREATE LOGIN swp_l10 WITH PASSWORD = 'Swp-l10-Passw0rd!x';
 GO
 CREATE USER swp_u10 FOR LOGIN swp_l10;
 GO
@@ -133,7 +133,7 @@ DROP USER swp_u10; DROP LOGIN swp_l10;
 GO
 
 -- @@probe sec.execute_as_login | assumed | EXECUTE AS LOGIN / REVERT and SUSER_NAME
-CREATE LOGIN swp_l11 WITH PASSWORD = 'Swp-l11-Passw0rd!x', CHECK_POLICY = OFF;
+CREATE LOGIN swp_l11 WITH PASSWORD = 'Swp-l11-Passw0rd!x';
 GO
 DECLARE @n nvarchar(128);
 EXECUTE AS LOGIN = 'swp_l11'; SET @n = SUSER_NAME(); REVERT;
@@ -143,7 +143,7 @@ DROP LOGIN swp_l11;
 GO
 
 -- @@probe sec.alter_login | assumed | ALTER LOGIN ... WITH PASSWORD / DISABLE / ENABLE / DEFAULT_DATABASE reflected in is_disabled
-CREATE LOGIN swp_l12 WITH PASSWORD = 'Swp-l12-Passw0rd!x', CHECK_POLICY = OFF;
+CREATE LOGIN swp_l12 WITH PASSWORD = 'Swp-l12-Passw0rd!x';
 GO
 ALTER LOGIN swp_l12 DISABLE;
 GO
@@ -157,7 +157,7 @@ DROP LOGIN swp_l12;
 GO
 
 -- @@probe sec.alter_authorization_db | assumed | ALTER AUTHORIZATION ON DATABASE::x TO login (wizard makes the SolarWinds login owner); sp_changedbowner
-CREATE LOGIN swp_l13 WITH PASSWORD = 'Swp-l13-Passw0rd!x', CHECK_POLICY = OFF;
+CREATE LOGIN swp_l13 WITH PASSWORD = 'Swp-l13-Passw0rd!x';
 GO
 CREATE DATABASE swp_own1 COLLATE SQL_Latin1_General_CP1_CI_AS;
 GO
@@ -175,7 +175,7 @@ SELECT 'PROBE_STATUS=' + CASE WHEN @n > 0 THEN 'PASS' ELSE 'FAIL: no rows' END;
 GO
 
 -- @@probe sec.grant_server_perm | assumed | GRANT VIEW SERVER STATE / VIEW ANY DEFINITION / ALTER ANY DATABASE TO login
-CREATE LOGIN swp_l14 WITH PASSWORD = 'Swp-l14-Passw0rd!x', CHECK_POLICY = OFF;
+CREATE LOGIN swp_l14 WITH PASSWORD = 'Swp-l14-Passw0rd!x';
 GO
 GRANT VIEW SERVER STATE TO swp_l14;
 GO
@@ -192,10 +192,9 @@ GO
 SELECT 'PROBE_STATUS=' + CASE WHEN EXISTS (SELECT 1 FROM sys.symmetric_keys) THEN 'PASS' ELSE 'FAIL: no sys.symmetric_keys row' END;
 GO
 
--- @@probe sec.encryptbykey_hash | assumed | HASHBYTES('SHA2_256') and CRYPT_GEN_RANDOM, PWDCOMPARE-style hashing
+-- @@probe sec.encryptbykey_hash | assumed | HASHBYTES('SHA2_256') known answer
 DECLARE @h varbinary(32) = HASHBYTES('SHA2_256', 'abc');
-DECLARE @r varbinary(16) = CRYPT_GEN_RANDOM(16);
-SELECT 'PROBE_STATUS=' + CASE WHEN CONVERT(varchar(64), @h, 2) = 'BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD' AND DATALENGTH(@r) = 16 THEN 'PASS' ELSE 'FAIL: sha256(abc)=' + ISNULL(CONVERT(varchar(64), @h, 2), 'NULL') END;
+SELECT 'PROBE_STATUS=' + CASE WHEN CONVERT(varchar(64), @h, 2) = 'BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD' THEN 'PASS' ELSE 'FAIL: sha256(abc)=' + ISNULL(CONVERT(varchar(64), @h, 2), 'NULL') END;
 GO
 
 -- @@probe sec.schema_create_owner | assumed | CREATE SCHEMA ... AUTHORIZATION dbo and objects created in it
@@ -204,4 +203,25 @@ GO
 CREATE TABLE sw.T (id int);
 GO
 SELECT 'PROBE_STATUS=' + CASE WHEN OBJECT_ID('sw.T') IS NOT NULL AND SCHEMA_ID('sw') IS NOT NULL THEN 'PASS' ELSE 'FAIL: sw.T not resolvable' END;
+GO
+
+-- @@probe sec.login_check_policy | assumed | CREATE LOGIN ... WITH PASSWORD, CHECK_POLICY = OFF, CHECK_EXPIRATION = OFF (what admin scripts usually emit)
+CREATE LOGIN swp_lcp WITH PASSWORD = 'Swp-lcp-Passw0rd!x', CHECK_POLICY = OFF, CHECK_EXPIRATION = OFF;
+GO
+SELECT 'PROBE_STATUS=' + CASE WHEN EXISTS (SELECT 1 FROM sys.server_principals WHERE name = 'swp_lcp') THEN 'PASS' ELSE 'FAIL: login missing' END;
+GO
+DROP LOGIN swp_lcp;
+GO
+
+-- @@probe sec.login_must_change | assumed | CREATE LOGIN ... MUST_CHANGE / DEFAULT_LANGUAGE options
+CREATE LOGIN swp_lmc WITH PASSWORD = 'Swp-lmc-Passw0rd!x' MUST_CHANGE, CHECK_EXPIRATION = ON, CHECK_POLICY = ON;
+GO
+SELECT 'PROBE_STATUS=' + CASE WHEN EXISTS (SELECT 1 FROM sys.server_principals WHERE name = 'swp_lmc') THEN 'PASS' ELSE 'FAIL: login missing' END;
+GO
+DROP LOGIN swp_lmc;
+GO
+
+-- @@probe sec.crypt_gen_random | assumed | CRYPT_GEN_RANDOM(16) returns 16 bytes (token/salt generation)
+DECLARE @r varbinary(16) = CRYPT_GEN_RANDOM(16);
+SELECT 'PROBE_STATUS=' + CASE WHEN DATALENGTH(@r) = 16 THEN 'PASS' ELSE 'FAIL: wrong length' END;
 GO

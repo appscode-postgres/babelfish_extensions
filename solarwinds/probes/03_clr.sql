@@ -36,7 +36,7 @@ GO
 SELECT 'PROBE_STATUS=' + CASE WHEN OBJECT_ID('dbo.ClrProc') IS NOT NULL THEN 'PASS' ELSE 'FAIL: procedure not created' END;
 GO
 
--- @@probe clr.sys_assemblies_view | documented | sys.assemblies, sys.assembly_modules, sys.assembly_files catalog views exist
+-- @@probe clr.sys_assemblies_view | documented | sys.assemblies, sys.assembly_modules, sys.assembly_files catalog views exist [accept-only]
 DECLARE @a int = (SELECT COUNT(*) FROM sys.assemblies);
 DECLARE @b int = (SELECT COUNT(*) FROM sys.assembly_modules);
 SELECT 'PROBE_STATUS=PASS';

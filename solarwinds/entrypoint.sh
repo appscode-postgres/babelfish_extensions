@@ -22,7 +22,7 @@ if [ ! -s "$PGDATA/PG_VERSION" ]; then
   echo "[entrypoint] first start: initdb"
   pwf="$(mktemp)"; printf '%s' "$BABELFISH_PASSWORD" > "$pwf"
   initdb -D "$PGDATA" --locale=C --encoding=UTF8 --username=postgres \
-         --auth-local=scram-sha-256 --auth-host=scram-sha-256 --pwfile="$pwf" >/dev/null
+         --auth-local=md5 --auth-host=md5 --pwfile="$pwf" >/dev/null
   rm -f "$pwf"
   # Self-signed server certificate so SqlClient can negotiate Encrypt=true
   # (TrustServerCertificate=true on the client). Replace by mounting your own.
@@ -42,14 +42,18 @@ babelfishpg_tsql.database_name = '$DB_NAME'
 babelfishpg_tsql.migration_mode = 'multi-db'
 babelfishpg_tsql.server_collation_name = 'sql_latin1_general_cp1_ci_as'
 max_connections = 200
+# The TDS listener cannot do SCRAM (tdslogin.c rejects uaSCRAM), only md5/password,
+# so passwords must be stored as md5 verifiers. md5 in pg_hba still means
+# "md5 or scram" for plain libpq clients.
+password_encryption = md5
 CONF
-  # Never trust: scram for every connection, local and remote.
+  # Never trust: a password is required for every connection, local and remote.
   cat > "$PGDATA/pg_hba.conf" <<HBA
-local   all  all                 scram-sha-256
-host    all  all  127.0.0.1/32   scram-sha-256
-host    all  all  ::1/128        scram-sha-256
-host    all  all  0.0.0.0/0      scram-sha-256
-host    all  all  ::/0           scram-sha-256
+local   all  all                 md5
+host    all  all  127.0.0.1/32   md5
+host    all  all  ::1/128        md5
+host    all  all  0.0.0.0/0      md5
+host    all  all  ::/0           md5
 HBA
   export PGPASSWORD="$BABELFISH_PASSWORD"
   # Temporary server on the unix socket only (no TCP, no TDS listener).

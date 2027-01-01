@@ -52,8 +52,8 @@ DECLARE @x int = $PARTITION.pf_day('2026-02-15');
 SELECT 'PROBE_STATUS=' + CASE WHEN @p = 4 AND @x = 3 THEN 'PASS' ELSE 'FAIL: partitions=' + CAST(@p AS varchar(9)) + ' $PARTITION=' + ISNULL(CAST(@x AS varchar(9)), 'NULL') END;
 GO
 
--- @@probe idx.partition_switch | documented | ALTER TABLE ... SWITCH PARTITION n TO staging (data moves)
-CREATE PARTITION FUNCTION pf_sw (int) AS RANGE LEFT FOR VALUES (10, 20);
+-- @@probe idx.partition_switch | documented | ALTER TABLE ... SWITCH PARTITION n TO staging (RANGE RIGHT; data actually moves)
+CREATE PARTITION FUNCTION pf_sw (int) AS RANGE RIGHT FOR VALUES (10, 20);
 GO
 CREATE PARTITION SCHEME ps_sw AS PARTITION pf_sw ALL TO ([PRIMARY]);
 GO
@@ -69,8 +69,8 @@ DECLARE @a int = (SELECT COUNT(*) FROM dbo.Big); DECLARE @b int = (SELECT COUNT(
 SELECT 'PROBE_STATUS=' + CASE WHEN @a = 2 AND @b = 2 THEN 'PASS' ELSE 'FAIL: big=' + CAST(@a AS varchar(9)) + ' stage=' + CAST(@b AS varchar(9)) + ' (expected 2/2)' END;
 GO
 
--- @@probe idx.partition_truncate | documented | TRUNCATE TABLE ... WITH (PARTITIONS (1)) only empties that partition
-CREATE PARTITION FUNCTION pf_tr (int) AS RANGE LEFT FOR VALUES (10, 20);
+-- @@probe idx.partition_truncate | documented | TRUNCATE TABLE ... WITH (PARTITIONS (1)) only empties that partition (RANGE RIGHT)
+CREATE PARTITION FUNCTION pf_tr (int) AS RANGE RIGHT FOR VALUES (10, 20);
 GO
 CREATE PARTITION SCHEME ps_tr AS PARTITION pf_tr ALL TO ([PRIMARY]);
 GO
@@ -84,12 +84,10 @@ DECLARE @n int = (SELECT COUNT(*) FROM dbo.Tr);
 SELECT 'PROBE_STATUS=' + CASE WHEN @n = 2 THEN 'PASS' ELSE 'FAIL: ' + CAST(@n AS varchar(9)) + ' rows remain, expected 2' END;
 GO
 
--- @@probe idx.partition_split_merge | documented | ALTER PARTITION FUNCTION SPLIT RANGE / MERGE RANGE, ALTER PARTITION SCHEME NEXT USED (rolling window)
+-- @@probe idx.partition_split_merge | documented | ALTER PARTITION FUNCTION SPLIT RANGE / MERGE RANGE (rolling window)
 CREATE PARTITION FUNCTION pf_sm (datetime) AS RANGE RIGHT FOR VALUES ('2026-01-01');
 GO
 CREATE PARTITION SCHEME ps_sm AS PARTITION pf_sm ALL TO ([PRIMARY]);
-GO
-ALTER PARTITION SCHEME ps_sm NEXT USED [PRIMARY];
 GO
 ALTER PARTITION FUNCTION pf_sm() SPLIT RANGE ('2026-02-01');
 GO
@@ -97,13 +95,16 @@ DECLARE @n int = (SELECT COUNT(*) FROM sys.partition_range_values v JOIN sys.par
 SELECT 'PROBE_STATUS=' + CASE WHEN @n = 2 THEN 'PASS' ELSE 'FAIL: range values=' + CAST(@n AS varchar(9)) + ', expected 2' END;
 GO
 
--- @@probe idx.filtered | documented | filtered index (WHERE); sys.indexes.has_filter = 1 and filter_definition present
+-- @@probe idx.filtered | documented | filtered index (WHERE) is honored: rows outside the filter are not constrained
 CREATE TABLE dbo.Fi (id int PRIMARY KEY, st int, v int);
 GO
-CREATE NONCLUSTERED INDEX ix_fi ON dbo.Fi (v) WHERE st = 1;
+CREATE UNIQUE NONCLUSTERED INDEX ix_fi ON dbo.Fi (v) WHERE st = 1;
 GO
-DECLARE @f bit = (SELECT has_filter FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.Fi') AND name = 'ix_fi');
-SELECT 'PROBE_STATUS=' + CASE WHEN @f = 1 THEN 'PASS' WHEN @f IS NULL THEN 'FAIL: index missing' ELSE 'IGNORED: accepted, has_filter=0 (plain full index)' END;
+INSERT INTO dbo.Fi VALUES (1, 0, 5), (2, 0, 5), (3, 1, 5);
+GO
+DECLARE @r nvarchar(100) = 'dup accepted';
+BEGIN TRY INSERT INTO dbo.Fi VALUES (4, 1, 5); END TRY BEGIN CATCH SET @r = 'dup rejected'; END CATCH
+SELECT 'PROBE_STATUS=' + CASE WHEN @r = 'dup rejected' THEN 'PASS' ELSE 'IGNORED: filter predicate dropped, ' + @r END;
 GO
 
 -- @@probe idx.filtered_unique | assumed | unique filtered index enforces uniqueness only inside the filter
@@ -149,19 +150,6 @@ DECLARE @n bigint = (SELECT n FROM dbo.NeV WITH (NOEXPAND) WHERE g = 1);
 SELECT 'PROBE_STATUS=' + CASE WHEN @n = 2 THEN 'PASS' ELSE 'FAIL: got ' + ISNULL(CAST(@n AS varchar(9)), 'NULL') END;
 GO
 
--- @@probe idx.options_fill_pad | assumed | index options FILLFACTOR, PAD_INDEX, SORT_IN_TEMPDB, IGNORE_DUP_KEY, ALLOW_ROW_LOCKS
-CREATE TABLE dbo.Op (id int NOT NULL, a int, b int);
-GO
-CREATE NONCLUSTERED INDEX ix_op ON dbo.Op (a) WITH (FILLFACTOR = 90, PAD_INDEX = ON, SORT_IN_TEMPDB = ON, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON);
-GO
-CREATE UNIQUE NONCLUSTERED INDEX ux_op ON dbo.Op (b) WITH (IGNORE_DUP_KEY = ON);
-GO
-DECLARE @ff int = (SELECT fill_factor FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.Op') AND name = 'ix_op');
-INSERT INTO dbo.Op VALUES (1, 1, 7), (2, 2, 7);
-DECLARE @n int = (SELECT COUNT(*) FROM dbo.Op);
-SELECT 'PROBE_STATUS=' + CASE WHEN @ff = 90 AND @n = 1 THEN 'PASS' WHEN @ff = 90 OR @n = 1 THEN 'IGNORED: fill_factor=' + ISNULL(CAST(@ff AS varchar(9)), 'NULL') + ' rows_after_dup_insert=' + CAST(@n AS varchar(9)) + ' (IGNORE_DUP_KEY=ON should leave 1)' ELSE 'IGNORED: fill_factor=' + ISNULL(CAST(@ff AS varchar(9)), 'NULL') + ' rows=' + CAST(@n AS varchar(9)) END;
-GO
-
 -- @@probe idx.data_compression | assumed | DATA_COMPRESSION = PAGE / ROW on table and index (sys.partitions.data_compression_desc)
 CREATE TABLE dbo.Dc (id int PRIMARY KEY, v varchar(50)) WITH (DATA_COMPRESSION = PAGE);
 GO
@@ -169,22 +157,17 @@ DECLARE @d nvarchar(60) = (SELECT TOP 1 data_compression_desc FROM sys.partition
 SELECT 'PROBE_STATUS=' + CASE WHEN @d = 'PAGE' THEN 'PASS' ELSE 'IGNORED: accepted, data_compression_desc=' + ISNULL(@d, 'NULL') END;
 GO
 
--- @@probe idx.online_rebuild | assumed | ALTER INDEX ALL ON t REBUILD WITH (ONLINE = ON) and REORGANIZE
+-- @@probe idx.online_rebuild | assumed | ALTER INDEX ALL ON t REBUILD WITH (ONLINE = ON) [accept-only]
 CREATE TABLE dbo.Rb (id int PRIMARY KEY, v int);
 GO
 CREATE INDEX ix_rb ON dbo.Rb (v);
 GO
 ALTER INDEX ALL ON dbo.Rb REBUILD WITH (ONLINE = ON, MAXDOP = 1);
 GO
-ALTER INDEX ix_rb ON dbo.Rb REORGANIZE;
-GO
-ALTER INDEX ix_rb ON dbo.Rb DISABLE;
-GO
-DECLARE @d bit = (SELECT is_disabled FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.Rb') AND name = 'ix_rb');
-SELECT 'PROBE_STATUS=' + CASE WHEN @d = 1 THEN 'PASS' ELSE 'IGNORED: REBUILD/REORGANIZE accepted, DISABLE left is_disabled=' + ISNULL(CAST(@d AS varchar(3)), 'NULL') END;
+SELECT 'PROBE_STATUS=PASS';
 GO
 
--- @@probe idx.alter_index_set | assumed | ALTER INDEX ... SET (ALLOW_PAGE_LOCKS = OFF, STATISTICS_NORECOMPUTE); ALTER TABLE REBUILD
+-- @@probe idx.alter_index_set | assumed | ALTER INDEX ... SET (ALLOW_PAGE_LOCKS = OFF, STATISTICS_NORECOMPUTE); ALTER TABLE REBUILD [accept-only]
 CREATE TABLE dbo.As1 (id int PRIMARY KEY, v int);
 GO
 ALTER INDEX ALL ON dbo.As1 SET (ALLOW_PAGE_LOCKS = ON, ALLOW_ROW_LOCKS = ON);
@@ -239,4 +222,71 @@ GO
 DECLARE @r nvarchar(100) = 'second NULL accepted';
 BEGIN TRY INSERT INTO dbo.Un VALUES (2, NULL); END TRY BEGIN CATCH SET @r = 'second NULL rejected'; END CATCH
 SELECT 'PROBE_STATUS=' + CASE WHEN @r = 'second NULL rejected' THEN 'PASS' ELSE 'FAIL: ' + @r + ' (SQL Server allows one NULL in a UNIQUE key)' END;
+GO
+
+-- @@probe idx.partition_range_left | assumed | CREATE PARTITION FUNCTION ... AS RANGE LEFT
+CREATE PARTITION FUNCTION pf_left (int) AS RANGE LEFT FOR VALUES (10, 20);
+GO
+SELECT 'PROBE_STATUS=' + CASE WHEN EXISTS (SELECT 1 FROM sys.partition_functions WHERE name = 'pf_left' AND boundary_value_on_right = 0) THEN 'PASS' ELSE 'FAIL: function missing' END;
+GO
+
+-- @@probe idx.partition_next_used | assumed | ALTER PARTITION SCHEME ... NEXT USED [PRIMARY] [accept-only]
+CREATE PARTITION FUNCTION pf_nu (int) AS RANGE RIGHT FOR VALUES (10);
+GO
+CREATE PARTITION SCHEME ps_nu AS PARTITION pf_nu ALL TO ([PRIMARY]);
+GO
+ALTER PARTITION SCHEME ps_nu NEXT USED [PRIMARY];
+GO
+SELECT 'PROBE_STATUS=PASS';
+GO
+
+-- @@probe idx.filtered_catalog | documented | sys.indexes.has_filter = 1 and filter_definition populated for a filtered index
+CREATE TABLE dbo.Fc (id int PRIMARY KEY, st int, v int);
+GO
+CREATE NONCLUSTERED INDEX ix_fc ON dbo.Fc (v) WHERE st = 1;
+GO
+DECLARE @f bit = (SELECT has_filter FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.Fc') AND name = 'ix_fc');
+DECLARE @d nvarchar(200) = (SELECT filter_definition FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.Fc') AND name = 'ix_fc');
+SELECT 'PROBE_STATUS=' + CASE WHEN @f = 1 AND @d IS NOT NULL THEN 'PASS' ELSE 'FAIL: has_filter=' + ISNULL(CAST(@f AS varchar(3)), 'NULL') + ' filter_definition=' + ISNULL(@d, 'NULL') END;
+GO
+
+-- @@probe idx.options_fillfactor | assumed | index options FILLFACTOR, PAD_INDEX, SORT_IN_TEMPDB, ALLOW_ROW_LOCKS recorded (sys.indexes.fill_factor)
+CREATE TABLE dbo.Op (id int NOT NULL, a int, b int);
+GO
+CREATE NONCLUSTERED INDEX ix_op ON dbo.Op (a) WITH (FILLFACTOR = 90, PAD_INDEX = ON, SORT_IN_TEMPDB = ON, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON);
+GO
+DECLARE @ff int = (SELECT fill_factor FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.Op') AND name = 'ix_op');
+SELECT 'PROBE_STATUS=' + CASE WHEN @ff = 90 THEN 'PASS' ELSE 'IGNORED: accepted, fill_factor=' + ISNULL(CAST(@ff AS varchar(9)), 'NULL') END;
+GO
+
+-- @@probe idx.ignore_dup_key | assumed | UNIQUE INDEX WITH (IGNORE_DUP_KEY = ON) silently drops duplicates instead of failing
+CREATE TABLE dbo.Idk (id int NOT NULL, b int);
+GO
+CREATE UNIQUE NONCLUSTERED INDEX ux_idk ON dbo.Idk (b) WITH (IGNORE_DUP_KEY = ON);
+GO
+INSERT INTO dbo.Idk VALUES (1, 7), (2, 7);
+GO
+DECLARE @n int = (SELECT COUNT(*) FROM dbo.Idk);
+SELECT 'PROBE_STATUS=' + CASE WHEN @n = 1 THEN 'PASS' ELSE 'FAIL: rows=' + CAST(@n AS varchar(3)) + ' (expected 1)' END;
+GO
+
+-- @@probe idx.reorganize | assumed | ALTER INDEX name ON t REORGANIZE [accept-only]
+CREATE TABLE dbo.Ro (id int PRIMARY KEY, v int);
+GO
+CREATE INDEX ix_ro ON dbo.Ro (v);
+GO
+ALTER INDEX ix_ro ON dbo.Ro REORGANIZE;
+GO
+SELECT 'PROBE_STATUS=PASS';
+GO
+
+-- @@probe idx.disable_index | assumed | ALTER INDEX ... DISABLE reflected in sys.indexes.is_disabled
+CREATE TABLE dbo.Di (id int PRIMARY KEY, v int);
+GO
+CREATE INDEX ix_di ON dbo.Di (v);
+GO
+ALTER INDEX ix_di ON dbo.Di DISABLE;
+GO
+DECLARE @d bit = (SELECT is_disabled FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.Di') AND name = 'ix_di');
+SELECT 'PROBE_STATUS=' + CASE WHEN @d = 1 THEN 'PASS' ELSE 'FAIL: is_disabled=' + ISNULL(CAST(@d AS varchar(3)), 'NULL') END;
 GO

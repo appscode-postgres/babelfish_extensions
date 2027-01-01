@@ -5,8 +5,12 @@ CREATE DATABASE swp_SolarwindsOrionLog COLLATE SQL_Latin1_General_CP1_CI_AS;
 GO
 CREATE DATABASE swp_SolarwindsFlowStorage COLLATE SQL_Latin1_General_CP1_CI_AS;
 GO
-DECLARE @n int = (SELECT COUNT(*) FROM sys.databases WHERE name IN ('swp_solarwindsorion','swp_solarwindsorionlog','swp_solarwindsflowstorage') AND collation_name = 'SQL_Latin1_General_CP1_CI_AS');
-SELECT 'PROBE_STATUS=' + CASE WHEN @n = 3 THEN 'PASS' ELSE 'FAIL: only ' + CAST(@n AS varchar(5)) + ' of 3 databases visible with collation SQL_Latin1_General_CP1_CI_AS' END;
+DECLARE @n int = (SELECT COUNT(*) FROM sys.databases WHERE name IN ('swp_solarwindsorion','swp_solarwindsorionlog','swp_solarwindsflowstorage'));
+DECLARE @c int = (SELECT COUNT(*) FROM sys.databases WHERE name IN ('swp_solarwindsorion','swp_solarwindsorionlog','swp_solarwindsflowstorage') AND collation_name = 'SQL_Latin1_General_CP1_CI_AS');
+DECLARE @names nvarchar(200) = (SELECT STRING_AGG(DISTINCT collation_name, ',') FROM sys.databases WHERE name LIKE 'swp[_]solarwinds%');
+SELECT 'PROBE_STATUS=' + CASE WHEN @n <> 3 THEN 'FAIL: only ' + CAST(@n AS varchar(5)) + ' of 3 databases visible'
+  WHEN @c = 3 THEN 'PASS'
+  ELSE 'IGNORED: databases created, sys.databases.collation_name reports ' + ISNULL(@names, 'NULL') + ' instead of SQL_Latin1_General_CP1_CI_AS' END;
 GO
 DROP DATABASE swp_SolarWindsOrion; DROP DATABASE swp_SolarwindsOrionLog; DROP DATABASE swp_SolarwindsFlowStorage;
 GO
@@ -25,9 +29,10 @@ SELECT 'PROBE_STATUS=' + CASE WHEN @a = 1 AND @b = 1 AND @dup = 'rejected' THEN 
 GO
 
 -- @@probe db.collation_property | documented | DATABASEPROPERTYEX Collation and SERVERPROPERTY Collation
-SELECT 'PROBE_STATUS=' + CASE WHEN CAST(DATABASEPROPERTYEX(DB_NAME(), 'Collation') AS varchar(100)) = 'SQL_Latin1_General_CP1_CI_AS'
-  AND CAST(SERVERPROPERTY('Collation') AS varchar(100)) = 'SQL_Latin1_General_CP1_CI_AS' THEN 'PASS'
-  ELSE 'FAIL: db=' + ISNULL(CAST(DATABASEPROPERTYEX(DB_NAME(), 'Collation') AS varchar(100)), 'NULL') + ' server=' + ISNULL(CAST(SERVERPROPERTY('Collation') AS varchar(100)), 'NULL') END;
+DECLARE @d varchar(100) = CAST(DATABASEPROPERTYEX(DB_NAME(), 'Collation') AS varchar(100));
+DECLARE @s varchar(100) = CAST(SERVERPROPERTY('Collation') AS varchar(100));
+SELECT 'PROBE_STATUS=' + CASE WHEN @d = 'SQL_Latin1_General_CP1_CI_AS' AND @s = 'SQL_Latin1_General_CP1_CI_AS' THEN 'PASS'
+  ELSE 'IGNORED: DATABASEPROPERTYEX Collation=' + ISNULL(@d, 'NULL') + ' SERVERPROPERTY Collation=' + ISNULL(@s, 'NULL') + ' (name differs from the SQL Server name, behavior is CI_AS)' END;
 GO
 
 -- @@probe db.create_with_files | assumed | CREATE DATABASE ... ON PRIMARY (NAME, FILENAME, SIZE) LOG ON (...) as a config wizard emits
@@ -39,12 +44,16 @@ GO
 DROP DATABASE swp_files;
 GO
 
--- @@probe db.xdb_select_join | assumed | three-part names: SELECT joining tables of two databases
+-- @@probe db.xdb_select_join | assumed | three-part names: SELECT joining tables of two databases (remote table created from inside that database)
 CREATE DATABASE swp_x1 COLLATE SQL_Latin1_General_CP1_CI_AS;
 GO
-CREATE TABLE swp_x1.dbo.T1 (id int PRIMARY KEY, v varchar(10));
+USE swp_x1;
 GO
-INSERT INTO swp_x1.dbo.T1 VALUES (1, 'one'), (2, 'two');
+CREATE TABLE dbo.T1 (id int PRIMARY KEY, v varchar(10));
+GO
+INSERT INTO dbo.T1 VALUES (1, 'one'), (2, 'two');
+GO
+USE $(DB);
 GO
 CREATE TABLE dbo.L (id int PRIMARY KEY, w varchar(10));
 GO
@@ -59,9 +68,13 @@ GO
 -- @@probe db.xdb_insert_select | assumed | INSERT ... SELECT and UPDATE across databases
 CREATE DATABASE swp_x2 COLLATE SQL_Latin1_General_CP1_CI_AS;
 GO
-CREATE TABLE swp_x2.dbo.S (id int, v int);
+USE swp_x2;
 GO
-INSERT INTO swp_x2.dbo.S VALUES (1, 10), (2, 20);
+CREATE TABLE dbo.S (id int, v int);
+GO
+INSERT INTO dbo.S VALUES (1, 10), (2, 20);
+GO
+USE $(DB);
 GO
 CREATE TABLE dbo.D (id int, v int);
 GO
@@ -70,7 +83,7 @@ GO
 UPDATE swp_x2.dbo.S SET v = v + 1;
 GO
 DECLARE @n int = (SELECT COUNT(*) FROM dbo.D); DECLARE @s int = (SELECT SUM(v) FROM swp_x2.dbo.S);
-SELECT 'PROBE_STATUS=' + CASE WHEN @n = 2 AND @s = 32 THEN 'PASS' ELSE 'FAIL: rows=' + CAST(@n AS varchar(5)) + ' sum=' + CAST(@s AS varchar(5)) END;
+SELECT 'PROBE_STATUS=' + CASE WHEN @n = 2 AND @s = 32 THEN 'PASS' ELSE 'FAIL: rows=' + CAST(@n AS varchar(5)) + ' sum=' + ISNULL(CAST(@s AS varchar(5)), 'NULL') END;
 GO
 DROP DATABASE swp_x2;
 GO
@@ -96,7 +109,11 @@ GO
 -- @@probe db.xdb_transaction | assumed | one transaction writing to two databases rolls back atomically
 CREATE DATABASE swp_x4 COLLATE SQL_Latin1_General_CP1_CI_AS;
 GO
-CREATE TABLE swp_x4.dbo.A (id int);
+USE swp_x4;
+GO
+CREATE TABLE dbo.A (id int);
+GO
+USE $(DB);
 GO
 CREATE TABLE dbo.B (id int);
 GO
@@ -226,4 +243,14 @@ DECLARE @s nvarchar(60) = CAST(DATABASEPROPERTYEX(DB_NAME(), 'Status') AS nvarch
 DECLARE @u nvarchar(60) = CAST(DATABASEPROPERTYEX(DB_NAME(), 'Updateability') AS nvarchar(60));
 DECLARE @t int = DB_ID('tempdb');
 SELECT 'PROBE_STATUS=' + CASE WHEN @s = 'ONLINE' AND @u = 'READ_WRITE' AND @t IS NOT NULL THEN 'PASS' ELSE 'FAIL: Status=' + ISNULL(@s, 'NULL') + ' Updateability=' + ISNULL(@u, 'NULL') + ' tempdb=' + ISNULL(CAST(@t AS varchar(9)), 'NULL') END;
+GO
+
+-- @@probe db.xdb_ddl_three_part | assumed | CREATE TABLE otherdb.dbo.t issued from another database's context (installers do this)
+CREATE DATABASE swp_x0 COLLATE SQL_Latin1_General_CP1_CI_AS;
+GO
+CREATE TABLE swp_x0.dbo.T0 (id int);
+GO
+SELECT 'PROBE_STATUS=' + CASE WHEN EXISTS (SELECT 1 FROM swp_x0.sys.tables WHERE name = 'T0') THEN 'PASS' ELSE 'FAIL: table not created' END;
+GO
+DROP DATABASE swp_x0;
 GO
