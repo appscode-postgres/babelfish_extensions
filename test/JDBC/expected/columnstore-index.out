@@ -269,8 +269,8 @@ SELECT name, type, type_desc, is_primary_key, is_unique, index_id FROM sys.index
 GO
 ~~START~~
 varchar#!#tinyint#!#nvarchar#!#bit#!#bit#!#int
-cs_pkn_pk#!#1#!#CLUSTERED#!#1#!#1#!#1
 cci#!#5#!#CLUSTERED COLUMNSTORE#!#0#!#0#!#1
+cs_pkn_pk#!#2#!#NONCLUSTERED#!#1#!#1#!#2
 ~~END~~
 
 
@@ -437,11 +437,11 @@ varchar#!#varchar#!#tinyint#!#nvarchar
 cs_in1#!#i#!#5#!#CLUSTERED COLUMNSTORE
 cs_in2#!#i#!#6#!#NONCLUSTERED COLUMNSTORE
 cs_in3#!#i#!#5#!#CLUSTERED COLUMNSTORE
-cs_in4#!#cs_in4_pk#!#1#!#CLUSTERED
+cs_in4#!#cs_in4_pk#!#2#!#NONCLUSTERED
 cs_in4#!#i#!#5#!#CLUSTERED COLUMNSTORE
 cs_in4#!#j#!#6#!#NONCLUSTERED COLUMNSTORE
 cs_in5#!#i#!#5#!#CLUSTERED COLUMNSTORE
-cs_in6#!#cs_in6_pkey#!#1#!#CLUSTERED
+cs_in6#!#cs_in6_pkey#!#2#!#NONCLUSTERED
 cs_in6#!#i#!#5#!#CLUSTERED COLUMNSTORE
 ~~END~~
 
@@ -832,7 +832,7 @@ GO
 ~~START~~
 varchar#!#tinyint#!#int
 cci#!#5#!#1
-ncci#!#6#!#3
+ncci#!#6#!#2
 ~~END~~
 
 

@@ -9703,15 +9703,56 @@ void process_execsql_remove_unsupported_tokens(TSqlParser::Dml_statementContext 
 	}
 }
 
+/*
+ * CLUSTERED and NONCLUSTERED are not known to the backend grammar, but which
+ * index is the clustered one decides the index ids sys.indexes reports
+ * (a heap has no clustered row, the primary key is clustered unless the
+ * statement says otherwise).  Pass the keyword on as a storage parameter of the
+ * index, bbf_clustered=1|0, which lands in pg_class.reloptions.
+ */
+static std::string
+clustering_option(TSqlParser::ClusteredContext *cctx)
+{
+	if (cctx == NULL)
+		return "";
+	if (cctx->CLUSTERED())
+		return "WITH (bbf_clustered = 1)";
+	if (cctx->NONCLUSTERED())
+		return "WITH (bbf_clustered = 0)";
+	return "";
+}
+
+/*
+ * Add text right after a token of the statement.  Other rewrites may already
+ * sit on that token (an identifier that gets quoted) and a range that is removed
+ * may start right behind it, so the text is appended to the rewrite of the
+ * token itself.
+ */
+static void
+append_after_token(antlr4::Token *tok, const std::string &text)
+{
+	size_t		key = tok->getStartIndex();
+	auto		it = rewritten_query_fragment.find(key);
+
+	if (it != rewritten_query_fragment.end())
+		it->second.second += text;
+	else
+		rewritten_query_fragment.emplace(std::make_pair(key, std::make_pair(tok->getText(), tok->getText() + text)));
+}
+
 static void
 post_process_column_constraint(TSqlParser::Column_constraintContext *ctx, PLtsql_stmt_execsql *stmt, TSqlParser::Ddl_statementContext *baseCtx)
 {
 	if (ctx->UNIQUE())
 		rewritten_query_fragment.emplace(std::make_pair(ctx->UNIQUE()->getSymbol()->getStopIndex()+1 , std::make_pair("", " NULLS NOT DISTINCT")));
-	if (ctx && ctx->clustered() && ctx->clustered()->CLUSTERED())
-		removeTokenStringFromQuery(stmt->sqlstmt, ctx->clustered()->CLUSTERED(), baseCtx);
-	if (ctx && ctx->clustered() && ctx->clustered()->NONCLUSTERED())
-		removeTokenStringFromQuery(stmt->sqlstmt, ctx->clustered()->NONCLUSTERED(), baseCtx);
+	if (ctx && ctx->clustered() && (ctx->clustered()->CLUSTERED() || ctx->clustered()->NONCLUSTERED()))
+	{
+		/* PRIMARY KEY CLUSTERED becomes PRIMARY KEY WITH (bbf_clustered = 1), in place */
+		TerminalNode *kw = ctx->clustered()->CLUSTERED() ? ctx->clustered()->CLUSTERED() : ctx->clustered()->NONCLUSTERED();
+
+		rewritten_query_fragment.emplace(std::make_pair(kw->getSymbol()->getStartIndex(),
+			std::make_pair(kw->getText(), clustering_option(ctx->clustered()))));
+	}
 	if (ctx->with_index_options())
 		removeCtxStringFromQuery(stmt->sqlstmt, ctx->with_index_options(), baseCtx);
 
@@ -9855,10 +9896,16 @@ post_process_table_constraint(TSqlParser::Table_constraintContext *ctx, PLtsql_s
 {
 	if (ctx->UNIQUE())
 		rewritten_query_fragment.emplace(std::make_pair(ctx->UNIQUE()->getSymbol()->getStopIndex()+1 , std::make_pair("", " NULLS NOT DISTINCT")));
-	if (ctx->clustered() && ctx->clustered()->CLUSTERED())
-		removeTokenStringFromQuery(stmt->sqlstmt, ctx->clustered()->CLUSTERED(), baseCtx);
-	if (ctx->clustered() && ctx->clustered()->NONCLUSTERED())
-		removeTokenStringFromQuery(stmt->sqlstmt, ctx->clustered()->NONCLUSTERED(), baseCtx);
+	if (ctx->clustered() && (ctx->clustered()->CLUSTERED() || ctx->clustered()->NONCLUSTERED()))
+	{
+		/* the backend wants the storage parameters after the column list */
+		if (ctx->clustered()->CLUSTERED())
+			removeTokenStringFromQuery(stmt->sqlstmt, ctx->clustered()->CLUSTERED(), baseCtx);
+		if (ctx->clustered()->NONCLUSTERED())
+			removeTokenStringFromQuery(stmt->sqlstmt, ctx->clustered()->NONCLUSTERED(), baseCtx);
+		if (!ctx->RR_BRACKET().empty())
+			append_after_token(ctx->RR_BRACKET(0)->getSymbol(), " " + clustering_option(ctx->clustered()));
+	}
 	if (ctx->with_index_options())
 		removeCtxStringFromQuery(stmt->sqlstmt, ctx->with_index_options(), baseCtx);
 
@@ -10323,6 +10370,14 @@ post_process_create_index(TSqlParser::Create_indexContext *ctx, PLtsql_stmt_exec
 		removeTokenStringFromQuery(stmt->sqlstmt, ctx->clustered()->CLUSTERED(), baseCtx);
 	if (ctx->clustered() && ctx->clustered()->NONCLUSTERED())
 		removeTokenStringFromQuery(stmt->sqlstmt, ctx->clustered()->NONCLUSTERED(), baseCtx);
+	if (ctx->clustered() && !ctx->vector_index_method() && !ctx->RR_BRACKET().empty() &&
+		(ctx->clustered()->CLUSTERED() || ctx->clustered()->NONCLUSTERED()))
+	{
+		/* the backend grammar wants the storage parameters after the WHERE of a filtered index */
+		antlr4::Token *last = ctx->where ? ctx->where->getStop() : ctx->RR_BRACKET().back()->getSymbol();
+
+		append_after_token(last, " " + clustering_option(ctx->clustered()));
+	}
 	if (ctx->with_index_options() && !ctx->vector_index_method()) /* Vector indexes can have With clause. */
 	{
 		bool		drop_existing = false;
@@ -10347,7 +10402,15 @@ post_process_create_index(TSqlParser::Create_indexContext *ctx, PLtsql_stmt_exec
 			/* the options go after the WHERE of a filtered index, see tsql_IndexStmt */
 			antlr4::Token *last = ctx->where ? ctx->where->getStop() : ctx->RR_BRACKET().back()->getSymbol();
 
-			merge_prepend_at(last->getStopIndex() + 1, " WITH (bbf_columnstore_drop_existing = 1)");
+			/* one list of options: the clustering option, which append_after_token put there, is part of it */
+			std::string	option = clustering_option(ctx->clustered());
+			auto		have = rewritten_query_fragment.find(last->getStartIndex());
+			size_t		at = option.empty() || have == rewritten_query_fragment.end() ? std::string::npos : have->second.second.rfind(option);
+
+			if (at != std::string::npos)
+				have->second.second.insert(at + option.size() - 1, ", bbf_columnstore_drop_existing = 1");
+			else
+				merge_prepend_at(last->getStopIndex() + 1, " WITH (bbf_columnstore_drop_existing = 1)");
 		}
 	}
 

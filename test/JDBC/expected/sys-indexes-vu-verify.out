@@ -96,8 +96,7 @@ SELECT type_desc, is_unique_constraint FROM sys.indexes WHERE object_id = OBJECT
 GO
 ~~START~~
 nvarchar#!#bit
-HEAP#!#0
-NONCLUSTERED#!#0
+CLUSTERED#!#0
 ~~END~~
 
 

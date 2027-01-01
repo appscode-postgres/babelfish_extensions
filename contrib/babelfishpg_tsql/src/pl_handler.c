@@ -18,6 +18,9 @@
 #include "access/attnum.h"
 #include "access/relation.h"
 #include "access/htup_details.h"
+#include "utils/fmgroids.h"
+#include "access/skey.h"
+#include "access/genam.h"
 #include "access/parallel.h"
 #include "access/table.h"
 #include "catalog/heap.h"
@@ -35,6 +38,7 @@
 #include "catalog/pg_language.h"
 #include "catalog/pg_proc.h"
 #include "catalog/pg_class.h"
+#include "catalog/pg_constraint.h"
 #include "catalog/pg_type.h"
 #include "utils/array.h"
 #include "catalog/pg_default_acl.h"
@@ -420,9 +424,14 @@ bbf_rename_table_indexes(RenameStmt *stmt, bool from_psql)
 			{
 				char	   *new_name;
 
-				/* names are hashed in lower case, see the index name construction in tsqlIface.cpp */
-				for (char *q = orig; *q; q++)
-					*q = pg_tolower((unsigned char) *q);
+				/*
+				 * The index of a PRIMARY KEY or UNIQUE constraint is named after
+				 * the constraint, not after the table.
+				 */
+				if (OidIsValid(get_index_constraint(indexoid)))
+					continue;
+				/* names are hashed as the scanner hands them over: lower case, at most 63 bytes */
+				orig = downcase_truncate_identifier(orig, strlen(orig), false);
 				new_name = construct_unique_index_name(orig, stmt->newname);
 
 				if (strcmp(new_name, cur) != 0 &&
@@ -451,59 +460,227 @@ bbf_rename_table_indexes(RenameStmt *stmt, bool from_psql)
 }
 
 /*
- * The parser downcases the index name before it reaches ProcessUtility, but
- * SQL Server keeps the case it was given (mssql-jdbc and Liquibase compare
- * index names from sys.indexes case-sensitively).  Take the spelling from the
- * statement text: CREATE [UNIQUE] [CLUSTERED] INDEX <name> ON ...
- * Returns NULL unless the text agrees with the parsed name apart from case.
+ * A small T-SQL lexer for the statement text: comments, string literals and
+ * quoted identifiers are skipped or unwrapped, so that a name is taken from
+ * its token and never from a text search (a comment between CREATE and INDEX
+ * that mentions an index must not be mistaken for the statement).
+ * The parser downcases names before ProcessUtility sees them, but SQL Server
+ * keeps the case it was given (mssql-jdbc and Liquibase compare the index names
+ * of sys.indexes case-sensitively), and allows 128 characters where the scanner
+ * shortens an identifier to 63 bytes.
+ */
+typedef enum
+{
+	BBF_TOK_END,
+	BBF_TOK_WORD,				/* unquoted identifier or keyword */
+	BBF_TOK_QUOTED,				/* [name] or "name", unwrapped */
+	BBF_TOK_STRING,
+	BBF_TOK_OTHER
+} bbf_token_kind;
+
+static bbf_token_kind
+bbf_next_token(const char **pp, StringInfo out)
+{
+	const char *p = *pp;
+
+	resetStringInfo(out);
+	for (;;)
+	{
+		while (*p && isspace((unsigned char) *p))
+			p++;
+		if (p[0] == '-' && p[1] == '-')
+		{
+			while (*p && *p != '\n')
+				p++;
+		}
+		else if (p[0] == '/' && p[1] == '*')
+		{
+			int			depth = 1;
+
+			p += 2;
+			while (*p && depth > 0)
+			{
+				if (p[0] == '/' && p[1] == '*')
+				{
+					depth++;
+					p += 2;
+				}
+				else if (p[0] == '*' && p[1] == '/')
+				{
+					depth--;
+					p += 2;
+				}
+				else
+					p++;
+			}
+		}
+		else
+			break;
+	}
+	if (*p == '\0')
+	{
+		*pp = p;
+		return BBF_TOK_END;
+	}
+	if (*p == '[' || *p == '"')
+	{
+		char		close = (*p == '[') ? ']' : '"';
+
+		for (p++; *p; p++)
+		{
+			if (*p == close && p[1] == close)
+				p++;
+			else if (*p == close)
+				break;
+			appendStringInfoChar(out, *p);
+		}
+		if (*p)
+			p++;
+		*pp = p;
+		return BBF_TOK_QUOTED;
+	}
+	if (*p == '\'')
+	{
+		for (p++; *p; p++)
+		{
+			if (*p == '\'' && p[1] == '\'')
+				p++;
+			else if (*p == '\'')
+				break;
+		}
+		if (*p)
+			p++;
+		*pp = p;
+		return BBF_TOK_STRING;
+	}
+	if (isalnum((unsigned char) *p) || *p == '_' || *p == '@' || *p == '#' || (unsigned char) *p >= 0x80)
+	{
+		while (isalnum((unsigned char) *p) || *p == '_' || *p == '@' || *p == '#' || *p == '$' || (unsigned char) *p >= 0x80)
+			appendStringInfoChar(out, *p++);
+		*pp = p;
+		return BBF_TOK_WORD;
+	}
+	appendStringInfoChar(out, *p++);
+	*pp = p;
+	return BBF_TOK_OTHER;
+}
+
+/* does the name as written (case and length) parse to "parsed"? */
+static bool
+bbf_name_parses_to(const char *written, const char *parsed)
+{
+	char	   *cut = downcase_truncate_identifier(written, strlen(written), false);
+
+	return strcmp(cut, parsed) == 0;
+}
+
+/*
+ * CREATE [UNIQUE] [CLUSTERED] INDEX <name> ON ...: the name as written, or
+ * NULL unless it agrees with the parsed name (apart from case and length).
  */
 static char *
 bbf_original_index_name(const char *query, const char *parsed)
 {
 	const char *p = query;
-	StringInfoData buf;
+	StringInfoData tok;
+	bbf_token_kind kind;
+	bool		after_index = false;
 
-	while (*p)
+	initStringInfo(&tok);
+	while ((kind = bbf_next_token(&p, &tok)) != BBF_TOK_END)
 	{
-		if ((p == query || isspace((unsigned char) p[-1])) &&
-			pg_strncasecmp(p, "index", 5) == 0 && isspace((unsigned char) p[5]))
-			break;
-		p++;
-	}
-	if (*p == '\0')
-		return NULL;
-	p += 5;
-	while (isspace((unsigned char) *p))
-		p++;
-
-	initStringInfo(&buf);
-	if (*p == '[')
-	{
-		for (p++; *p; p++)
+		if (after_index)
 		{
-			if (*p == ']' && p[1] == ']')
-				p++;
-			else if (*p == ']')
-				break;
-			appendStringInfoChar(&buf, *p);
+			if ((kind == BBF_TOK_WORD || kind == BBF_TOK_QUOTED) && bbf_name_parses_to(tok.data, parsed))
+				return tok.data;
+			return NULL;
+		}
+		if (kind == BBF_TOK_WORD && pg_strcasecmp(tok.data, "index") == 0)
+			after_index = true;
+	}
+	return NULL;
+}
+
+/*
+ * The names after CONSTRAINT in a CREATE TABLE or ALTER TABLE, as written.
+ */
+static List *
+bbf_constraint_names_as_written(const char *query)
+{
+	const char *p = query;
+	StringInfoData tok;
+	bbf_token_kind kind;
+	bool		after_constraint = false;
+	List	   *names = NIL;
+
+	initStringInfo(&tok);
+	while ((kind = bbf_next_token(&p, &tok)) != BBF_TOK_END)
+	{
+		if (after_constraint && (kind == BBF_TOK_WORD || kind == BBF_TOK_QUOTED))
+			names = lappend(names, pstrdup(tok.data));
+		after_constraint = (kind == BBF_TOK_WORD && pg_strcasecmp(tok.data, "constraint") == 0);
+	}
+	return names;
+}
+
+/*
+ * The index behind a PRIMARY KEY or UNIQUE constraint carries the constraint's
+ * name.  PostgreSQL keeps it in lower case, so keep the spelling of the
+ * statement in the same reloption CREATE INDEX uses, for sys.indexes,
+ * sys.stats and sp_statistics.
+ */
+static void
+bbf_store_constraint_index_names(Oid relid, const char *query)
+{
+	List	   *names;
+	Relation	conrel;
+	SysScanDesc scan;
+	ScanKeyData key;
+	HeapTuple	tup;
+	List	   *todo = NIL;
+	ListCell   *lc;
+
+	if (!OidIsValid(relid) || query == NULL)
+		return;
+	names = bbf_constraint_names_as_written(query);
+	if (names == NIL)
+		return;
+
+	conrel = table_open(ConstraintRelationId, AccessShareLock);
+	ScanKeyInit(&key, Anum_pg_constraint_conrelid, BTEqualStrategyNumber, F_OIDEQ, ObjectIdGetDatum(relid));
+	scan = systable_beginscan(conrel, ConstraintRelidTypidNameIndexId, true, NULL, 1, &key);
+	while (HeapTupleIsValid(tup = systable_getnext(scan)))
+	{
+		Form_pg_constraint con = (Form_pg_constraint) GETSTRUCT(tup);
+
+		if ((con->contype == CONSTRAINT_PRIMARY || con->contype == CONSTRAINT_UNIQUE) && OidIsValid(con->conindid))
+		{
+			foreach(lc, names)
+			{
+				char	   *written = (char *) lfirst(lc);
+
+				if (strcmp(written, NameStr(con->conname)) != 0 && bbf_name_parses_to(written, NameStr(con->conname)))
+				{
+					todo = lappend(todo, list_make2(makeString(pstrdup(NameStr(con->conname))), makeString(written)));
+					break;
+				}
+			}
 		}
 	}
-	else if (*p == '"')
+	systable_endscan(scan);
+	table_close(conrel, AccessShareLock);
+
+	foreach(lc, todo)
 	{
-		for (p++; *p && *p != '"'; p++)
-			appendStringInfoChar(&buf, *p);
+		List	   *pair = (List *) lfirst(lc);
+		char	   *conname = strVal(linitial(pair));
+		char	   *written = strVal(lsecond(pair));
+		Oid			conoid = get_relation_constraint_oid(relid, conname, true);
+		Oid			idxoid = OidIsValid(conoid) ? get_constraint_index(conoid) : InvalidOid;
+
+		if (OidIsValid(idxoid))
+			exec_add_original_index_name(get_rel_name(idxoid), get_namespace_name(get_rel_namespace(idxoid)), written);
 	}
-	else
-	{
-		while (*p && !isspace((unsigned char) *p) && *p != '(' && *p != ';' && *p != ',')
-			appendStringInfoChar(&buf, *p++);
-	}
-	if (buf.len == 0 || pg_strcasecmp(buf.data, parsed) != 0)
-	{
-		pfree(buf.data);
-		return NULL;
-	}
-	return buf.data;
 }
 
 static void
@@ -4749,6 +4926,26 @@ bbf_ProcessUtility_inner(PlannedStmt *pstmt,
 				{
 					restrict_alter_table_stmt(atstmt);
 				}
+
+				/* T-SQL: keep the spelling of the names of constraint indexes */
+				if (sql_dialect == SQL_DIALECT_TSQL && atstmt->objtype == OBJECT_TABLE)
+				{
+					bool		adds_constraint = false;
+
+					foreach(lc, atstmt->cmds)
+					{
+						AlterTableCmd *cmd = (AlterTableCmd *) lfirst(lc);
+
+						if (cmd->subtype == AT_AddConstraint)
+							adds_constraint = true;
+					}
+					if (adds_constraint)
+					{
+						call_prev_ProcessUtility(pstmt, queryString, readOnlyTree, context, params, queryEnv, dest, qc);
+						bbf_store_constraint_index_names(RangeVarGetRelid(atstmt->relation, NoLock, true), queryString);
+						return;
+					}
+				}
 				break;
 			}
 			case T_AlterOwnerStmt:
@@ -6319,6 +6516,9 @@ bbf_ProcessUtility_inner(PlannedStmt *pstmt,
 				else
 					standard_ProcessUtility(pstmt, queryString, readOnlyTree, context, params,
 											queryEnv, dest, qc);
+
+				if (sql_dialect == SQL_DIALECT_TSQL && !isTableVariable)
+					bbf_store_constraint_index_names(RangeVarGetRelid(rel, NoLock, true), queryString);
 
 				/*
 				 * Create partitions of babelfish partitioned table
