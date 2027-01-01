@@ -1,0 +1,263 @@
+-- tsql
+CREATE LOGIN ssc_login WITH PASSWORD = '12345678'
+GO
+CREATE DATABASE ssc_db
+GO
+USE ssc_db
+GO
+CREATE TABLE ssc_t (i int PRIMARY KEY)
+GO
+
+-- names, instances and types are those of SQL Server: tools compute from the type
+SELECT RTRIM(object_name) AS object_name, RTRIM(counter_name) AS counter_name, RTRIM(instance_name) AS instance_name, cntr_type
+FROM sys.dm_os_performance_counters WHERE object_name NOT LIKE '%:Databases%' OR instance_name IN ('ssc_db', '_Total') ORDER BY 1, 2, 3
+GO
+~~START~~
+nvarchar#!#nvarchar#!#nvarchar#!#int
+SQLServer:Access Methods#!#Full Scans/sec#!##!#272696576
+SQLServer:Access Methods#!#Index Searches/sec#!##!#272696576
+SQLServer:Buffer Manager#!#Buffer cache hit ratio#!##!#537003264
+SQLServer:Buffer Manager#!#Buffer cache hit ratio base#!##!#1073939712
+SQLServer:Buffer Manager#!#Checkpoint pages/sec#!##!#272696576
+SQLServer:Buffer Manager#!#Database pages#!##!#65792
+SQLServer:Buffer Manager#!#Lazy writes/sec#!##!#272696576
+SQLServer:Buffer Manager#!#Page life expectancy#!##!#65792
+SQLServer:Buffer Manager#!#Page lookups/sec#!##!#272696576
+SQLServer:Buffer Manager#!#Page reads/sec#!##!#272696576
+SQLServer:Buffer Manager#!#Page writes/sec#!##!#272696576
+SQLServer:Buffer Manager#!#Target pages#!##!#65792
+SQLServer:Buffer Node#!#Page life expectancy#!#000#!#65792
+SQLServer:Databases#!#Data File(s) Size (KB)#!#_Total#!#65792
+SQLServer:Databases#!#Data File(s) Size (KB)#!#ssc_db#!#65792
+SQLServer:Databases#!#Log Bytes Flushed/sec#!#_Total#!#272696576
+SQLServer:Databases#!#Log File(s) Size (KB)#!#_Total#!#65792
+SQLServer:Databases#!#Log File(s) Size (KB)#!#ssc_db#!#65792
+SQLServer:Databases#!#Log File(s) Used Size (KB)#!#_Total#!#65792
+SQLServer:Databases#!#Log File(s) Used Size (KB)#!#ssc_db#!#65792
+SQLServer:Databases#!#Log Flush Wait Time#!#_Total#!#272696576
+SQLServer:Databases#!#Log Flush Waits/sec#!#_Total#!#272696576
+SQLServer:Databases#!#Log Flush Write Time (ms)#!#_Total#!#272696576
+SQLServer:Databases#!#Log Flushes/sec#!#_Total#!#272696576
+SQLServer:Databases#!#Percent Log Used#!#_Total#!#65792
+SQLServer:Databases#!#Percent Log Used#!#ssc_db#!#65792
+SQLServer:Databases#!#Transactions/sec#!#_Total#!#272696576
+SQLServer:Databases#!#Transactions/sec#!#ssc_db#!#272696576
+SQLServer:Databases#!#Write Transactions/sec#!#_Total#!#272696576
+SQLServer:Databases#!#Write Transactions/sec#!#ssc_db#!#272696576
+SQLServer:General Statistics#!#Connection Reset/sec#!##!#272696576
+SQLServer:General Statistics#!#Logical Connections#!##!#65792
+SQLServer:General Statistics#!#Logins/sec#!##!#272696576
+SQLServer:General Statistics#!#Logouts/sec#!##!#272696576
+SQLServer:General Statistics#!#Processes blocked#!##!#65792
+SQLServer:General Statistics#!#User Connections#!##!#65792
+SQLServer:Locks#!#Average Wait Time (ms)#!#_Total#!#1073874176
+SQLServer:Locks#!#Average Wait Time Base#!#_Total#!#1073939712
+SQLServer:Locks#!#Lock Timeouts/sec#!#_Total#!#272696576
+SQLServer:Locks#!#Lock Wait Time (ms)#!#_Total#!#272696576
+SQLServer:Locks#!#Lock Waits/sec#!#_Total#!#272696576
+SQLServer:Locks#!#Number of Deadlocks/sec#!#_Total#!#272696576
+SQLServer:Memory Manager#!#Database Cache Memory (KB)#!##!#65792
+SQLServer:Memory Manager#!#Memory Grants Pending#!##!#65792
+SQLServer:Memory Manager#!#Target Server Memory (KB)#!##!#65792
+SQLServer:Memory Manager#!#Total Server Memory (KB)#!##!#65792
+SQLServer:SQL Errors#!#Errors/sec#!#_Total#!#272696576
+SQLServer:SQL Statistics#!#Batch Requests/sec#!##!#272696576
+SQLServer:SQL Statistics#!#SQL Attention rate#!##!#272696576
+SQLServer:SQL Statistics#!#SQL Compilations/sec#!##!#272696576
+~~END~~
+
+-- with the trailing blanks
+SELECT DISTINCT '[' + object_name + ']', '[' + counter_name + ']', '[' + instance_name + ']' FROM sys.dm_os_performance_counters WHERE counter_name = 'Batch Requests/sec'
+SELECT COUNT(*) - (SELECT COUNT(*) FROM sys.dm_os_performance_counters) AS sysperfinfo FROM sysperfinfo
+GO
+~~START~~
+nvarchar#!#nvarchar#!#nvarchar
+[SQLServer:SQL Statistics                                                                                                        ]#!#[Batch Requests/sec                                                                                                              ]#!#[                                                                                                                                ]
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+
+CREATE VIEW ssc_now AS SELECT RTRIM(counter_name) AS c, cntr_value AS v FROM sys.dm_os_performance_counters WHERE instance_name IN ('', '_Total')
+GO
+CREATE TABLE ssc_old (c nvarchar(128), v bigint)
+GO
+INSERT ssc_old SELECT * FROM ssc_now
+GO
+~~ROW COUNT: 43~~
+
+SELECT 1
+GO
+~~START~~
+int
+1
+~~END~~
+
+SELECT 2
+GO
+~~START~~
+int
+2
+~~END~~
+
+SELECT 3
+GO
+~~START~~
+int
+3
+~~END~~
+
+-- a batch counts once, each of its transactions by itself
+INSERT ssc_t VALUES (1); INSERT ssc_t VALUES (2); INSERT ssc_t VALUES (3); INSERT ssc_t VALUES (4); INSERT ssc_t VALUES (5)
+SELECT i FROM ssc_t WHERE i = 3
+SELECT COUNT(*) FROM ssc_t
+GO
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~START~~
+int
+3
+~~END~~
+
+~~START~~
+int
+5
+~~END~~
+
+SELECT 1/0
+GO
+~~ERROR (Code: 8134)~~
+
+~~ERROR (Message: division by zero)~~
+
+BEGIN TRY SELECT 1/0 END TRY BEGIN CATCH SELECT ERROR_NUMBER() END CATCH
+GO
+~~START~~
+int
+8134
+~~END~~
+
+-- PostgreSQL hands over its statistics once in a second
+WAITFOR DELAY '00:00:01.500'
+GO
+SELECT 1
+GO
+~~START~~
+int
+1
+~~END~~
+
+SELECT o.c, CASE WHEN n.v - o.v >= w.least THEN 'grows' ELSE CAST(n.v - o.v AS varchar(20)) END AS result
+FROM ssc_old o JOIN ssc_now n ON n.c = o.c JOIN (VALUES ('Batch Requests/sec', 7), ('SQL Compilations/sec', 7), ('Transactions/sec', 7), ('Write Transactions/sec', 5), ('Errors/sec', 2),
+  ('Page lookups/sec', 5), ('Log Bytes Flushed/sec', 100), ('Full Scans/sec', 0), ('Index Searches/sec', 0), ('Logins/sec', 0), ('Logouts/sec', 0)) AS w(c, least) ON w.c = o.c ORDER BY o.c
+GO
+~~START~~
+nvarchar#!#varchar
+Batch Requests/sec#!#grows
+Errors/sec#!#grows
+Full Scans/sec#!#grows
+Index Searches/sec#!#grows
+Log Bytes Flushed/sec#!#grows
+Logins/sec#!#grows
+Logouts/sec#!#grows
+Page lookups/sec#!#grows
+SQL Compilations/sec#!#grows
+Transactions/sec#!#grows
+Write Transactions/sec#!#grows
+~~END~~
+
+SELECT c, CASE WHEN c = 'Memory Grants Pending' AND v = 0 OR c = 'Processes blocked' AND v >= 0 OR v > 0 THEN 1 ELSE 0 END AS plausible FROM ssc_now
+WHERE c IN ('User Connections', 'Page life expectancy', 'Buffer cache hit ratio', 'Buffer cache hit ratio base', 'Total Server Memory (KB)', 'Target Server Memory (KB)', 'Memory Grants Pending', 'Processes blocked', 'Data File(s) Size (KB)', 'Log File(s) Size (KB)') ORDER BY c
+GO
+~~START~~
+nvarchar#!#int
+Buffer cache hit ratio#!#1
+Buffer cache hit ratio base#!#1
+Data File(s) Size (KB)#!#1
+Log File(s) Size (KB)#!#1
+Memory Grants Pending#!#1
+Page life expectancy#!#1
+Processes blocked#!#1
+Target Server Memory (KB)#!#1
+Total Server Memory (KB)#!#1
+User Connections#!#1
+~~END~~
+
+SELECT CASE WHEN h.v BETWEEN 0 AND b.v THEN 1 ELSE 0 END AS ratio, CASE WHEN t.v <= g.v THEN 1 ELSE 0 END AS memory, CASE WHEN p.v BETWEEN 0 AND 100 THEN 1 ELSE 0 END AS log_used
+FROM ssc_now h, ssc_now b, ssc_now t, ssc_now g, ssc_now p
+WHERE h.c = 'Buffer cache hit ratio' AND b.c = 'Buffer cache hit ratio base' AND t.c = 'Total Server Memory (KB)' AND g.c = 'Target Server Memory (KB)' AND p.c = 'Percent Log Used'
+GO
+~~START~~
+int#!#int#!#int
+1#!#1#!#1
+~~END~~
+
+-- each database by itself
+SELECT RTRIM(counter_name), CASE WHEN cntr_value > 0 THEN 1 ELSE 0 END FROM sys.dm_os_performance_counters WHERE instance_name = 'ssc_db' AND counter_name IN ('Transactions/sec', 'Write Transactions/sec', 'Data File(s) Size (KB)') ORDER BY 1
+GO
+~~START~~
+nvarchar#!#int
+Data File(s) Size (KB)#!#1
+Transactions/sec#!#1
+Write Transactions/sec#!#1
+~~END~~
+
+
+-- tsql user=ssc_login password=12345678
+SELECT * FROM sys.dm_os_performance_counters
+GO
+~~START~~
+nchar#!#nchar#!#nchar#!#bigint#!#int
+~~ERROR (Code: 300)~~
+
+~~ERROR (Message: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.)~~
+
+SELECT * FROM sysperfinfo
+GO
+~~START~~
+nchar#!#nchar#!#nchar#!#bigint#!#int
+~~ERROR (Code: 300)~~
+
+~~ERROR (Message: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.)~~
+
+-- psql user=ssc_login password=12345678
+SELECT * FROM sys.babelfish_performance_counters(0, true)
+GO
+~~ERROR (Code: 0)~~
+
+~~ERROR (Message: ERROR: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.
+    Server SQLState: 42501)~~
+
+SELECT * FROM sys.babelfish_database_counters()
+GO
+~~ERROR (Code: 0)~~
+
+~~ERROR (Message: ERROR: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.
+    Server SQLState: 42501)~~
+
+-- psql
+SELECT bool_and(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE usename = 'ssc_login'
+GO
+~~START~~
+bool
+t
+~~END~~
+
+-- tsql
+USE master
+GO
+DROP DATABASE ssc_db
+GO
+DROP LOGIN ssc_login
+GO
