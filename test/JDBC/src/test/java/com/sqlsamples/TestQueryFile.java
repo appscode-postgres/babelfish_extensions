@@ -626,6 +626,9 @@ public class TestQueryFile {
         } else if (inputFileName.equals("babel_output_clause_concurrency_test")) {
             BabelOutputClauseConcurrencyTest.runTest(bw, logger);
             sla = defaultSLA*1000000L * 3; /* Increase SLA for concurrency test */
+        } else if (inputFileName.equals("babel_attention_wire_test")) {
+            BabelAttentionWireTest.runTest(bw, logger);
+            sla = defaultSLA*1000000L * 6;
         } else if (inputFileName.equals("babel_attention_test")) {
             BabelAttentionTest.runTest(bw, logger);
             sla = defaultSLA*1000000L * 3;

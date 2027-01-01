@@ -1,0 +1,25 @@
+while the statement runs: 1 acknowledged, prompt, usable
+two attentions together: 2 acknowledged, prompt, usable
+together with the request: 1 acknowledged, prompt, usable
+together with a request that resets the connection: 1 acknowledged, prompt, usable
+the same, transaction kept: 1 acknowledged, prompt, usable
+the same, by RPC: 1 acknowledged, prompt, usable
+the same, a request of several packets: 1 acknowledged, prompt, usable
+header of the attention in two parts, after a reset: 1 acknowledged, prompt, usable
+with sp_reset_connection: 1 acknowledged, prompt, usable
+after the response: 1 acknowledged, prompt, usable
+without a request: 1 acknowledged, prompt, usable
+in front of the next request: status 32 then 16, usable
+in the middle of a request: 1 acknowledged, prompt, usable, rows: 0
+request ended with IGNORE, then the attention: 1 acknowledged, prompt, usable, rows: 0
+request ended with IGNORE only: status 2, usable, rows: 0
+bulk load: status 16, usable, rows: 3000
+bulk load, in the middle: 1 acknowledged, prompt, usable, rows: 0
+bulk load, together with packets: 1 acknowledged, prompt, usable, rows: 0
+bulk load, after the last packet: 1 acknowledged, prompt, usable
+bulk load ended with IGNORE only: status 2, usable, rows: 0
+bulk load with an error, then given up: 1 acknowledged, prompt, usable, rows: 0
+bulk load in a transaction: 1 acknowledged, prompt, usable, rows: 1
+bulk load in a transaction, XACT_ABORT ON: 1 acknowledged, prompt, usable, rows: 0
+bulk load that waits for a lock: 1 acknowledged, prompt, usable
+Test finished
