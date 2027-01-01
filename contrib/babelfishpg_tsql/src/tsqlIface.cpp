@@ -7724,6 +7724,659 @@ merge_insert_at(size_t pos, const std::string &text, ParserRuleContext *ctx)
 		throw PGErrorWrapperException(ERROR, ERRCODE_INTERNAL_ERROR, "can't rewrite the MERGE statement: overlapping rewrites", getLineAndPos(ctx));
 }
 
+/*
+ * MERGE into a common table expression:  WITH t AS (SELECT ..) MERGE t USING ..
+ *
+ * PostgreSQL cannot merge into a CTE, and moving the CTE's filter into the ON
+ * condition is wrong: a row outside the filter would not be "matched" (so a
+ * source row for it would be inserted again) but it would count as "not matched
+ * by source" and be deleted or updated. The rows of the CTE are the target, and
+ * only they. So the matching is done by hand, in a derived table that is the
+ * PostgreSQL source of a MERGE on the underlying table, identified by ctid:
+ *
+ *   MERGE INTO base AS bbf_b
+ *   USING (SELECT t.bbf_ctid AS bbf_ctid, t.c AS bbf_t__c, ..., s.*
+ *            FROM t FULL JOIN (SELECT TRUE AS bbf_s_present, s.* FROM <source>) AS s ON <on>) AS s
+ *      ON bbf_b.ctid = s.bbf_ctid
+ *    WHEN MATCHED AND s.bbf_s_present AND (..)            -- WHEN MATCHED
+ *    WHEN MATCHED AND NOT s.bbf_s_present AND (..)        -- WHEN NOT MATCHED BY SOURCE
+ *    WHEN NOT MATCHED AND (..)                            -- WHEN NOT MATCHED [BY TARGET]
+ *
+ * t is the CTE with one more column, bbf_ctid, added to it (and to the CTEs it
+ * reads from) that carries the ctid of the row of the table that is changed.
+ * A row of the base table that is not in t is in no row of the derived table,
+ * so no clause can touch it. Columns of t used after the ON condition are
+ * carried by the derived table, and the names of columns of the target that
+ * are written or returned are mapped to the column of the base table.
+ * A MERGE that matches a row of t with two source rows gives two derived rows
+ * with the same ctid, which PostgreSQL reports as error 8672 as it does for a
+ * table.
+ */
+struct MergeCteLeaf
+{
+	std::string name_lc;		/* table or CTE name without the qualifiers */
+	std::string alias_lc;		/* alias, or empty */
+	std::string qual;			/* how to qualify a column of it in text written here */
+	TSqlParser::Full_object_nameContext *obj;
+	bool		is_cte;
+};
+
+struct MergeCteCol
+{
+	std::string name_lc;
+	bool		plain;			/* a column of one of the leaves and not an expression */
+	std::string q_lc;			/* qualifier used for it in the select list, or empty */
+	TSqlParser::IdContext *src;	/* the column it is */
+	std::string src_lc;
+};
+
+struct MergeCteModel
+{
+	std::string name_lc;
+	TSqlParser::Common_table_expressionContext *cte;
+	TSqlParser::Query_specificationContext *qs;
+	std::vector<MergeCteLeaf> leaves;
+	std::vector<MergeCteCol> cols;
+	std::vector<std::string> star_q;	/* qualifier of each * in the list, empty for a bare one */
+	bool		ctid_added;
+};
+
+struct MergeCteRes
+{
+	MergeCteModel *m;			/* model of the table that the column is a column of */
+	int			leaf;			/* ... and its leaf */
+	std::string col_text;		/* name of the column there, in SQL text */
+	bool		plain;
+	std::vector<std::pair<MergeCteModel *, int> > path;	/* models from the target CTE down, and the leaf used in each */
+};
+
+static std::string
+merge_lc(const std::string &s)
+{
+	std::string r = s;
+
+	std::transform(r.begin(), r.end(), r.begin(), ::tolower);
+	return r;
+}
+
+static std::string
+merge_id_text(TSqlParser::IdContext *id)
+{
+	return does_object_name_need_delimiter(id) ? delimit_identifier(id) : ::getFullText(id);
+}
+
+static std::string
+merge_id_lc(TSqlParser::IdContext *id)
+{
+	return merge_lc(stripQuoteFromId(id));
+}
+
+/* the text of a region with the rewrites of the low-level rules applied */
+static std::string
+merge_render(ParserRuleContext *c)
+{
+	size_t		start = c->getStart()->getStartIndex();
+	size_t		stop = c->getStop()->getStopIndex();
+	antlr4::CharStream *in = c->getStart()->getInputStream();
+	std::string out;
+	size_t		cur = start;
+
+	for (auto it = rewritten_query_fragment.lower_bound(start); it != rewritten_query_fragment.end() && it->first <= stop; ++it)
+	{
+		if (it->first < cur)
+			continue;
+		if (it->first > cur)
+			out += in->getText(misc::Interval(cur, it->first - 1));
+		out += it->second.second;
+		cur = it->first + it->second.first.length();
+	}
+	if (cur <= stop)
+		out += in->getText(misc::Interval(cur, stop));
+	return out;
+}
+
+template <typename T>
+static void
+merge_collect(tree::ParseTree *t, std::vector<T *> &out)
+{
+	if (!t)
+		return;
+	if (T *x = dynamic_cast<T *>(t))
+		out.push_back(x);
+	for (auto c : t->children)
+		merge_collect(c, out);
+}
+
+static void
+merge_cte_leaves(TSqlParser::Table_source_itemContext *item, MergeCteModel &m, std::map<std::string, MergeCteModel *> &ctes)
+{
+	if (!item->table_source_item().empty())
+	{
+		for (auto sub : item->table_source_item())
+			merge_cte_leaves(sub, m, ctes);
+		return;
+	}
+	if (!item->full_object_name() || item->PIVOT() || item->UNPIVOT() || item->for_system_time())
+		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+									  "MERGE into a common table expression whose FROM clause has anything but tables and common table expressions is not supported in Babelfish.",
+									  getLineAndPos(item));
+
+	MergeCteLeaf leaf;
+	auto fo = item->full_object_name();
+
+	leaf.obj = fo;
+	leaf.name_lc = merge_id_lc(fo->object_name);
+	leaf.is_cte = (!fo->schema && ctes.count(leaf.name_lc));
+	if (!item->as_table_alias().empty())
+	{
+		auto id = item->as_table_alias(0)->table_alias()->id();
+
+		leaf.alias_lc = merge_id_lc(id);
+		leaf.qual = merge_id_text(id);
+	}
+	else
+		leaf.qual = merge_id_text(fo->object_name);
+	m.leaves.push_back(leaf);
+}
+
+static MergeCteModel *
+merge_cte_analyze(const std::string &name_lc, std::map<std::string, MergeCteModel *> &ctes, std::map<std::string, TSqlParser::Common_table_expressionContext *> &defs, int depth)
+{
+	auto found = ctes.find(name_lc);
+
+	if (found != ctes.end() && found->second)
+		return found->second;
+	if (depth > 16)
+		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "Common table expressions are nested too deep for MERGE.", 0, 0);
+
+	auto cte = defs.at(name_lc);
+	MergeCteModel *m = new MergeCteModel();
+
+	m->name_lc = name_lc;
+	m->cte = cte;
+	m->ctid_added = false;
+	ctes[name_lc] = m;
+
+	auto sel = cte->cte_query;
+	auto qe = sel ? sel->query_expression() : nullptr;
+
+	if (!qe || !qe->query_specification() || !qe->sql_union().empty())
+		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+									  "Cannot update the view or function because it contains a UNION operator or is not a simple SELECT.", getLineAndPos(cte));
+	m->qs = qe->query_specification();
+
+	auto qs = m->qs;
+	std::vector<TSqlParser::Aggregate_windowed_functionContext *> aggs;
+	std::vector<TSqlParser::Ranking_windowed_functionContext *> ranks;
+	std::vector<TSqlParser::Analytic_windowed_functionContext *> analytics;
+
+	merge_collect(qs->columns, aggs);
+	merge_collect(qs->columns, ranks);
+	merge_collect(qs->columns, analytics);
+	if (!qs->group_by_item().empty() || qs->having || qs->DISTINCT() || !aggs.empty() || !ranks.empty() || !analytics.empty() || qs->GROUP())
+	{
+		/* error 4403 */
+		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+									  "Cannot update the view or function because it contains aggregates, or a DISTINCT or GROUP BY clause, or PIVOT or UNPIVOT operator.", getLineAndPos(cte));
+	}
+	if (qs->into)
+		throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "A common table expression cannot have an INTO clause.", getLineAndPos(cte));
+	if (!qs->from)
+		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "Cannot update a common table expression that has no FROM clause.", getLineAndPos(cte));
+	if (qs->from->table_source_item().size() != 1)
+		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "MERGE into a common table expression with a comma join is not supported in Babelfish.", getLineAndPos(qs->from));
+
+	merge_cte_leaves(qs->from->table_source_item(0), *m, ctes);
+	for (size_t i = 0; i < m->leaves.size(); i++)
+		if (m->leaves[i].is_cte)
+			merge_cte_analyze(m->leaves[i].name_lc, ctes, defs, depth + 1);
+
+	/* the columns of the CTE */
+	for (auto el : qs->columns->selectElement)
+	{
+		if (el->asterisk())
+		{
+			auto tn = el->asterisk()->table_name();
+
+			m->star_q.push_back(tn ? merge_id_lc(tn->table) : std::string());
+			continue;
+		}
+		auto ee = el->expression_elem();
+
+		if (!ee || el->LOCAL_ID())
+			throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "A variable assignment in a common table expression that is the target of MERGE is not supported.", getLineAndPos(el));
+
+		MergeCteCol col;
+		TSqlParser::ExpressionContext *ex = ee->expressionAs ? ee->expressionAs : ee->leftAssignment;
+		std::vector<TSqlParser::Full_column_nameContext *> fcs;
+
+		col.plain = false;
+		col.src = nullptr;
+		merge_collect(ex, fcs);
+		if (fcs.size() == 1 && ::getFullText(fcs[0]) == ::getFullText(ex) && fcs[0]->column_name && !fcs[0]->schema && !fcs[0]->server)
+		{
+			col.plain = true;
+			col.src = fcs[0]->column_name;
+			col.src_lc = merge_id_lc(fcs[0]->column_name);
+			col.q_lc = fcs[0]->tablename ? merge_id_lc(fcs[0]->tablename) : std::string();
+		}
+		if (ee->leftAlias)
+			col.name_lc = merge_lc(stripQuoteFromId(::getFullText(ee->leftAlias)));
+		else if (ee->as_column_alias())
+			col.name_lc = merge_lc(stripQuoteFromId(::getFullText(ee->as_column_alias()->column_alias())));
+		else if (col.plain)
+			col.name_lc = col.src_lc;
+		m->cols.push_back(col);
+	}
+
+	/* WITH t(a, b) AS (...) renames the columns by position */
+	if (cte->columns)
+	{
+		auto names = cte->columns->col;
+
+		if (!m->star_q.empty() || names.size() != m->cols.size())
+			throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+										  "MERGE into a common table expression with a column list and a * in its query is not supported in Babelfish.", getLineAndPos(cte));
+		for (size_t i = 0; i < names.size(); i++)
+			m->cols[i].name_lc = merge_id_lc(names[i]->id());
+	}
+	return m;
+}
+
+/* Find the column of a table that a column of a CTE is, following CTEs that read other CTEs. */
+static bool
+merge_cte_resolve(MergeCteModel *m, const std::string &col_lc, TSqlParser::IdContext *col_id, std::map<std::string, MergeCteModel *> &ctes, MergeCteRes &out, std::vector<std::pair<MergeCteModel *, int> > path)
+{
+	const MergeCteCol *c = nullptr;
+
+	for (auto &x : m->cols)
+		if (x.name_lc == col_lc)
+			c = &x;
+
+	int			leaf = -1;
+	std::string next_lc;
+	TSqlParser::IdContext *next_id = col_id;
+
+	if (c)
+	{
+		if (!c->plain)
+		{
+			out.m = m;
+			out.plain = false;
+			return true;
+		}
+		next_lc = c->src_lc;
+		next_id = c->src;
+		if (c->q_lc.empty())
+		{
+			if (m->leaves.size() != 1)
+				throw PGErrorWrapperException(ERROR, ERRCODE_AMBIGUOUS_COLUMN, format_errmsg("Ambiguous column name '%s'.", col_lc.c_str()), 0, 0);
+			leaf = 0;
+		}
+		else
+			for (size_t i = 0; i < m->leaves.size(); i++)
+				if (m->leaves[i].alias_lc == c->q_lc || (m->leaves[i].alias_lc.empty() && m->leaves[i].name_lc == c->q_lc))
+					leaf = (int) i;
+	}
+	else
+	{
+		/* a column that comes from a * */
+		if (m->star_q.empty())
+			throw PGErrorWrapperException(ERROR, ERRCODE_UNDEFINED_COLUMN, format_errmsg("Invalid column name '%s'.", col_lc.c_str()), 0, 0);
+		next_lc = col_lc;
+		for (auto &q : m->star_q)
+		{
+			if (q.empty())
+			{
+				if (m->leaves.size() != 1)
+					throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+												  format_errmsg("MERGE into a common table expression that selects * from several tables cannot tell which table column '%s' belongs to. List the columns.", col_lc.c_str()), 0, 0);
+				leaf = 0;
+			}
+			else
+				for (size_t i = 0; i < m->leaves.size(); i++)
+					if (m->leaves[i].alias_lc == q || (m->leaves[i].alias_lc.empty() && m->leaves[i].name_lc == q))
+						leaf = (int) i;
+			if (leaf >= 0 && m->star_q.size() > 1)
+				throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+											  format_errmsg("MERGE into a common table expression with several * in its query cannot tell which table column '%s' belongs to. List the columns.", col_lc.c_str()), 0, 0);
+		}
+	}
+	if (leaf < 0)
+		throw PGErrorWrapperException(ERROR, ERRCODE_UNDEFINED_COLUMN, format_errmsg("Invalid column name '%s'.", col_lc.c_str()), 0, 0);
+
+	path.push_back(std::make_pair(m, leaf));
+	if (m->leaves[leaf].is_cte)
+		return merge_cte_resolve(ctes.at(m->leaves[leaf].name_lc), next_lc, next_id, ctes, out, path);
+
+	out.m = m;
+	out.leaf = leaf;
+	out.plain = true;
+	out.col_text = next_id ? merge_id_text(next_id) : std::string();
+	out.path = path;
+	return true;
+}
+
+/* everything process_execsql_merge needs to know about a CTE target */
+struct MergeCteTarget
+{
+	std::map<std::string, MergeCteModel *> ctes;
+	std::map<std::string, TSqlParser::Common_table_expressionContext *> defs;
+	MergeCteModel *top;
+	std::string tq;				/* qualifier of the target in the statement, as written */
+	std::string tq_lc;
+	std::string sq;				/* qualifier of the source */
+	std::string sq_lc;
+	MergeCteRes base;			/* the table that is changed, and the path of CTEs to it */
+	bool		have_base;
+	std::set<std::string> cols_used;	/* columns of the target read after the ON condition, lower case */
+	std::map<std::string, TSqlParser::IdContext *> col_ids;
+};
+
+static std::string
+merge_src_qualifier(TSqlParser::Table_source_itemContext *item, std::string &lc_out)
+{
+	TSqlParser::IdContext *id = nullptr;
+
+	if (!item->as_table_alias().empty())
+		id = item->as_table_alias(0)->table_alias()->id();
+	else if (item->full_object_name())
+		id = item->full_object_name()->object_name;
+	if (id)
+	{
+		lc_out = merge_id_lc(id);
+		return merge_id_text(id);
+	}
+	if (item->local_id())
+	{
+		lc_out = merge_lc(::getFullText(item->local_id()));
+		return std::string("\"") + ::getFullText(item->local_id()) + "\"";
+	}
+	throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "Every table source of a MERGE into a common table expression must have an alias.", getLineAndPos(item));
+}
+
+static void
+merge_cte_note_base(MergeCteTarget &ct, MergeCteRes &r, ParserRuleContext *where)
+{
+	if (!r.plain)
+		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+									  "Update or insert of view or function failed because it contains a derived or constant field.", getLineAndPos(where));
+	if (ct.have_base)
+	{
+		if (ct.base.m != r.m || ct.base.leaf != r.leaf)
+			throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+										  "View or function is not updatable because the modification affects multiple base tables.", getLineAndPos(where));
+		return;
+	}
+	ct.base = r;
+	ct.have_base = true;
+}
+
+static const char *const merge_cte_unqualified_msg =
+	"A column of the target or the source of a MERGE into a common table expression must be qualified with the name or alias of its table in the WHEN and OUTPUT clauses.";
+
+/*
+ * References in the WHEN conditions, the SET expressions and the OUTPUT list:
+ * a column of the target becomes a column of the derived table, a column of
+ * the source is left alone, inserted.c and deleted.c name the base table's
+ * column.
+ */
+static void
+merge_cte_rewrite_refs(MergeCteTarget &ct, tree::ParseTree *part, bool output_list)
+{
+	std::vector<TSqlParser::Full_column_nameContext *> fcs;
+
+	merge_collect(part, fcs);
+	for (auto fc : fcs)
+	{
+		if (!fc->column_name || !fc->tablename)
+			throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, merge_cte_unqualified_msg, getLineAndPos(fc));
+		if (fc->schema || fc->server)
+			throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "A column with a schema qualifier is not supported in a MERGE into a common table expression.", getLineAndPos(fc));
+
+		std::string q = merge_id_lc(fc->tablename);
+		std::string c = merge_id_lc(fc->column_name);
+
+		if (q == ct.tq_lc)
+		{
+			ct.cols_used.insert(c);
+			ct.col_ids[c] = fc->column_name;
+			merge_replace(fc->getStart()->getStartIndex(), fc->getStop()->getStopIndex(), fc->getStart(),
+						  ct.sq + ".\"bbf_t__" + c + "\"");
+		}
+		else if (output_list && (q == "inserted" || q == "deleted"))
+		{
+			MergeCteRes r;
+
+			merge_cte_resolve(ct.top, c, fc->column_name, ct.ctes, r, std::vector<std::pair<MergeCteModel *, int> >());
+			if (!r.plain)
+				throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+											  "A column of a common table expression that is an expression cannot be referenced through inserted or deleted in the OUTPUT clause of MERGE.", getLineAndPos(fc));
+			merge_replace(fc->column_name->getStart()->getStartIndex(), fc->column_name->getStop()->getStopIndex(), fc->column_name->getStart(), r.col_text);
+		}
+		else if (q == ct.sq_lc)
+		{
+			/* a column of the source: the derived table has the same name and the same columns */
+		}
+		else
+			throw PGErrorWrapperException(ERROR, ERRCODE_UNDEFINED_COLUMN,
+										  format_errmsg("The multi-part identifier \"%s\" could not be bound.", ::getFullText(fc).c_str()), getLineAndPos(fc));
+	}
+}
+
+static MergeCteTarget *
+merge_cte_begin(TSqlParser::Merge_statementContext *mctx)
+{
+	MergeCteTarget *ct = new MergeCteTarget();
+	auto ddl = mctx->ddl_object();
+	TSqlParser::IdContext *tid = mctx->as_table_alias() ? mctx->as_table_alias()->table_alias()->id() : ddl->full_object_name()->object_name;
+
+	ct->have_base = false;
+	for (auto c : mctx->with_expression()->ctes)
+	{
+		ct->defs[merge_id_lc(c->expression_name)] = c;
+		ct->ctes[merge_id_lc(c->expression_name)] = nullptr;
+	}
+	ct->tq = merge_id_text(tid);
+	ct->tq_lc = merge_id_lc(tid);
+
+	if (!mctx->table_sources() || mctx->table_sources()->table_source_item().size() != 1)
+		throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "A MERGE statement takes exactly one table source in USING.", getLineAndPos(mctx));
+	ct->sq = merge_src_qualifier(mctx->table_sources()->table_source_item(0), ct->sq_lc);
+
+	ct->top = merge_cte_analyze(merge_id_lc(ddl->full_object_name()->object_name), ct->ctes, ct->defs, 0);
+	return ct;
+}
+
+/* Column of the base table that a column of the target CTE is, for SET and INSERT. */
+static std::string
+merge_cte_base_column(MergeCteTarget &ct, const std::string &name_lc, TSqlParser::IdContext *id, ParserRuleContext *where)
+{
+	MergeCteRes r;
+
+	merge_cte_resolve(ct.top, name_lc, id, ct.ctes, r, std::vector<std::pair<MergeCteModel *, int> >());
+	merge_cte_note_base(ct, r, where);
+	return r.col_text;
+}
+
+/* inserted.c, deleted.c, inserted.*, and the target's own columns in the OUTPUT list */
+static void
+merge_cte_rewrite_output_col(MergeCteTarget &ct, TSqlParser::Output_dml_list_elemContext *el)
+{
+	auto oc = el->output_column_name();
+	bool		ins_del = oc->DELETED() || oc->INSERTED();
+	std::string q = ins_del ? std::string(oc->INSERTED() ? "inserted" : "deleted") : std::string();
+	size_t		start = oc->getStart()->getStartIndex();
+	size_t		stop = oc->getStop()->getStopIndex();
+
+	if (!ins_del)
+	{
+		auto tn = oc->table_name();
+
+		if (tn->database || tn->schema)
+			throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "A column with a schema qualifier is not supported in a MERGE into a common table expression.", getLineAndPos(oc));
+		q = merge_id_lc(tn->table);
+		if (q == ct.sq_lc)
+			return;				/* a column of the source */
+		if (q != ct.tq_lc)
+			throw PGErrorWrapperException(ERROR, ERRCODE_UNDEFINED_COLUMN,
+										  format_errmsg("The multi-part identifier \"%s\" could not be bound.", ::getFullText(oc).c_str()), getLineAndPos(oc));
+		if (oc->STAR())
+			throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "target.* in the OUTPUT clause of a MERGE into a common table expression is not supported in Babelfish.", getLineAndPos(oc));
+
+		/* a column of the target as it was matched: carried by the derived table */
+		std::string c = merge_id_lc(oc->id());
+		std::string alias = el->as_column_alias() ? std::string() : " AS " + merge_id_text(oc->id());
+
+		ct.cols_used.insert(c);
+		ct.col_ids[c] = oc->id();
+		merge_replace(start, stop, oc->getStart(), ct.sq + ".\"bbf_t__" + c + "\"" + alias);
+		return;
+	}
+
+	if (oc->STAR())
+	{
+		if (ct.top->star_q.empty())
+		{
+			std::string list;
+
+			for (auto &c : ct.top->cols)
+			{
+				MergeCteRes r;
+
+				if (c.name_lc.empty())
+					throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "A column of a common table expression without a name cannot be returned by OUTPUT.", getLineAndPos(oc));
+				merge_cte_resolve(ct.top, c.name_lc, c.src, ct.ctes, r, std::vector<std::pair<MergeCteModel *, int> >());
+				if (!r.plain)
+					throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+												  "inserted.* or deleted.* in the OUTPUT clause of a MERGE into a common table expression with a computed column is not supported in Babelfish.", getLineAndPos(oc));
+				list += std::string(list.empty() ? "" : ", ") + q + "." + r.col_text + " AS \"" + c.name_lc + "\"";
+			}
+			merge_replace(start, stop, oc->getStart(), list);
+			return;
+		}
+
+		/* SELECT * FROM one table: the columns of the table, in its order */
+		bool		single = ct.top->cols.empty() && ct.top->star_q.size() == 1;
+
+		for (MergeCteModel *m = ct.top; single;)
+		{
+			if (m->leaves.size() != 1)
+				single = false;
+			else if (!m->leaves[0].is_cte)
+				break;
+			else
+				m = ct.ctes.at(m->leaves[0].name_lc);
+			if (single && (!m->cols.empty() || m->star_q.size() != 1))
+				single = false;
+		}
+		if (!single)
+			throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+										  "inserted.* or deleted.* in the OUTPUT clause of a MERGE into a common table expression that is not a plain SELECT * from one table is not supported in Babelfish. List the columns.", getLineAndPos(oc));
+		return;
+	}
+
+	MergeCteRes r;
+
+	merge_cte_resolve(ct.top, merge_id_lc(oc->id()), oc->id(), ct.ctes, r, std::vector<std::pair<MergeCteModel *, int> >());
+	if (!r.plain)
+		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+									  "A column of a common table expression that is an expression cannot be referenced through inserted or deleted in the OUTPUT clause of MERGE.", getLineAndPos(oc));
+
+	std::string text = q + "." + r.col_text;
+
+	/* the result column is named after the column of the CTE */
+	if (!el->as_column_alias())
+		text += " AS " + merge_id_text(oc->id());
+	merge_replace(start, stop, oc->getStart(), text);
+}
+
+/*
+ * The end of the translation: the table that is changed, the column that
+ * carries its ctid through the CTEs, the derived table that matches the
+ * target rows with the source rows, and the target of the PostgreSQL MERGE.
+ */
+static void
+merge_cte_finish(TSqlParser::Merge_statementContext *mctx, MergeCteTarget &ct, ParserRuleContext *baseCtx)
+{
+	auto ddl = mctx->ddl_object();
+
+	if (!ct.have_base)
+	{
+		/* nothing named a column (DELETE, or INSERT without a column list): the only table that there can be */
+		MergeCteModel *m = ct.top;
+		std::vector<std::pair<MergeCteModel *, int> > path;
+
+		for (;;)
+		{
+			if (m->leaves.size() != 1)
+				throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+											  "View or function is not updatable because the modification affects multiple base tables.", getLineAndPos(ddl));
+			path.push_back(std::make_pair(m, 0));
+			if (!m->leaves[0].is_cte)
+				break;
+			m = ct.ctes.at(m->leaves[0].name_lc);
+		}
+		ct.base.m = m;
+		ct.base.leaf = 0;
+		ct.base.path = path;
+		ct.have_base = true;
+	}
+
+	/* the ctid of the row of the base table goes through every CTE on the way */
+	for (auto &hop : ct.base.path)
+	{
+		MergeCteModel *m = hop.first;
+		MergeCteLeaf &leaf = m->leaves[hop.second];
+
+		if (m->ctid_added)
+			continue;
+		m->ctid_added = true;
+
+		/* a * over a CTE that carries bbf_ctid carries it on */
+		if (leaf.is_cte)
+		{
+			bool		star = false;
+
+			for (auto &q : m->star_q)
+				if (q.empty() || q == leaf.alias_lc || (leaf.alias_lc.empty() && q == leaf.name_lc))
+					star = true;
+			if (star)
+				continue;
+		}
+		merge_insert_at(m->qs->columns->getStop()->getStopIndex() + 1,
+						", " + leaf.qual + (leaf.is_cte ? ".bbf_ctid" : ".ctid") + " AS bbf_ctid", baseCtx);
+	}
+
+	/* the columns of the target that the WHEN and OUTPUT clauses read */
+	std::string tcols;
+
+	for (auto &c : ct.cols_used)
+		tcols += ct.tq + "." + merge_id_text(ct.col_ids.at(c)) + " AS \"bbf_t__" + c + "\", ";
+
+	auto items = mctx->table_sources()->table_source_item();
+	std::string base = merge_render(ct.base.m->leaves[ct.base.leaf].obj);
+	std::string cte_name = merge_id_text(ddl->full_object_name()->object_name);
+
+	merge_replace_tok(mctx->USING(),
+					  "USING ( SELECT " + ct.tq + ".bbf_ctid AS bbf_ctid, " + tcols + ct.sq + ".* FROM " + cte_name + " AS " + ct.tq +
+					  " FULL JOIN ( SELECT TRUE AS bbf_s_present, " + ct.sq + ".* FROM");
+	merge_insert_at(mctx->table_sources()->getStop()->getStopIndex() + 1, " ) AS " + ct.sq, baseCtx);
+	/* rows to insert first, the others in the order of the table: the order that the OUTPUT rows come in */
+	merge_insert_at(mctx->search_condition()->getStop()->getStopIndex() + 1,
+					" ORDER BY (" + ct.tq + ".bbf_ctid IS NOT NULL), " + ct.tq + ".bbf_ctid ) AS " + ct.sq + " ON bbf_b.ctid = " + ct.sq + ".bbf_ctid", baseCtx);
+
+	/* the target: the table that is changed, as bbf_b */
+	if (mctx->as_table_alias())
+	{
+		merge_replace(ddl->getStart()->getStartIndex(), ddl->getStop()->getStopIndex(), ddl->getStart(), base);
+		auto id = mctx->as_table_alias()->table_alias()->id();
+		merge_replace(id->getStart()->getStartIndex(), id->getStop()->getStopIndex(), id->getStart(), "bbf_b");
+	}
+	else
+		merge_replace(ddl->getStart()->getStartIndex(), ddl->getStop()->getStopIndex(), ddl->getStart(), base + " AS bbf_b");
+}
+
 static void
 process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_execsql *stmt, ParserRuleContext *baseCtx, bool nested)
 {
@@ -7733,6 +8386,7 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 	std::string target_name;		/* unqualified table name, lower-cased, unquoted */
 	bool		output_to_table = false;
 	TSqlParser::Output_clauseContext *oc = mctx->output_clause();
+	MergeCteTarget *ct = nullptr;	/* the target is a common table expression */
 
 	/* Error 10713: a MERGE must end with a semicolon (a bracket inside INSERT ... SELECT FROM (MERGE ...)) */
 	if (!mctx->final_char && !nested)
@@ -7744,24 +8398,6 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 	/* the target */
 	{
 		auto ddl = mctx->ddl_object();
-
-		/* WITH cte AS (...) MERGE cte ...: PostgreSQL cannot modify a CTE, so refuse instead of failing on a missing relation */
-		if (mctx->with_expression() && ddl->full_object_name() && !ddl->full_object_name()->schema)
-		{
-			std::string tn = stripQuoteFromId(ddl->full_object_name()->object_name);
-
-			std::transform(tn.begin(), tn.end(), tn.begin(), ::tolower);
-			for (auto cte : mctx->with_expression()->ctes)
-			{
-				std::string cn = stripQuoteFromId(cte->expression_name);
-
-				std::transform(cn.begin(), cn.end(), cn.begin(), ::tolower);
-				if (cn == tn)
-					throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
-												  "A common table expression as the target of MERGE is not supported in Babelfish. Merge into the underlying table instead.",
-												  getLineAndPos(ddl));
-			}
-		}
 
 		if (mctx->as_table_alias())
 		{
@@ -7792,6 +8428,16 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 		}
 		std::transform(target_name.begin(), target_name.end(), target_name.begin(), ::tolower);
 		std::transform(target_alias.begin(), target_alias.end(), target_alias.begin(), ::tolower);
+
+		/* WITH cte AS (...) MERGE cte ...: see the comment at MergeCteTarget */
+		if (mctx->with_expression() && ddl->full_object_name() && !ddl->full_object_name()->schema)
+		{
+			std::string tn = merge_id_lc(ddl->full_object_name()->object_name);
+
+			for (auto cte : mctx->with_expression()->ctes)
+				if (merge_id_lc(cte->expression_name) == tn)
+					ct = merge_cte_begin(mctx);
+		}
 
 		if (mctx->with_table_hints())
 		{
@@ -7825,6 +8471,55 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 	{
 		auto mm = wm->merge_matched();
 
+		if (ct)
+		{
+			bool		matched = !wm->NOT();
+			bool		by_source = wm->NOT() && wm->SOURCE();
+			auto		cond = wm->search_condition();
+
+			if (cond)
+				merge_cte_rewrite_refs(*ct, cond, false);
+
+			/*
+			 * The derived table has a row for every row of the CTE, with or
+			 * without a source row: the flag says which.
+			 */
+			if (matched)
+				merge_replace_tok(wm->MATCHED(), "MATCHED AND " + ct->sq + ".bbf_s_present IS NOT NULL");
+			else if (by_source)
+				merge_replace(wm->NOT()->getSymbol()->getStartIndex(), wm->SOURCE()->getSymbol()->getStopIndex(), wm->NOT()->getSymbol(),
+							  "MATCHED AND " + ct->sq + ".bbf_s_present IS NULL");
+			if (cond && (matched || by_source))
+			{
+				merge_replace_tok(wm->AND(), "AND (");
+				merge_insert_at(cond->getStop()->getStopIndex() + 1, ")", wm);
+			}
+
+			if (wm->merge_not_matched())
+			{
+				auto mnm = wm->merge_not_matched();
+
+				if (mnm->column_name_list())
+				{
+					for (auto sc : mnm->column_name_list()->col)
+						merge_replace(sc->getStart()->getStartIndex(), sc->getStop()->getStopIndex(), sc->getStart(), merge_cte_base_column(*ct, merge_id_lc(sc->id()), sc->id(), sc));
+				}
+				else if (mnm->INSERT() && ct->top->star_q.empty())
+				{
+					/* INSERT VALUES (..) gives a value to each column of the CTE: name them */
+					std::string list;
+
+					for (auto &c : ct->top->cols)
+					{
+						if (c.name_lc.empty())
+							throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "Update or insert of view or function failed because it contains a derived or constant field.", getLineAndPos(mnm));
+						list += std::string(list.empty() ? "" : ", ") + merge_cte_base_column(*ct, c.name_lc, c.src, mnm);
+					}
+					merge_replace_tok(mnm->INSERT(), "INSERT (" + list + ")");
+				}
+			}
+		}
+
 		if (!mm || mm->DELETE())
 			continue;
 
@@ -7834,6 +8529,7 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 
 			if (!col || e->LOCAL_ID() || !e->expression())
 				throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "Only assignments to columns of the target are supported in the UPDATE action of MERGE.", getLineAndPos(e));
+			std::string cte_col_text;		/* the column of the table that the SET changes, for a CTE target */
 			if (!col->column_name)
 				throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "Assignments to a column of a spatial or user-defined type member are not supported in the UPDATE action of MERGE.", getLineAndPos(e));
 
@@ -7848,7 +8544,15 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 												  format_errmsg("The column reference \"%s\" is not allowed because it refers to a base table that is not being modified in this statement.", ::getFullText(col).c_str()),
 												  getLineAndPos(col));
 				/* PostgreSQL takes a bare column name here */
-				merge_replace(col->getStart()->getStartIndex(), col->column_name->getStart()->getStartIndex() - 1, col->getStart(), "");
+				if (!ct)
+					merge_replace(col->getStart()->getStartIndex(), col->column_name->getStart()->getStartIndex() - 1, col->getStart(), "");
+			}
+			if (ct)
+			{
+				/* the column of the CTE is a column of the table by another name, or not a column at all */
+				cte_col_text = merge_cte_base_column(*ct, merge_id_lc(col->column_name), col->column_name, col);
+				merge_replace(col->getStart()->getStartIndex(), col->getStop()->getStopIndex(), col->getStart(), cte_col_text);
+				merge_cte_rewrite_refs(*ct, e->expression(), false);
 			}
 
 			if (e->assignment_operator())
@@ -7868,7 +8572,7 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 				else
 					throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "Unsupported assignment operator in MERGE.", getLineAndPos(e));
 
-				merge_replace_tok(anode, std::string("= ") + target_qualifier + "." + ::getFullText(col->column_name) + " " + rewrite_assign_operator(anode) + " (");
+				merge_replace_tok(anode, std::string("= ") + (ct ? std::string("bbf_b") : target_qualifier) + "." + (ct ? cte_col_text : ::getFullText(col->column_name)) + " " + rewrite_assign_operator(anode) + " (");
 				merge_insert_at(e->expression()->getStop()->getStopIndex() + 1, ")", e);
 			}
 		}
@@ -7885,6 +8589,11 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 
 		for (auto el : oc->output_dml_list_elem())
 		{
+			if (ct && el->output_column_name() && !el->output_column_name()->DOLLAR_ACTION())
+				merge_cte_rewrite_output_col(*ct, el);
+			else if (ct && el->expression())
+				merge_cte_rewrite_refs(*ct, el->expression(), true);
+
 			if (el->output_column_name() && el->output_column_name()->DOLLAR_ACTION())
 			{
 				/* merge_action() is text: T-SQL says nvarchar(10), and the column is named $action */
@@ -7907,6 +8616,9 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 		else if (!nested)
 			stmt->need_to_push_result = true;
 	}
+
+	if (ct)
+		merge_cte_finish(mctx, *ct, baseCtx);
 
 	/* the head: MERGE [TOP] [INTO] */
 	{
