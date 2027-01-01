@@ -4491,6 +4491,9 @@ storeOriginalQueryForBatchLevelStatement(TSqlParser::Batch_level_statementContex
 	{
 		startIndex = ctx->create_or_alter_procedure()->ALTER()->getSymbol()->getStartIndex();
 		endIndex = startIndex + 5;
+		/* CREATE OR ALTER: the whole of "CREATE OR ALTER" becomes CREATE */
+		if (ctx->create_or_alter_procedure()->CREATE())
+			startIndex = ctx->create_or_alter_procedure()->CREATE()->getSymbol()->getStartIndex();
 		originalQueryCopy.replace(startIndex, endIndex - startIndex, "CREATE");
 		return pstrdup(originalQueryCopy.c_str());
 	}
@@ -4498,6 +4501,9 @@ storeOriginalQueryForBatchLevelStatement(TSqlParser::Batch_level_statementContex
 	{
 		startIndex = ctx->create_or_alter_function()->ALTER()->getSymbol()->getStartIndex();
 		endIndex = startIndex + 5;
+		/* CREATE OR ALTER: the whole of "CREATE OR ALTER" becomes CREATE */
+		if (ctx->create_or_alter_function()->CREATE())
+			startIndex = ctx->create_or_alter_function()->CREATE()->getSymbol()->getStartIndex();
 		originalQueryCopy.replace(startIndex, endIndex - startIndex, "CREATE");
 		return pstrdup(originalQueryCopy.c_str());
 	}
