@@ -17,6 +17,7 @@ SELECT configuration_id, name,
        CASE WHEN configuration_id = 103 THEN CAST(NULL AS sql_variant) ELSE value_in_use END as value_in_use,
        description, is_dynamic, is_advanced
 FROM sys.configurations
+ORDER BY configuration_id
 GO
 
 CREATE FUNCTION sys_configurations_vu_prepare_f1()
@@ -37,6 +38,7 @@ CREATE PROC sys_configurations_vu_prepare_p2 AS
 SELECT CASE WHEN config = 103 THEN CAST(NULL AS sql_variant) ELSE value END as value,
        config, comment, status
 FROM sys.syscurconfigs
+ORDER BY config
 GO
 
 CREATE FUNCTION sys_configurations_vu_prepare_f2()
@@ -57,6 +59,7 @@ CREATE PROC sys_configurations_vu_prepare_p3 AS
 SELECT CASE WHEN config = 103 THEN CAST(NULL AS sql_variant) ELSE value END as value,
        config, comment, status
 FROM sys.sysconfigures
+ORDER BY config
 GO
 
 CREATE FUNCTION sys_configurations_vu_prepare_f3()

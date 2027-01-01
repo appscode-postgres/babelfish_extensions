@@ -1,4 +1,4 @@
-SELECT * FROM sys.configurations;
+SELECT * FROM sys.configurations ORDER BY configuration_id;
 GO
 
 -- Verify the sql variant of the all the rows in sys.configurations
@@ -15,38 +15,38 @@ WHERE
         SQL_VARIANT_PROPERTY(is_advanced, 'BaseType') != 'bit';
 GO
 
-SELECT * FROM sys.syscurconfigs;
+SELECT * FROM sys.syscurconfigs ORDER BY config;
 GO
 
 -- syscurconfigs should also exist in dbo schema
-select * from dbo.SySCuRConFIgS;
+select * from dbo.SySCuRConFIgS ORDER BY config;
 go
 
 CREATE DATABASE DB1;
 GO
 
 -- In case of cross-db, syscurconfigs should also exist in dbo schema
-SELECT * FROM db1.sys.SySCuRConFIgS;
+SELECT * FROM db1.sys.SySCuRConFIgS ORDER BY config;
 GO
 
-SELECT * FROM db1.dbo.SySCuRConFIgS;
+SELECT * FROM db1.dbo.SySCuRConFIgS ORDER BY config;
 GO
 
-SELECT * FROM sys.sysconfigures;
+SELECT * FROM sys.sysconfigures ORDER BY config;
 GO
 
 -- sysconfigures should also exist in dbo schema
-select * from dbo.SySConFIGuReS;
+select * from dbo.SySConFIGuReS ORDER BY config;
 go
 
 -- In case of cross-db, sysconfigures should also exist in dbo schema
-SELECT * FROM db1.sys.SySConFIGuReS;
+SELECT * FROM db1.sys.SySConFIGuReS ORDER BY config;
 GO
 
-SELECT * FROM db1.dbo.SySConFIGuReS;
+SELECT * FROM db1.dbo.SySConFIGuReS ORDER BY config;
 GO
 
-SELECT * FROM sys.babelfish_configurations;
+SELECT * FROM sys.babelfish_configurations ORDER BY configuration_id;
 GO
 
 INSERT INTO sys.babelfish_configurations
@@ -78,27 +78,27 @@ CREATE DATABASE DB1 COLLATE BBF_Unicode_CP1_CI_AI;
 GO
 
 -- In case of cross-db, syscurconfigs should also exist in dbo schema
-SELECT * FROM db1.sys.SySCuRConFIgS;
+SELECT * FROM db1.sys.SySCuRConFIgS ORDER BY config;
 GO
 
-SELECT * FROM db1.dbo.SySCuRConFIgS;
+SELECT * FROM db1.dbo.SySCuRConFIgS ORDER BY config;
 GO
 
-SELECT * FROM sys.sysconfigures;
+SELECT * FROM sys.sysconfigures ORDER BY config;
 GO
 
 -- sysconfigures should also exist in dbo schema
-select * from dbo.SySConFIGuReS;
+select * from dbo.SySConFIGuReS ORDER BY config;
 go
 
 -- In case of cross-db, sysconfigures should also exist in dbo schema
-SELECT * FROM db1.sys.SySConFIGuReS;
+SELECT * FROM db1.sys.SySConFIGuReS ORDER BY config;
 GO
 
-SELECT * FROM db1.dbo.SySConFIGuReS;
+SELECT * FROM db1.dbo.SySConFIGuReS ORDER BY config;
 GO
 
-SELECT * FROM sys.babelfish_configurations;
+SELECT * FROM sys.babelfish_configurations ORDER BY configuration_id;
 GO
 
 INSERT INTO sys.babelfish_configurations

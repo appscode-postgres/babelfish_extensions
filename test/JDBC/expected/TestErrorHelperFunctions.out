@@ -210,6 +210,14 @@ XX000#!#The table-valued parameter "%s" must be declared with the READONLY optio
 22008#!#Adding a value to a '%s' column caused an overflow.#!##!#517
 42P01#!#FOR JSON AUTO requires at least one table for generating JSON objects. Use FOR JSON PATH or add a FROM clause with a table name.#!##!#13600
 42P01#!#sub-select and values for json auto are not currently supported.#!##!#13600
+3D000#!#User does not have permission to alter database '%s', the database does not exist, or the database is not in a state that allows access checks.#!##!#5011
+22023#!#Valid values of the database compatibility level are %s.#!##!#15048
+42704#!#The configuration option '%s' does not exist, or it may be an advanced option.#!##!#15123
+42P08#!#The configuration option '%s' is not unique.#!##!#15124
+22023#!#'%d' is not a valid value for configuration option '%s'.#!##!#15129
+42501#!#You do not have permission to run the RECONFIGURE statement.#!##!#5812
+25001#!#CONFIG statement cannot be used inside a user transaction.#!##!#574
+25001#!#The procedure 'sys.sp_configure' cannot be executed within a transaction.#!##!#15002
 ~~END~~
 
 
