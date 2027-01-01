@@ -34,7 +34,9 @@
 #include "catalog/pg_depend.h"
 #include "catalog/pg_language.h"
 #include "catalog/pg_proc.h"
+#include "catalog/pg_class.h"
 #include "catalog/pg_type.h"
+#include "utils/array.h"
 #include "catalog/pg_default_acl.h"
 #include "catalog/pg_shdepend.h"
 #include "commands/createas.h"
@@ -385,6 +387,50 @@ bbf_rename_table_indexes(RenameStmt *stmt, bool from_psql)
 		if (cur == NULL)
 			continue;
 		curlen = strlen(cur);
+		{
+			/* the original index name is kept as a reloption, even for names that were truncated */
+			Relation	irel = relation_open(indexoid, AccessShareLock);
+			char	   *orig = NULL;
+
+			if (irel->rd_options != NULL || irel->rd_rel->relkind == RELKIND_INDEX)
+			{
+				HeapTuple	ctup = SearchSysCache1(RELOID, ObjectIdGetDatum(indexoid));
+				bool		isnull;
+				Datum		d = ctup ? SysCacheGetAttr(RELOID, ctup, Anum_pg_class_reloptions, &isnull) : (Datum) 0;
+
+				if (ctup && !isnull)
+				{
+					Datum	   *opts;
+					int			nopts;
+
+					deconstruct_array_builtin(DatumGetArrayTypeP(d), TEXTOID, &opts, NULL, &nopts);
+					for (int o = 0; o < nopts; o++)
+					{
+						char	   *str = TextDatumGetCString(opts[o]);
+
+						if (strncmp(str, "bbf_original_rel_name=", 22) == 0)
+							orig = pstrdup(str + 22);
+					}
+				}
+				if (ctup)
+					ReleaseSysCache(ctup);
+			}
+			relation_close(irel, AccessShareLock);
+			if (orig != NULL)
+			{
+				char	   *new_name;
+
+				/* names are hashed in lower case, see the index name construction in tsqlIface.cpp */
+				for (char *q = orig; *q; q++)
+					*q = pg_tolower((unsigned char) *q);
+				new_name = construct_unique_index_name(orig, stmt->newname);
+
+				if (strcmp(new_name, cur) != 0 &&
+					!OidIsValid(get_relname_relid(new_name, get_rel_namespace(indexoid))))
+					RenameRelationInternal(indexoid, new_name, true, true);
+				continue;
+			}
+		}
 		for (int l = 1; l < curlen; l++)
 		{
 			char	   *orig = pnstrdup(cur, l);
