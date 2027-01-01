@@ -1229,10 +1229,26 @@ typedef struct PLtsql_stmt_execsql
 	PLtsql_expr *count_expr;	/* SELECT ctid of the rows lock_expr has to lock */
 	bool		lock_volatile;	/* the rows come from a volatile expression
 								 * (NEWID, RAND): no snapshot can be shared */
+	PLtsql_expr *lock_set_expr;	/* the set of rows is evaluated once (count_expr)
+								 * and this locks exactly those ctids, given by
+								 * sys.bbf_locked_tids(); the statement is limited
+								 * to them, or NULL */
+	bool		lock_check_count;	/* the statement has to change as many rows as the lock step locked */
+	bool		lock_det;		/* the row set depends on the order a scan returns
+								 * rows in (TOP, and the statement cannot be
+								 * limited to the locked rows): scans do not
+								 * synchronize while the statement runs */
 } PLtsql_stmt_execsql;
 
 /* Stands for the procedure name in the text of an INSERT ... EXEC @name */
 #define INSERT_EXEC_NAME_MARK "\"@bbf_exec_name\""
+/* the rows that exec_lock_rows_first locked for the statement that runs now: sys.bbf_locked_tids() */
+typedef struct BbfLockedSet
+{
+	int			n;
+	ItemPointerData *tids;
+} BbfLockedSet;
+extern BbfLockedSet *bbf_locked_set;
 
 /*
  * SET statement to change EXPLAIN MODE

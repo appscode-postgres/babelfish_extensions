@@ -703,6 +703,21 @@ void PLtsql_expr_query_mutator::add(int antlr_pos, std::string orig_text, std::s
 			throw PGErrorWrapperException(ERROR, ERRCODE_INTERNAL_ERROR, "can't mutate an internal query. offset value is too large", 0, 0);
 	}
 
+	/*
+	 * Two insertions at one place both happen, in the order they came in: the
+	 * closing quote of an alias and what a rewrite puts after the select list
+	 * (the ctid column of a CTE that ends in "rn" without AS) must not drop one another.
+	 * The same text again is the same rewrite, done for the statement and for its part
+	 * (NULLS NOT DISTINCT of a UNIQUE constraint in the table of a function).
+	 */
+	auto		have = m.find(offset);
+
+	if (have != m.end() && have->second.first.empty() && orig_text.empty())
+	{
+		if (have->second.second != repl_text)
+			have->second.second += repl_text;
+		return;
+	}
 	m.emplace(std::make_pair(offset, std::make_pair(orig_text, repl_text)));
 }
 
@@ -7851,6 +7866,7 @@ struct MergeCteModel
 	std::vector<MergeCteCol> cols;
 	std::vector<std::string> star_q;	/* qualifier of each * in the list, empty for a bare one */
 	bool		ctid_added;
+	bool		has_rank;		/* ROW_NUMBER, RANK ... in the select list */
 };
 
 struct MergeCteRes
@@ -7861,6 +7877,9 @@ struct MergeCteRes
 	bool		plain;
 	std::vector<std::pair<MergeCteModel *, int> > path;	/* models from the target CTE down, and the leaf used in each */
 };
+
+/* UPDATE and DELETE of a CTE with a ranking function (delete duplicates) are allowed, MERGE into it is not */
+static bool merge_allow_ranks = false;
 
 static std::string
 merge_lc(const std::string &s)
@@ -8008,6 +8027,7 @@ merge_cte_analyze(const std::string &name_lc, std::map<std::string, MergeCteMode
 	m->name_lc = name_lc;
 	m->cte = cte;
 	m->ctid_added = false;
+	m->has_rank = false;
 	ctes[name_lc] = m;
 
 	auto sel = cte->cte_query;
@@ -8026,12 +8046,16 @@ merge_cte_analyze(const std::string &name_lc, std::map<std::string, MergeCteMode
 	merge_collect(qs->columns, aggs);
 	merge_collect(qs->columns, ranks);
 	merge_collect(qs->columns, analytics);
-	if (!qs->group_by_item().empty() || qs->having || qs->DISTINCT() || !aggs.empty() || !ranks.empty() || !analytics.empty() || qs->GROUP())
+	if (!qs->group_by_item().empty() || qs->having || qs->DISTINCT() || !aggs.empty() || !analytics.empty() || qs->GROUP())
 	{
 		/* error 4403 */
 		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
 									  "Cannot update the view or function because it contains aggregates, or a DISTINCT or GROUP BY clause, or PIVOT or UNPIVOT operator.", getLineAndPos(cte));
 	}
+	m->has_rank = !ranks.empty();
+	if (m->has_rank && !merge_allow_ranks)
+		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+									  "MERGE into a common table expression with a ranking function (ROW_NUMBER, RANK) is not supported in Babelfish. UPDATE and DELETE of it are.", getLineAndPos(cte));
 	if (qs->into)
 		throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "A common table expression cannot have an INTO clause.", getLineAndPos(cte));
 	if (!qs->from)
@@ -8568,23 +8592,152 @@ merge_cte_prepare(MergeCteTarget &ct, TSqlParser::Ddl_objectContext *ddl, Parser
 }
 
 /*
+ * Does a function that gives another value each time it is called (NEWID,
+ * RAND, NEXT VALUE FOR) occur in the parse tree? A function call is looked for
+ * in the tree, and not a word in the text: a column called "brand", "operand"
+ * or "random", or a string literal, is no function.
+ */
+static bool
+merge_has_volatile(tree::ParseTree *t)
+{
+	std::vector<TSqlParser::Function_callContext *> fcs;
+
+	merge_collect(t, fcs);
+	for (auto f : fcs)
+	{
+		if (f->NEXT())
+			return true;
+		if (f->func_proc_name_server_database_schema() && f->func_proc_name_server_database_schema()->procedure)
+		{
+			std::string n = merge_id_lc(f->func_proc_name_server_database_schema()->procedure);
+
+			if (n == "newid" || n == "newsequentialid" || n == "rand" || n == "crypt_gen_random")
+				return true;
+		}
+	}
+	return false;
+}
+
+/*
+ * Can the rows of a query depend on the order in which a scan returns them:
+ * TOP, OFFSET and ranking functions, at any depth? The scan of a table that is
+ * bigger than a quarter of shared_buffers starts where another scan is
+ * (synchronize_seqscans), so that order is not the same each time.
+ */
+static bool
+merge_has_order_dependence(tree::ParseTree *t)
+{
+	std::vector<TSqlParser::Top_clauseContext *> tops;
+	std::vector<TSqlParser::Order_by_clauseContext *> orders;
+	std::vector<TSqlParser::Ranking_windowed_functionContext *> ranks;
+
+	merge_collect(t, tops);
+	merge_collect(t, orders);
+	merge_collect(t, ranks);
+	for (auto o : orders)
+		if (o->OFFSET())
+			return true;
+	return !tops.empty() || !ranks.empty();
+}
+
+/*
  * The statements that lock the rows before MERGE, UPDATE and DELETE run (see
- * exec_lock_rows_first): the locking SELECT returns the ctid of each row it
- * locked, the other counts the rows it has to lock. A volatile function in
- * the text (NEWID, RAND) can give another set of rows each time it is
- * evaluated: no snapshot can be shared then.
+ * exec_lock_rows_first). The count query returns the ctids of the rows that
+ * the statement is going to change. The lock query locks them: those that the
+ * same condition finds (lock_expr), or, if limited, exactly those that the
+ * count query returned (lock_set_expr); the statement is then limited to them
+ * as well, and the set is evaluated once.
  */
 static void
-merge_set_lock(PLtsql_stmt_execsql *stmt, const std::string &with, const std::string &base, const std::string &sub)
+merge_set_lock(PLtsql_stmt_execsql *stmt, const std::string &with, const std::string &base, const std::string &sub, bool limited)
 {
-	stmt->lock_expr = makeTsqlExpr(with + " SELECT bbf_lk.ctid FROM " + base + " AS bbf_lk WHERE bbf_lk.ctid IN (" + sub + ") FOR UPDATE OF bbf_lk", false);
+	stmt->lock_expr = makeTsqlExpr(with + " SELECT bbf_lk.ctid FROM " + base + " AS bbf_lk WHERE bbf_lk.ctid IN (" + sub + ") ORDER BY bbf_lk.ctid FOR UPDATE OF bbf_lk", false);
 	stmt->count_expr = makeTsqlExpr(with + " SELECT DISTINCT bbf_k.bbf_ctid FROM (" + sub + ") AS bbf_k", false);
+	if (limited)
+		stmt->lock_set_expr = makeTsqlExpr("SELECT bbf_lk.ctid FROM " + base + " AS bbf_lk WHERE bbf_lk.ctid = ANY (sys.bbf_locked_tids()) ORDER BY bbf_lk.ctid FOR UPDATE OF bbf_lk", false);
+}
 
-	std::string lc = merge_lc(with + sub);
+/* How the statement is limited to the rows that were locked */
+typedef enum
+{
+	/*
+	 * The base table of the CTE is read through "ctid = ANY (locked ctids)".
+	 * TOP (n) over those rows, n or fewer, gives them all, and the WHERE
+	 * clauses have done their work when the rows were chosen: they are made
+	 * true, so that none of them (NEWID, GETDATE, a TOP in a subquery) can
+	 * give another answer now.
+	 */
+	MERGE_LIMIT_BASE,
 
-	stmt->lock_volatile = lc.find("newid") != std::string::npos || lc.find("rand") != std::string::npos ||
-		lc.find("crypt_gen_random") != std::string::npos || lc.find("nextval") != std::string::npos ||
-		lc.find("next value for") != std::string::npos;
+	/*
+	 * A ranking function: the rank of a row depends on the rows around it, so
+	 * the CTE has to read them all. It returns each row once whatever the
+	 * ranks are, and the condition on the locked ctids takes the place of the
+	 * WHERE clause of the statement.
+	 */
+	MERGE_LIMIT_RANK,
+
+	/*
+	 * A join (a row may be joined more than once), TOP PERCENT, OFFSET, a TOP
+	 * on top of a rank: the CTE is evaluated again, with the same snapshot and
+	 * with scans that do not synchronize, and the statement fails if it does
+	 * not find all of the rows that were locked.
+	 */
+	MERGE_LIMIT_CHECK
+} MergeLimit;
+
+/* after merge_cte_prepare, which finds the path to the base table */
+static MergeLimit
+merge_cte_limit_kind(MergeCteTarget &ct)
+{
+	bool		rank = false;
+	bool		top = false;
+
+	for (auto &hop : ct.base.path)
+	{
+		MergeCteModel *m = hop.first;
+		std::vector<TSqlParser::Order_by_clauseContext *> orders;
+		bool		offset = false;
+
+		merge_collect(m->cte->cte_query, orders);
+		for (auto o : orders)
+			if (o->OFFSET())
+				offset = true;
+		if (m->leaves.size() != 1 || offset || (m->qs->top && m->qs->top->top_percent()))
+			return MERGE_LIMIT_CHECK;
+		if (m->qs->top)
+			top = true;
+		if (m->has_rank)
+			rank = true;
+	}
+	if (!rank)
+		return MERGE_LIMIT_BASE;
+	return (top || ct.base.path.size() > 1) ? MERGE_LIMIT_CHECK : MERGE_LIMIT_RANK;
+}
+
+/*
+ * MERGE_LIMIT_BASE. To be called when the text of the lock queries has been
+ * rendered: the limit belongs to the statement only.
+ */
+static void
+merge_cte_limit_base(MergeCteTarget &ct, ParserRuleContext *baseCtx)
+{
+	for (size_t i = 0; i < ct.base.path.size(); i++)
+	{
+		MergeCteModel *m = ct.base.path[i].first;
+		auto		qs = m->qs;
+		std::string cond;
+
+		if (i + 1 == ct.base.path.size())
+			cond = m->leaves[ct.base.path[i].second].qual + ".ctid = ANY (sys.bbf_locked_tids())";
+		if (qs->where)
+		{
+			merge_replace_tok(qs->WHERE(), "WHERE ((");
+			merge_insert_at(qs->where->getStop()->getStopIndex() + 1, ") OR 1=1)" + (cond.empty() ? cond : " AND " + cond), baseCtx);
+		}
+		else if (!cond.empty())
+			merge_insert_at(qs->from->getStop()->getStopIndex() + 1, " WHERE " + cond + " ", baseCtx);
+	}
 }
 
 static void
@@ -8617,10 +8770,30 @@ merge_cte_finish(TSqlParser::Merge_statementContext *mctx, MergeCteTarget &ct, P
 		for (auto wm : mctx->when_matches())
 			if (wm->NOT() && wm->SOURCE())
 				by_source = true;
+
+		/*
+		 * The source and the ON condition are evaluated again by the statement.
+		 * It is limited to the locked rows when they give the same rows then:
+		 * a source row whose match was not locked would be inserted.
+		 */
+		bool		cte_volatile = merge_has_volatile(mctx->with_expression());
+		bool		cte_order = merge_has_order_dependence(mctx->with_expression());
+		bool		src_volatile = merge_has_volatile(mctx->table_sources()) || merge_has_volatile(mctx->search_condition());
+		bool		src_order = merge_has_order_dependence(mctx->table_sources()) || merge_has_order_dependence(mctx->search_condition());
+		bool		limited = (cte_volatile || cte_order) && !src_volatile && !src_order && merge_cte_limit_kind(ct) == MERGE_LIMIT_BASE;
+
 		merge_set_lock(stmt, mctx->with_expression() ? merge_render_sql(mctx->with_expression()) : std::string(), base,
 					   "SELECT " + ct.tq + ".bbf_ctid FROM " + cte_name + " AS " + ct.tq + (by_source ? " LEFT JOIN" : " JOIN") +
 					   " ( SELECT TRUE AS bbf_s_present, " + ct.sq + ".* FROM " + merge_render_sql(mctx->table_sources()) +
-					   " ) AS " + ct.sq + " ON " + merge_render_sql(mctx->search_condition()));
+					   " ) AS " + ct.sq + " ON " + merge_render_sql(mctx->search_condition()),
+					   limited);
+		if (limited)
+			merge_cte_limit_base(ct, baseCtx);
+		else
+		{
+			stmt->lock_volatile = cte_volatile || src_volatile;
+			stmt->lock_det = cte_order || src_order;
+		}
 	}
 
 	merge_replace_tok(mctx->USING(),
@@ -8741,7 +8914,19 @@ process_execsql_cte_dml(ParserRuleContext *dml, PLtsql_stmt_execsql *stmt, Parse
 		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
 									  format_errmsg("%s of a common table expression with TOP, a FROM clause or WHERE CURRENT OF is not supported in Babelfish. Put the TOP and the joins in the common table expression.", verb), getLineAndPos(dml));
 
-	std::unique_ptr<MergeCteTarget> ct_owner = merge_cte_begin_dml(we, ddl, ddl->full_object_name()->object_name);
+	std::unique_ptr<MergeCteTarget> ct_owner;
+
+	merge_allow_ranks = true;
+	try
+	{
+		ct_owner = merge_cte_begin_dml(we, ddl, ddl->full_object_name()->object_name);
+	}
+	catch (...)
+	{
+		merge_allow_ranks = false;
+		throw;
+	}
+	merge_allow_ranks = false;
 	MergeCteTarget *ct = ct_owner.get();
 
 	/* a CTE with the name of a table that it reads: the table being updated gets an alias of its own (bbf_b) */
@@ -8820,6 +9005,24 @@ process_execsql_cte_dml(ParserRuleContext *dml, PLtsql_stmt_execsql *stmt, Parse
 	 */
 	std::string tref = same_name ? std::string("bbf_b") : merge_id_text(ct->base.m->leaves[ct->base.leaf].obj->object_name);
 	std::string join = tref + ".ctid = " + ct->tq + ".bbf_ctid AND sys.bbf_tid_current(" + tref + ".ctid, " + ct->tq + ".bbf_ctid)";
+	MergeLimit	limit = merge_cte_limit_kind(*ct);
+	bool		is_volatile = false;	/* something the limit cannot make up for */
+	bool		order = merge_has_order_dependence(we) || merge_has_order_dependence(where);
+
+	if (limit == MERGE_LIMIT_RANK)
+		is_volatile = merge_has_volatile(ct->base.m->qs->where);
+	else if (limit == MERGE_LIMIT_CHECK)
+		is_volatile = merge_has_volatile(we) || merge_has_volatile(where);
+	if (limit != MERGE_LIMIT_BASE && !is_volatile)
+	{
+		join += " AND sys.bbf_tid_locked(" + ct->tq + ".bbf_ctid)";
+		stmt->lock_det = order;
+	}
+	stmt->lock_volatile = is_volatile;
+	stmt->lock_check_count = !is_volatile;
+
+	/* the WHERE clause has chosen the rows, see MergeLimit */
+	bool		where_done = !is_volatile && limit != MERGE_LIMIT_CHECK;
 
 	merge_replace(ddl->getStart()->getStartIndex(), ddl->getStop()->getStopIndex(), ddl->getStart(), same_name ? base + " AS bbf_b" : base);
 
@@ -8828,15 +9031,18 @@ process_execsql_cte_dml(ParserRuleContext *dml, PLtsql_stmt_execsql *stmt, Parse
 	{
 		merge_insert_at(last->getStop()->getStopIndex() + 1, " FROM " + ct->tq + " ", baseCtx);
 		merge_cte_dml_refs(*ct, where, false);
-		merge_replace_tok(where_tok, "WHERE " + join + " AND (");
-		merge_insert_at(where->getStop()->getStopIndex() + 1, ")", baseCtx);
+		merge_replace_tok(where_tok, "WHERE " + join + (where_done ? " AND ((" : " AND ("));
+		merge_insert_at(where->getStop()->getStopIndex() + 1, where_done ? ") OR 1=1)" : ")", baseCtx);
 	}
 	else
 		merge_insert_at(last->getStop()->getStopIndex() + 1, " FROM " + ct->tq + " WHERE " + join + " ", baseCtx);
 
 	/* the rows are locked first: see merge_cte_finish */
 	merge_set_lock(stmt, merge_render_sql(we), base,
-				   "SELECT bbf_ctid FROM " + ct->tq + (where ? " WHERE " + merge_render_sql(where) : std::string()));
+				   "SELECT bbf_ctid FROM " + ct->tq + (where ? " WHERE " + merge_render_sql(where) : std::string()),
+				   !is_volatile);
+	if (limit == MERGE_LIMIT_BASE)
+		merge_cte_limit_base(*ct, baseCtx);
 }
 
 static void
@@ -9163,11 +9369,10 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 		std::string with = mctx->with_expression() ? merge_render_sql(mctx->with_expression()) : std::string();
 		std::string from = merge_render_sql(mctx->ddl_object()) + (mctx->as_table_alias() ? " " + merge_render_sql(mctx->as_table_alias()) : std::string()) +
 			" WHERE EXISTS (SELECT 1 FROM " + merge_render_sql(mctx->table_sources()) + " WHERE " + merge_render_sql(mctx->search_condition()) + ")";
-		std::string lc = merge_lc(with + from);
-
-		stmt->lock_expr = makeTsqlExpr(with + " SELECT " + target_qualifier + ".ctid FROM " + from + " FOR UPDATE OF " + target_qualifier, false);
+		stmt->lock_expr = makeTsqlExpr(with + " SELECT " + target_qualifier + ".ctid FROM " + from + " ORDER BY " + target_qualifier + ".ctid FOR UPDATE OF " + target_qualifier, false);
 		stmt->count_expr = makeTsqlExpr(with + " SELECT " + target_qualifier + ".ctid FROM " + from, false);
-		stmt->lock_volatile = lc.find("newid") != std::string::npos || lc.find("rand") != std::string::npos;
+		stmt->lock_volatile = merge_has_volatile(mctx->with_expression()) || merge_has_volatile(mctx->table_sources()) || merge_has_volatile(mctx->search_condition());
+		stmt->lock_det = merge_has_order_dependence(mctx->with_expression()) || merge_has_order_dependence(mctx->table_sources()) || merge_has_order_dependence(mctx->search_condition());
 	}
 
 	/* the head: MERGE [TOP] [INTO] */
