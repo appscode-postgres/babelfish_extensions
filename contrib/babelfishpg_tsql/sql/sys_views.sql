@@ -409,8 +409,9 @@ $$ LANGUAGE plpgsql IMMUTABLE STRICT;
 create or replace view sys.all_columns as
 select CAST(c.oid as int) as object_id
   /* SQL Server keeps the case the column was created with; the original name is an attoption (bbf_original_name), Id must not come back as id */
-  , CAST(COALESCE((SELECT pg_catalog.string_agg(CASE WHEN option LIKE 'bbf_original_name=%' THEN substring(option, 19) ELSE NULL END, ',')
-                        FROM pg_catalog.unnest(a.attoptions) AS option), a.attname) as sys.sysname) as name
+  /* the original name is nearly always the first attoption, so the subquery is the slow path */
+  , CAST(CASE WHEN a.attoptions IS NULL THEN a.attname WHEN a.attoptions[1] LIKE 'bbf_original_name=%' THEN substring(a.attoptions[1], 19) ELSE COALESCE((SELECT pg_catalog.string_agg(CASE WHEN option LIKE 'bbf_original_name=%' THEN substring(option, 19) ELSE NULL END, ',')
+                        FROM pg_catalog.unnest(a.attoptions) AS option), a.attname) END as sys.sysname) as name
   , CAST(a.attnum as int) as column_id
   , CAST(t.oid as int) as system_type_id
   , CAST(t.oid as int) as user_type_id
@@ -511,8 +512,8 @@ $$
 BEGIN
 	RETURN QUERY
 		SELECT CAST(c.oid AS int),
-			CAST(COALESCE((SELECT pg_catalog.string_agg(CASE WHEN option LIKE 'bbf_original_name=%' THEN substring(option, 19) ELSE NULL END, ',')
-                        FROM pg_catalog.unnest(a.attoptions) AS option), a.attname) AS sys.sysname),
+			CAST(CASE WHEN a.attoptions IS NULL THEN a.attname WHEN a.attoptions[1] LIKE 'bbf_original_name=%' THEN substring(a.attoptions[1], 19) ELSE COALESCE((SELECT pg_catalog.string_agg(CASE WHEN option LIKE 'bbf_original_name=%' THEN substring(option, 19) ELSE NULL END, ',')
+                        FROM pg_catalog.unnest(a.attoptions) AS option), a.attname) END AS sys.sysname),
 			CAST(a.attnum AS int),
 			CASE 
 			WHEN tsql_type_name IS NOT NULL OR t.typbasetype = 0 THEN
@@ -829,43 +830,56 @@ AND has_sequence_privilege(pg_get_serial_sequence(quote_ident(ext.nspname)||'.'|
 GRANT SELECT ON sys.identity_columns TO PUBLIC;
 
 /*
- * Is this the clustered index of its table?  The statement decides: CLUSTERED
- * and NONCLUSTERED are kept as the bbf_clustered storage parameter (1 or 0).
+ * The clustered index of a table and the index ids (clustered 1, the others 2, 3, ...)
+ * for every index, computed with window functions over pg_index so that a
+ * filter on the table (indrelid) is pushed down into the windows and no
+ * function is called per index.  The statement decides (CLUSTERED and
+ * NONCLUSTERED are kept as the bbf_clustered storage parameter, 1 or 0).
  * Without either keyword a PRIMARY KEY is clustered, unless the table declares
- * another clustered index (or has a clustered columnstore index), and every
- * other index is not.  Only one index of a table is the clustered one.
+ * another clustered index or has a clustered columnstore index; every other
+ * index is not.  Only one explicitly clustered index of a table counts (the
+ * lowest oid); a clustered columnstore index always does.
  */
-CREATE OR REPLACE FUNCTION sys.babelfish_index_is_clustered(idx pg_catalog.oid)
-RETURNS pg_catalog.bool
-LANGUAGE sql STABLE PARALLEL SAFE STRICT AS
-$$
-  SELECT CASE
-    WHEN 'bbf_columnstore=clustered' = ANY(c.reloptions) THEN true
-    WHEN 'bbf_clustered=1' = ANY(c.reloptions) THEN
-      NOT EXISTS (SELECT 1 FROM pg_catalog.pg_index o JOIN pg_catalog.pg_class oc ON oc.oid = o.indexrelid
-                  WHERE o.indrelid = i.indrelid AND o.indexrelid < i.indexrelid
-                    AND ('bbf_clustered=1' = ANY(oc.reloptions) OR 'bbf_columnstore=clustered' = ANY(oc.reloptions)))
-    WHEN 'bbf_clustered=0' = ANY(c.reloptions) THEN false
-    ELSE i.indisprimary AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_index o JOIN pg_catalog.pg_class oc ON oc.oid = o.indexrelid
-                  WHERE o.indrelid = i.indrelid
-                    AND ('bbf_clustered=1' = ANY(oc.reloptions) OR 'bbf_columnstore=clustered' = ANY(oc.reloptions)))
-  END
-  FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid
-  WHERE i.indexrelid = idx
-$$;
-GRANT EXECUTE ON FUNCTION sys.babelfish_index_is_clustered(pg_catalog.oid) TO PUBLIC;
+CREATE OR REPLACE VIEW sys.babelfish_index_map AS
+-- The window orders by (indrelid, indexrelid). Only an index that says CLUSTERED or
+-- NONCLUSTERED (or is a columnstore index) has a storage parameter for it, so the
+-- explicit ones are found once in pg_class and joined to pg_index.
+WITH e AS MATERIALIZED (
+  SELECT rc.oid,
+         COALESCE('bbf_columnstore=clustered' = ANY(rc.reloptions), false) AS is_cs,
+         COALESCE('bbf_clustered=1' = ANY(rc.reloptions), false) AS is_cl,
+         COALESCE('bbf_clustered=0' = ANY(rc.reloptions), false) AS is_ncl
+  FROM pg_catalog.pg_class rc
+  WHERE rc.reloptions IS NOT NULL AND rc.relkind IN ('i', 'I')
+    AND rc.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1', 'bbf_clustered=0']
+)
+SELECT t.*,
+       CASE WHEN t.c THEN 1
+            ELSE 1 + row_number() OVER w - sum(t.c::int) OVER w
+       END AS index_id
+FROM (
+  SELECT i.*,
+         CASE
+           WHEN e.is_cs THEN true
+           WHEN e.is_cl THEN i.indexrelid::bigint = f.first_explicit
+           WHEN e.is_ncl THEN false
+           ELSE i.indisprimary AND f.first_explicit IS NULL
+         END AS c
+  FROM pg_catalog.pg_index i
+  LEFT JOIN e ON e.oid = i.indexrelid
+  LEFT JOIN (
+    SELECT x.indrelid, min(x.indexrelid::bigint) AS first_explicit
+    FROM pg_catalog.pg_index x
+    JOIN e xe ON xe.oid = x.indexrelid
+    WHERE xe.is_cl OR xe.is_cs
+    GROUP BY x.indrelid
+  ) f ON f.indrelid = i.indrelid
+) t
+WINDOW w AS (PARTITION BY t.indrelid ORDER BY t.indexrelid);
+GRANT SELECT ON sys.babelfish_index_map TO PUBLIC;
 
 create or replace view sys.indexes as
 -- Get all indexes from all system and user tables
-with index_id_map as MATERIALIZED(
-  select
-    indexrelid,
-    case
-      when c then 1
-      else 1+row_number() over(partition by indrelid, c order by indexrelid)
-    end as index_id
-  from (select indexrelid, indrelid, sys.babelfish_index_is_clustered(indexrelid) as c from pg_index) t
-)
 select
   cast(X.indrelid as int) as object_id
   , cast(
@@ -882,13 +896,13 @@ select
   , cast(case
       when 'bbf_columnstore=clustered' = any(I.reloptions) then 5
       when 'bbf_columnstore=nonclustered' = any(I.reloptions) then 6
-      when imap.index_id = 1 then 1
+      when X.index_id = 1 then 1
       else 2
     end as sys.tinyint) as type
   , cast(case
       when 'bbf_columnstore=clustered' = any(I.reloptions) then 'CLUSTERED COLUMNSTORE'
       when 'bbf_columnstore=nonclustered' = any(I.reloptions) then 'NONCLUSTERED COLUMNSTORE'
-      when imap.index_id = 1 then 'CLUSTERED'
+      when X.index_id = 1 then 'CLUSTERED'
       else 'NONCLUSTERED'
     end as sys.nvarchar(60)) as type_desc
   , cast(X.indisunique as sys.bit) as is_unique
@@ -910,9 +924,8 @@ select
   , cast(0 as sys.bit) as has_filter
   , cast(null as sys.nvarchar) as filter_definition
   , cast(0 as sys.bit) as auto_created
-  , cast(case when 'bbf_columnstore=clustered' = any(I.reloptions) then 1 else imap.index_id end as int) as index_id
-from pg_index X 
-inner join index_id_map imap on imap.indexrelid = X.indexrelid
+  , cast(case when 'bbf_columnstore=clustered' = any(I.reloptions) then 1 else X.index_id end as int) as index_id
+from sys.babelfish_index_map X
 inner join pg_class I on I.oid = X.indexrelid
 inner join pg_class ptbl on ptbl.oid = X.indrelid and ptbl.relispartition = false
 inner join pg_namespace nsp on nsp.oid = I.relnamespace
@@ -960,7 +973,7 @@ left join sys.babelfish_partition_depend pd on
 left join sys.babelfish_partition_scheme ps on (ps.partition_scheme_name = pd.partition_scheme_name and ps.dbid = sys.db_id())
 where (t.relkind = 'r' or t.relkind = 'p')
 /* a table with a clustered index is not a heap */
-and not exists (select 1 from pg_index ci where ci.indrelid = t.oid and sys.babelfish_index_is_clustered(ci.indexrelid))
+and not exists (select 1 from sys.babelfish_index_map ci where ci.indrelid = t.oid and ci.c)
 and t.relispartition = false
 -- filter to get all the objects that belong to sys or babelfish schemas
 and (nsp.nspname = 'sys' or ext.nspname is not null)
@@ -2235,19 +2248,10 @@ GRANT SELECT ON sys.endpoints TO PUBLIC;
 
 CREATE OR REPLACE VIEW sys.index_columns
 AS
-WITH index_id_map AS MATERIALIZED (
-  SELECT
-    indexrelid,
-    CASE
-      WHEN c THEN 1
-      ELSE 1+row_number() OVER(PARTITION BY indrelid, c ORDER BY indexrelid)
-    END AS index_id
-  FROM (SELECT indexrelid, indrelid, sys.babelfish_index_is_clustered(indexrelid) AS c FROM pg_index) t
-)
 SELECT
     CAST(i.indrelid AS INT) AS object_id,
     -- should match index_id of sys.indexes 
-    CAST(imap.index_id AS INT) AS index_id,
+    CAST(i.index_id AS INT) AS index_id,
     CAST(a.index_column_id AS INT) AS index_column_id,
     CAST(a.attnum AS INT) AS column_id,
     CAST(CASE
@@ -2261,8 +2265,7 @@ SELECT
         END AS SYS.BIT) AS is_descending_key,
     CAST((a.index_column_id > i.indnkeyatts) AS SYS.BIT) AS is_included_column
 FROM
-    pg_index i
-    INNER JOIN index_id_map imap ON imap.indexrelid = i.indexrelid
+    sys.babelfish_index_map i
     INNER JOIN pg_class c ON i.indrelid = c.oid and c.relispartition = false
     INNER JOIN pg_namespace nsp ON nsp.oid = c.relnamespace
     LEFT JOIN sys.babelfish_namespace_ext ext ON (nsp.nspname = ext.nspname AND ext.dbid = sys.db_id())
@@ -2281,7 +2284,7 @@ UNION ALL
 SELECT
     CAST(i.indrelid AS INT) AS object_id,
     -- should match index_id of sys.indexes
-    CAST(imap.index_id AS INT) AS index_id,
+    CAST(i.index_id AS INT) AS index_id,
     CAST(ARRAY_LENGTH(i.indkey, 1) + 1 AS INT) AS index_column_id,
     CAST(a.attnum AS INT) AS column_id, 
     CAST(0 AS SYS.TINYINT) AS key_ordinal,
@@ -2289,8 +2292,7 @@ SELECT
     CAST(0 AS SYS.BIT) AS is_descending_key,
     CAST(0 AS SYS.BIT) AS is_included_column
 FROM
-    pg_index i
-    INNER JOIN index_id_map imap ON imap.indexrelid = i.indexrelid
+    sys.babelfish_index_map i
     INNER JOIN pg_class tbl on tbl.oid = i.indrelid and tbl.relkind = 'p'
     INNER JOIN pg_namespace nsp on tbl.relnamespace = nsp.oid
     INNER JOIN sys.babelfish_namespace_ext ext on (nsp.nspname = ext.nspname and ext.dbid = sys.db_id())
@@ -3515,16 +3517,7 @@ GRANT SELECT ON sys.trigger_events TO PUBLIC;
 -- Note that: sys.partitions also list the entries for non-partitioned
 -- tables/indexes apart from partitioned tables/indexes
 CREATE OR REPLACE VIEW sys.partitions AS
-with index_id_map as MATERIALIZED(
-  select
-    t.*,
-    case
-      when t.c then 1
-      else 1+row_number() over(partition by t.indrelid, t.c order by t.indexrelid)
-    end as index_id
-  from (select pg_index.*, sys.babelfish_index_is_clustered(indexrelid) as c from pg_index) t
-),
-tt_internal as MATERIALIZED
+with tt_internal as MATERIALIZED
 (
   select * from sys.table_types_internal
 )
@@ -3549,13 +3542,15 @@ WHERE tt.typrelid is null
 AND t.relkind = 'r'
 AND t.relispartition = false
 AND has_table_privilege(t.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
+/* a table with a clustered index is not a heap: its rows are those of index 1 */
+AND NOT EXISTS (SELECT 1 FROM sys.babelfish_index_map ci WHERE ci.indrelid = t.oid AND ci.c)
 
 UNION ALL
 -- entries for non-partitioned indexes
 SELECT
   CAST(idx.indexrelid as sys.BIGINT) as partition_id,
   CAST(idx.indrelid as int) as object_id,
-  CAST(imap.index_id as int) as index_id,
+  CAST(idx.index_id as int) as index_id,
   CAST(1 as int) as partition_number,
   CAST(0 as sys.bigint) AS hobt_id,
   CAST(case when t.reltuples = -1 then 0 else t.reltuples end as sys.bigint) AS rows,
@@ -3564,8 +3559,7 @@ SELECT
   CAST('NONE' as sys.nvarchar(60)) as data_compression_desc,
   CAST(0 as sys.bit) as xml_compression,
   CAST('OFF' as sys.varchar(3)) as xml_compression_desc
-FROM pg_index idx
-INNER JOIN index_id_map imap on imap.indexrelid = idx.indexrelid
+FROM sys.babelfish_index_map idx
 INNER JOIN pg_class t on t.oid = idx.indrelid and t.relkind = 'r' and t.relispartition = false
 INNER JOIN pg_namespace nsp on t.relnamespace = nsp.oid
 INNER JOIN sys.babelfish_namespace_ext ext on (nsp.nspname = ext.nspname and ext.dbid = sys.db_id())
@@ -3591,13 +3585,14 @@ INNER JOIN pg_namespace nsp on ctbl.relnamespace = nsp.oid
 INNER JOIN sys.babelfish_namespace_ext ext on (nsp.nspname = ext.nspname and ext.dbid = sys.db_id())
 WHERE 
 has_table_privilege(ctbl.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
+AND NOT EXISTS (SELECT 1 FROM sys.babelfish_index_map ci WHERE ci.indrelid = pgi.inhparent AND ci.c)
 
 UNION ALL
 -- entries for partitions of partitioned indexes
 SELECT
   CAST(pgi.inhrelid as sys.BIGINT) as partition_id,
   CAST(pidx.indrelid as int) as object_id,
-  CAST(cidx.index_id as int) as index_id,
+  CAST(pidx.index_id as int) as index_id,
   CAST(row_number() over(partition by pgi.inhparent order by ctbl.relname) as int) as partition_number,
   CAST(0 as sys.bigint) AS hobt_id,
   CAST(case when ctbl.reltuples = -1 then 0 else ctbl.reltuples end as sys.bigint) AS rows,
@@ -3607,8 +3602,8 @@ SELECT
   CAST(0 as sys.bit) as xml_compression,
   CAST('OFF' as sys.varchar(3)) as xml_compression_desc
 FROM pg_inherits pgi
-INNER JOIN index_id_map cidx on cidx.indexrelid = pgi.inhrelid
-INNER JOIN index_id_map pidx on pidx.indexrelid = pgi.inhparent
+INNER JOIN pg_index cidx on cidx.indexrelid = pgi.inhrelid
+INNER JOIN sys.babelfish_index_map pidx on pidx.indexrelid = pgi.inhparent
 INNER JOIN pg_class ctbl on (ctbl.oid = cidx.indrelid and ctbl.relkind = 'r' and ctbl.relispartition)
 INNER JOIN pg_namespace nsp on ctbl.relnamespace = nsp.oid
 INNER JOIN sys.babelfish_namespace_ext ext on (nsp.nspname = ext.nspname and ext.dbid = sys.db_id())

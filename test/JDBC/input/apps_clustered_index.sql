@@ -35,5 +35,28 @@ WHERE object_id IN (OBJECT_ID('apps_ci_h2'), OBJECT_ID('apps_ci_h4')) ORDER BY 1
 GO
 EXEC sp_statistics 'apps_ci_h4'
 GO
+-- the rows of a table are those of its heap or of its clustered index, and not of both
+SELECT OBJECT_NAME(object_id), index_id, partition_number FROM sys.partitions
+WHERE object_id IN (OBJECT_ID('apps_ci_h1'), OBJECT_ID('apps_ci_h2'), OBJECT_ID('apps_ci_h4')) ORDER BY 1, 2
+GO
+CREATE PARTITION FUNCTION apps_ci_pf (int) AS RANGE RIGHT FOR VALUES (10, 20)
+GO
+CREATE PARTITION SCHEME apps_ci_ps AS PARTITION apps_ci_pf ALL TO ([PRIMARY])
+GO
+CREATE TABLE apps_ci_p1 (a int NOT NULL PRIMARY KEY, b int) ON apps_ci_ps (a)
+GO
+CREATE TABLE apps_ci_p2 (a int NOT NULL, b int) ON apps_ci_ps (a)
+GO
+CREATE INDEX apps_ci_ixp ON apps_ci_p1 (b)
+GO
+SELECT OBJECT_NAME(object_id), index_id, partition_number FROM sys.partitions
+WHERE object_id IN (OBJECT_ID('apps_ci_p1'), OBJECT_ID('apps_ci_p2')) ORDER BY 1, 2, 3
+GO
+DROP TABLE apps_ci_p1, apps_ci_p2
+GO
+DROP PARTITION SCHEME apps_ci_ps
+GO
+DROP PARTITION FUNCTION apps_ci_pf
+GO
 DROP TABLE apps_ci_h1, apps_ci_h2, apps_ci_h3, apps_ci_h4, apps_ci_h5, apps_ci_h6
 GO

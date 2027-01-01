@@ -1291,7 +1291,7 @@ CAST(COALESCE((SELECT pg_catalog.string_agg(CASE WHEN option LIKE 'bbf_original_
               CASE WHEN t8.oid > 0 THEN t6.relname
                    ELSE pg_catalog.SUBSTRING(t6.relname,1,LENGTH(t6.relname)-32-LENGTH(t1.relname)) END) AS sys.sysname) AS INDEX_NAME,
 CASE
-WHEN sys.babelfish_index_is_clustered(t5.indexrelid) THEN CAST(1 AS smallint)
+WHEN t9.c THEN CAST(1 AS smallint)
 ELSE CAST(3 AS smallint)
 END AS TYPE,
 CAST(seq + 1 AS smallint) AS SEQ_IN_INDEX,
@@ -1309,6 +1309,7 @@ FROM pg_catalog.pg_class t1
 	JOIN pg_catalog.pg_namespace nsp ON (t1.relnamespace = nsp.oid)
 	LEFT JOIN pg_catalog.pg_stats t7 ON (t1.relname = t7.tablename AND t7.schemaname = nsp.nspname)
 	LEFT JOIN pg_catalog.pg_constraint t8 ON t5.indexrelid = t8.conindid
+	JOIN sys.babelfish_index_map t9 ON t9.indexrelid = t5.indexrelid
     , generate_series(0,31) seq -- SQL server has max 32 columns per index
 WHERE CAST(t4."ORDINAL_POSITION" AS smallint) = ANY (t5.indkey)
     AND CAST(t4."ORDINAL_POSITION" AS smallint) = t5.indkey[seq];

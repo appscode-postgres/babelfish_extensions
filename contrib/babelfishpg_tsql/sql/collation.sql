@@ -10,7 +10,7 @@ GRANT SELECT ON sys.babelfish_helpcollation TO PUBLIC;
  * collation like Latin1_General_CS_AS, and applications such as Gitea look for
  * that exact spelling in fn_helpcollations().
  */
-create or replace function sys.babelfish_collation_display_name(IN collname pg_catalog.text)
+create or replace function sys.babelfish_collation_display_name_slow(IN collname pg_catalog.text)
 returns pg_catalog.text
 AS
 $$
@@ -20,6 +20,32 @@ $$
          from pg_catalog.regexp_split_to_table(collname, '_') with ordinality as x(t, ord))
 $$
 LANGUAGE SQL IMMUTABLE STRICT PARALLEL SAFE;
+
+/*
+ * The names every Babelfish database actually uses are spelled out, so the
+ * catalog views that call this once for every character column do not run the
+ * general case (a split and an aggregate, about 15 microseconds a call).
+ */
+create or replace function sys.babelfish_collation_display_name(IN collname pg_catalog.text)
+returns pg_catalog.text
+AS
+$$
+    select case collname
+      when 'bbf_unicode_cp1_ci_as' then 'BBF_Unicode_CP1_CI_AS'
+      when 'bbf_unicode_cp1_ci_ai' then 'BBF_Unicode_CP1_CI_AI'
+      when 'bbf_unicode_cp1_cs_as' then 'BBF_Unicode_CP1_CS_AS'
+      when 'bbf_unicode_general_ci_as' then 'BBF_Unicode_General_CI_AS'
+      when 'bbf_unicode_general_cs_as' then 'BBF_Unicode_General_CS_AS'
+      when 'sql_latin1_general_cp1_ci_as' then 'SQL_Latin1_General_CP1_CI_AS'
+      when 'sql_latin1_general_cp1_cs_as' then 'SQL_Latin1_General_CP1_CS_AS'
+      when 'latin1_general_ci_as' then 'Latin1_General_CI_AS'
+      when 'latin1_general_cs_as' then 'Latin1_General_CS_AS'
+      when 'latin1_general_ci_ai' then 'Latin1_General_CI_AI'
+      when 'latin1_general_bin2' then 'Latin1_General_BIN2'
+      else sys.babelfish_collation_display_name_slow(collname)
+    end
+$$
+LANGUAGE SQL IMMUTABLE PARALLEL SAFE;
 
 create or replace function sys.fn_helpcollations()
 returns table (Name sys.SYSNAME, Description sys.NVARCHAR(1000))
