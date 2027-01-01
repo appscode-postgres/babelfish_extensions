@@ -753,7 +753,8 @@ select
   , CAST(0 AS SYS.BIT) as is_merge_published
   , CAST(0 AS SYS.BIT) as is_distributor
   , CAST(0 AS SYS.BIT) as is_sync_with_backup
-  , CAST(NULL AS SYS.UNIQUEIDENTIFIER) as service_broker_guid
+  /* every SQL Server database has a service broker GUID; derive a stable one from the name, as there is no broker */
+  , CAST(pg_catalog.md5('service_broker:' || d.name) AS SYS.UNIQUEIDENTIFIER) as service_broker_guid
   , CAST(0 AS SYS.BIT) as is_broker_enabled
   , CAST(0 AS SYS.TINYINT) as log_reuse_wait
   , CAST('NOTHING' AS SYS.NVARCHAR(60)) as log_reuse_wait_desc
@@ -775,7 +776,7 @@ select
   , CAST('NONE' AS SYS.NVARCHAR(60)) as containment_desc
   , CAST(COALESCE((o.options ->> 'target_recovery_time')::INT, 0) AS INT) as target_recovery_time_in_seconds
   , CAST(0 AS INT) as delayed_durability
-  , CAST(NULL AS SYS.NVARCHAR(60)) as delayed_durability_desc
+  , CAST('DISABLED' AS SYS.NVARCHAR(60)) as delayed_durability_desc
   , CAST(0 AS SYS.BIT) as is_memory_optimized_elevate_to_snapshot_on
   , CAST(0 AS SYS.BIT) as is_federation_member
   , CAST(0 AS SYS.BIT) as is_remote_data_archive_enabled
