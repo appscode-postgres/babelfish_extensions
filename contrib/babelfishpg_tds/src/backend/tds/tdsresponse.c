@@ -119,6 +119,12 @@ static bool markErrorFlag = false;
 static TdsColumnMetaData *colMetaData = NULL;
 static List *relMetaDataInfoList = NULL;
 
+/*
+ * Holds colMetaData, relMetaDataInfoList and everything they point to, for the
+ * result set being described or sent.
+ */
+static MemoryContext rowDescContext = NULL;
+
 static Oid sys_vector_oid = InvalidOid;
 static Oid sys_sparsevec_oid = InvalidOid;
 static Oid sys_halfvec_oid = InvalidOid;
@@ -1177,11 +1183,19 @@ PrepareRowDescription(TupleDesc typeinfo, PlannedStmt *plannedstmt, List *target
 	SendPendingDone(true);
 
 	/*
-	 * The colMetaData is also used in the TdsPrintTup() callback below so we
-	 * place it into the memory context that will be reset once per TCOP main
-	 * loop iteration.
+	 * The colMetaData is also used in the TdsPrintTup() callback below, so it
+	 * has to live until the next result set is described.  Not in
+	 * MessageContext: one request can return any number of result sets, and
+	 * with the column names they added up to more than 1 kB each.
 	 */
-	oldContext = MemoryContextSwitchTo(MessageContext);
+	if (rowDescContext == NULL)
+		rowDescContext = AllocSetContextCreate(TopMemoryContext,
+											   "TDS result set metadata",
+											   ALLOCSET_DEFAULT_SIZES);
+	colMetaData = NULL;
+	MemoryContextReset(rowDescContext);
+
+	oldContext = MemoryContextSwitchTo(rowDescContext);
 	colMetaData = palloc0(sizeof(TdsColumnMetaData) * natts);
 
 	/*
@@ -1558,7 +1572,7 @@ PrepareRowDescription(TupleDesc typeinfo, PlannedStmt *plannedstmt, List *target
 	{
 		uint8		tableNum = 0;
 
-		oldContext = MemoryContextSwitchTo(MessageContext);
+		oldContext = MemoryContextSwitchTo(rowDescContext);
 		relMetaDataInfoList = NULL;
 
 		for (attno = 0; attno < natts; attno++)
