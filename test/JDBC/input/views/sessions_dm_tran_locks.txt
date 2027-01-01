@@ -1,0 +1,182 @@
+CREATE TABLE dmvl_k (id int PRIMARY KEY, v varchar(20))
+INSERT dmvl_k VALUES (1, 'a'), (2, 'b')
+CREATE TABLE dmvl_h (id int, v varchar(20))
+INSERT dmvl_h VALUES (1, 'a')
+CREATE LOGIN dmvl_login WITH PASSWORD = '12345678'
+GO
+CREATE USER dmvl_login FOR LOGIN dmvl_login
+GRANT SELECT, UPDATE ON dmvl_k TO dmvl_login
+GO
+CREATE VIEW dmvl_locks AS
+SELECT s.program_name AS session, l.resource_type, OBJECT_NAME(l.resource_associated_entity_id) AS object, l.request_mode, l.request_status, l.request_owner_type
+FROM sys.dm_tran_locks l JOIN sys.dm_exec_sessions s ON s.session_id = l.request_session_id
+WHERE s.program_name IN ('1', '2') AND l.resource_type <> 'DATABASE' AND l.resource_database_id = DB_ID()
+GO
+CREATE VIEW dmvl_waits AS
+SELECT r.status, r.command, b.program_name AS blocker, r.wait_type, r.last_wait_type,
+  REPLACE(REPLACE(LEFT(r.wait_resource, CHARINDEX(' (', r.wait_resource + ' (')), CONCAT(': ', DB_ID(), ':'), ': DB:'), CAST(ISNULL(w.resource_entity, 0) AS varchar(20)), 'ID') AS wait_resource,
+  t.text
+FROM sys.dm_exec_requests r
+JOIN sys.dm_exec_sessions s ON s.session_id = r.session_id AND s.program_name = '2'
+LEFT JOIN sys.dm_exec_sessions b ON b.session_id = r.blocking_session_id
+LEFT JOIN (SELECT request_session_id, MAX(resource_associated_entity_id) AS resource_entity FROM sys.dm_tran_locks WHERE request_status = 'WAIT' GROUP BY request_session_id) w ON w.request_session_id = r.session_id
+CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t
+GO
+CREATE VIEW dmvl_tasks AS
+SELECT b.program_name AS blocker, t.wait_type, LEFT(t.resource_description, CHARINDEX(' ', t.resource_description + ' ') - 1) AS kind,
+  SUBSTRING(t.resource_description, CHARINDEX('mode=', t.resource_description), CHARINDEX(' ', t.resource_description + ' ', CHARINDEX('mode=', t.resource_description)) - CHARINDEX('mode=', t.resource_description)) AS mode
+FROM sys.dm_os_waiting_tasks t JOIN sys.dm_exec_sessions s ON s.session_id = t.session_id AND s.program_name = '2'
+LEFT JOIN sys.dm_exec_sessions b ON b.session_id = t.blocking_session_id
+GO
+
+-- a row of a table with a primary key
+BEGIN TRAN
+UPDATE dmvl_k SET v = 'x' WHERE id = 1
+GO
+-- session 2 waits
+UPDATE dmvl_k SET v = 'y' WHERE id = 1
+GO
+-- session 1
+SELECT * FROM dmvl_waits
+SELECT * FROM dmvl_tasks
+SELECT * FROM dmvl_locks ORDER BY 1, 2, 3, 4, 5
+GO
+-- the usual joins
+SELECT OBJECT_NAME(p.object_id), l.request_mode, l.request_status FROM sys.dm_tran_locks l JOIN sys.partitions p ON p.hobt_id = l.resource_associated_entity_id
+WHERE l.resource_type = 'KEY' AND p.index_id = 1 ORDER BY 2, 3
+SELECT h.text FROM sys.dm_exec_requests r JOIN sys.dm_exec_connections c ON c.session_id = r.blocking_session_id CROSS APPLY sys.dm_exec_sql_text(c.most_recent_sql_handle) h WHERE r.blocking_session_id <> 0
+SELECT RTRIM(p.status), b.program_name, p.waittype, RTRIM(p.lastwaittype), LEFT(p.waitresource, 5), RTRIM(p.cmd), CASE WHEN p.waittime >= 0 THEN 'waittime' END FROM sys.sysprocesses p JOIN sys.dm_exec_sessions b ON b.session_id = p.blocked
+GO
+-- sp_lock, sp_who2
+DECLARE @s int = (SELECT session_id FROM sys.dm_exec_sessions WHERE program_name = '2')
+CREATE TABLE #l (spid int, dbid int, objid int, indid int, type nchar(4), resource nchar(32), mode nvarchar(8), status nvarchar(5))
+INSERT #l EXEC sp_lock @s
+SELECT OBJECT_NAME(objid), indid, type, mode, status FROM #l WHERE type <> 'DB' ORDER BY type
+CREATE TABLE #w (spid char(5), status varchar(30), login sysname, host sysname, blkby char(10), db sysname NULL, command varchar(32), cpu bigint, io bigint, lastbatch varchar(20), program sysname, spid2 char(5), requestid char(5))
+INSERT #w EXEC sp_who2
+SELECT status, CASE WHEN blkby = @@SPID THEN 'me' END, command, program, requestid, CASE WHEN lastbatch LIKE '[0-9][0-9]/[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]' THEN 'mm/dd hh:mm:ss' END FROM #w WHERE program = '2'
+GO
+EXEC sp_who2 'no such login'
+GO
+-- a login that is not a sysadmin sees only the own session
+-- session low dmvl_login
+BEGIN TRAN
+UPDATE dmvl_k SET v = 'l' WHERE id = 2
+SELECT COUNT(DISTINCT request_session_id), MAX(request_session_id) - @@SPID FROM sys.dm_tran_locks
+SELECT COUNT(*) FROM sys.dm_os_waiting_tasks
+ROLLBACK
+GO
+-- session 1
+ROLLBACK
+GO
+-- session 2 ends
+
+-- a row of a heap
+-- session 1
+BEGIN TRAN
+DELETE dmvl_h WHERE id = 1
+GO
+-- session 2 waits
+SELECT * FROM dmvl_h WITH (UPDLOCK) WHERE id = 1
+GO
+-- session 1
+SELECT * FROM dmvl_waits
+SELECT * FROM dmvl_tasks
+SELECT * FROM dmvl_locks ORDER BY 1, 2, 3, 4, 5
+ROLLBACK
+GO
+-- session 2 ends
+
+-- a table
+-- session 1
+BEGIN TRAN
+SELECT COUNT(*) FROM dmvl_h WITH (TABLOCKX)
+GO
+-- session 2 waits
+INSERT dmvl_h VALUES (3, 'c')
+GO
+-- session 1
+SELECT * FROM dmvl_waits
+SELECT * FROM dmvl_tasks
+SELECT * FROM dmvl_locks ORDER BY 1, 2, 3, 4, 5
+COMMIT
+GO
+-- session 2 ends
+
+-- the definition of a table
+-- session 1
+BEGIN TRAN
+UPDATE dmvl_h SET v = 'u'
+GO
+-- session 2 waits
+ALTER TABLE dmvl_h ADD w int
+GO
+-- session 1
+SELECT * FROM dmvl_waits
+SELECT * FROM dmvl_tasks
+COMMIT
+GO
+-- session 2 ends
+
+-- the keys that HOLDLOCK keeps
+-- session 1
+BEGIN TRAN
+SELECT COUNT(*) FROM dmvl_k WITH (UPDLOCK, HOLDLOCK) WHERE id = 7
+GO
+-- session 2 waits
+BEGIN TRAN
+SELECT COUNT(*) FROM dmvl_k WITH (UPDLOCK, HOLDLOCK) WHERE id = 7
+ROLLBACK
+GO
+-- session 1
+SELECT * FROM dmvl_waits
+SELECT * FROM dmvl_tasks
+SELECT * FROM dmvl_locks ORDER BY 1, 2, 3, 4, 5
+ROLLBACK
+GO
+-- session 2 ends
+
+-- sp_getapplock
+-- session 1
+BEGIN TRAN
+EXEC sp_getapplock 'my lock', 'Exclusive'
+GO
+-- session 2 waits
+BEGIN TRAN
+EXEC sp_getapplock 'my lock', 'Shared'
+ROLLBACK
+GO
+-- session 1
+SELECT resource_type, LEFT(resource_description, 12) AS description, resource_associated_entity_id, request_mode, request_status, request_owner_type FROM sys.dm_tran_locks WHERE resource_type = 'APPLICATION' ORDER BY request_status
+SELECT wait_type, LEFT(resource_description, 32) FROM sys.dm_os_waiting_tasks WHERE blocking_session_id = @@SPID
+COMMIT
+GO
+-- session 2 ends
+-- session 1
+EXEC sp_getapplock 'session lock', 'Update', 'Session'
+SELECT LEFT(resource_description, 17), request_mode, request_owner_type, request_owner_id FROM sys.dm_tran_locks WHERE resource_type = 'APPLICATION'
+EXEC sp_releaseapplock 'session lock', 'Session'
+GO
+
+-- a wait that is not for a lock
+-- session 2 waits
+WAITFOR DELAY '00:00:02'
+GO
+-- session 1
+SELECT * FROM dmvl_waits
+SELECT * FROM dmvl_tasks
+SELECT t.task_state FROM sys.dm_os_tasks t JOIN sys.dm_exec_sessions s ON s.session_id = t.session_id WHERE s.program_name = '2'
+GO
+-- session 2 ends
+
+-- session 1
+DROP VIEW dmvl_locks, dmvl_waits, dmvl_tasks
+DROP TABLE dmvl_k, dmvl_h
+DROP USER dmvl_login
+GO
+DECLARE @s int = (SELECT session_id FROM sys.dm_exec_sessions WHERE login_name = 'dmvl_login'), @q varchar(30)
+SET @q = CONCAT('KILL ', @s)
+EXEC (@q)
+WAITFOR DELAY '00:00:01'
+DROP LOGIN dmvl_login
+GO

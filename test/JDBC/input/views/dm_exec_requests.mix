@@ -52,7 +52,7 @@ DECLARE @c nvarchar(32); SET @c = (SELECT command FROM dmvx_v); SELECT @c
 IF (SELECT command FROM dmvx_v) = 'CONDITIONAL' SELECT 'IF is CONDITIONAL'
 WHILE (SELECT command FROM dmvx_v) = 'CONDITIONAL' BEGIN SELECT 'WHILE is CONDITIONAL'; BREAK END;
 WITH q AS (SELECT * FROM dmvx_v) SELECT * FROM q
-SELECT * INTO #into FROM dmvx_v; SELECT * FROM #into
+SELECT * INTO dmvx_into FROM dmvx_v; SELECT * FROM dmvx_into
 GO
 
 -- after an error in an inner procedure, the outer statement again
@@ -115,6 +115,8 @@ GO
 SELECT pg_terminate_backend(pid) FROM pg_stat_get_activity(NULL) WHERE sys.suser_name(usesysid) = 'dmvx_login'
 GO
 -- tsql
+DROP TABLE dmvx_h
+GO
 USE master
 GO
 DROP DATABASE dmvx_db

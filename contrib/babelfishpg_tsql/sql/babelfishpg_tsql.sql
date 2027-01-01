@@ -3726,6 +3726,87 @@ END
 $$;
 GRANT EXECUTE ON PROCEDURE sys.sp_who(IN sys.sysname, IN sys.VARCHAR(30)) TO PUBLIC;
 
+-- begin: running work, see src/exec_status.c
+CREATE OR REPLACE PROCEDURE sys.sp_who2(IN "@loginame" sys.sysname DEFAULT NULL)
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+	SET NOCOUNT ON
+	DECLARE @spid INT, @login sys.sysname, @active BIT = 0, @msg sys.NVARCHAR(300)
+
+	IF @loginame IS NOT NULL
+	BEGIN
+		IF pg_catalog.lower(@loginame) = 'active'
+			SET @active = 1
+		ELSE IF sys.ISNUMERIC(@loginame) = 1
+			SET @spid = CAST(@loginame AS INT)
+		ELSE IF sys.SUSER_ID(@loginame) IS NOT NULL
+			SET @login = @loginame
+		ELSE
+		BEGIN
+			SET @msg = '''' + @loginame + ''' is not a valid login or you do not have permission.'
+			RAISERROR(@msg, 16, 1)
+			RETURN 1
+		END
+	END
+
+	SELECT
+		CAST(p.spid AS sys.CHAR(5)) AS SPID,
+		CAST(CASE WHEN pg_catalog.lower(p.status) = 'sleeping' THEN 'sleeping' ELSE pg_catalog.upper(p.status) END AS sys.VARCHAR(30)) AS Status,
+		CAST(sys.RTRIM(p.loginame) AS sys.SYSNAME) AS Login,
+		CAST(CASE WHEN sys.RTRIM(p.hostname) = '' THEN '  .' ELSE sys.RTRIM(p.hostname) END AS sys.SYSNAME) AS HostName,
+		CAST(CASE p.blocked WHEN 0 THEN '  .' ELSE CAST(p.blocked AS sys.VARCHAR(10)) END AS sys.CHAR(10)) AS BlkBy,
+		CAST(sys.DB_NAME(p.dbid) AS sys.SYSNAME) AS DBName,
+		CAST(sys.RTRIM(p.cmd) AS sys.VARCHAR(32)) AS Command,
+		p.cpu AS CPUTime,
+		p.physical_io AS DiskIO,
+		CAST(pg_catalog.to_char(CAST(p.last_batch AS pg_catalog.timestamp), 'MM/DD HH24:MI:SS') AS sys.VARCHAR(20)) AS LastBatch,
+		CAST(sys.RTRIM(p.program_name) AS sys.SYSNAME) AS ProgramName,
+		CAST(p.spid AS sys.CHAR(5)) AS SPID,
+		CAST(p.request_id AS sys.CHAR(5)) AS REQUESTID
+	FROM sys.sysprocesses p
+	WHERE p.dbid <> 0
+	AND (@spid IS NULL OR p.spid = @spid)
+	AND (@login IS NULL OR sys.RTRIM(p.loginame) = @login)
+	AND (@active = 0 OR p.status <> 'sleeping')
+	ORDER BY p.spid
+	RETURN 0
+END
+$$;
+GRANT EXECUTE ON PROCEDURE sys.sp_who2(IN sys.sysname) TO PUBLIC;
+
+CREATE OR REPLACE PROCEDURE sys.sp_lock(IN "@spid1" INT DEFAULT NULL, IN "@spid2" INT DEFAULT NULL)
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+	SET NOCOUNT ON
+	SELECT
+		l.request_session_id AS spid,
+		CAST(l.resource_database_id AS SMALLINT) AS dbid,
+		CAST(l.resource_associated_entity_id AS INT) AS ObjId,
+		CAST(CASE l.resource_type WHEN 'KEY' THEN 1 ELSE 0 END AS SMALLINT) AS IndId,
+		CAST(CASE l.resource_type
+			WHEN 'DATABASE' THEN 'DB'
+			WHEN 'PAGE' THEN 'PAG'
+			WHEN 'KEY' THEN 'KEY'
+			WHEN 'OBJECT' THEN 'TAB'
+			WHEN 'RID' THEN 'RID'
+			WHEN 'APPLICATION' THEN 'APP'
+			WHEN 'METADATA' THEN 'MD'
+			ELSE l.resource_type END AS sys.NCHAR(4)) AS Type,
+		CAST(l.resource_description AS sys.NCHAR(32)) AS Resource,
+		CAST(l.request_mode AS sys.NVARCHAR(8)) AS Mode,
+		CAST(l.request_status AS sys.NVARCHAR(5)) AS Status
+	FROM sys.dm_tran_locks l
+	WHERE @spid1 IS NULL OR l.request_session_id IN (@spid1, @spid2)
+	ORDER BY 1, 2, 3, 4, 5, 6
+	RETURN 0
+END
+$$;
+GRANT EXECUTE ON PROCEDURE sys.sp_lock(IN INT, IN INT) TO PUBLIC;
+
+-- end: running work
+
 -- Change the owner of the current database.
 -- This is a wrapper around ALTER AUTHORIZATION ON DATABASE::
 CREATE OR REPLACE PROCEDURE sys.sp_changedbowner(

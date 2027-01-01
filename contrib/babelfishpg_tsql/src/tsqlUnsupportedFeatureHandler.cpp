@@ -1813,8 +1813,7 @@ const char *unsupported_sp_procedures[] = {
 	"sp_helptext",
 	"sp_helptrigger",
 	"sp_indexoption",
-	"sp_invalidate_textptr"
-	"sp_lock",
+	"sp_invalidate_textptr",
 	"sp_monitor",
 	"sp_prepexecrpc",
 	"sp_procoption",

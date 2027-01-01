@@ -45,4 +45,23 @@ extern BbfStmtInfo *bbf_stmt_positions_get(PLtsql_stmt **stmts, int n, int shift
 extern void bbf_exec_request_begin(int event, const char *text, const char *command);
 extern void bbf_exec_request_end(void);
 
+/* a lock in SQL Server's terms, see exec_locks.c */
+typedef struct BbfLock
+{
+	int			pid;			/* 0: a prepared transaction */
+	int			slot;			/* of the session, -1: none */
+	const char *type;			/* as in sys.dm_tran_locks.resource_type */
+	int			dbid;			/* 0: the database of the session */
+	char	   *description;
+	int64		entity;			/* resource_associated_entity_id */
+	const char *mode;
+	const char *owner;
+	bool		granted;
+	int64		wait_ms;		/* -1: not known yet */
+} BbfLock;
+
+extern List *bbf_collect_locks(int pid, bool waiting_only);
+extern bool bbf_exec_slot_command(int slot, int pid, const char **command);
+extern bool applock_resource_name(int64 key, char *name, int size);
+
 #endif							/* EXEC_FRAME_H */

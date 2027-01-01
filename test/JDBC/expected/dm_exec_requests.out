@@ -107,7 +107,7 @@ DECLARE @c nvarchar(32); SET @c = (SELECT command FROM dmvx_v); SELECT @c
 IF (SELECT command FROM dmvx_v) = 'CONDITIONAL' SELECT 'IF is CONDITIONAL'
 WHILE (SELECT command FROM dmvx_v) = 'CONDITIONAL' BEGIN SELECT 'WHILE is CONDITIONAL'; BREAK END;
 WITH q AS (SELECT * FROM dmvx_v) SELECT * FROM q
-SELECT * INTO #into FROM dmvx_v; SELECT * FROM #into
+SELECT * INTO dmvx_into FROM dmvx_v; SELECT * FROM dmvx_into
 GO
 ~~ROW COUNT: 1~~
 
@@ -145,7 +145,7 @@ SELECT#!#WITH q AS (SELECT * FROM dmvx_v) SELECT * FROM q
 
 ~~START~~
 nvarchar#!#nvarchar
-SELECT INTO#!#SELECT * INTO #into FROM dmvx_v
+SELECT INTO#!#SELECT * INTO dmvx_into FROM dmvx_v
 ~~END~~
 
 
@@ -325,13 +325,11 @@ t
 ~~END~~
 
 -- tsql
+DROP TABLE dmvx_h
+GO
 USE master
 GO
 DROP DATABASE dmvx_db
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: role "dmvx_db_dbo" cannot be dropped because some objects depend on it)~~
-
 DROP LOGIN dmvx_login
 GO

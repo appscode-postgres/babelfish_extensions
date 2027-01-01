@@ -1138,7 +1138,12 @@ CREATE OR REPLACE FUNCTION sys.babelfish_exec_status(
   OUT local_addr text,
   OUT local_port int,
   OUT transaction_id bigint,
-  OUT connection_id sys.uniqueidentifier)
+  OUT connection_id sys.uniqueidentifier,
+  OUT lock_type text,
+  OUT lock_dbid int,
+  OUT lock_entity bigint,
+  OUT lock_description text,
+  OUT lock_mode text)
 RETURNS SETOF RECORD
 AS 'babelfishpg_tsql', 'bbf_exec_status'
 LANGUAGE C VOLATILE STRICT PARALLEL RESTRICTED ROWS 20;
@@ -1157,9 +1162,9 @@ GRANT EXECUTE ON FUNCTION sys.babelfish_sql_text(bytea) TO PUBLIC;
 
 -- The handle of a plan names the same batch or module as the one of the text:
 -- in SQL Server they begin with 5 for a module and with 6 for a batch.
-CREATE OR REPLACE FUNCTION sys.babelfish_plan_handle(sql_handle bytea) RETURNS bytea AS
-$$ SELECT pg_catalog.set_byte(sql_handle, 0, CASE pg_catalog.get_byte(sql_handle, 0) WHEN 3 THEN 5 ELSE 6 END); $$
-LANGUAGE SQL IMMUTABLE STRICT PARALLEL SAFE;
+CREATE OR REPLACE FUNCTION sys.babelfish_plan_handle(sql_handle bytea) RETURNS bytea
+LANGUAGE SQL IMMUTABLE STRICT PARALLEL SAFE
+RETURN pg_catalog.set_byte(sql_handle, 0, CASE pg_catalog.get_byte(sql_handle, 0) WHEN 3 THEN 5 ELSE 6 END);
 GRANT EXECUTE ON FUNCTION sys.babelfish_plan_handle(bytea) TO PUBLIC;
 
 CREATE OR REPLACE FUNCTION sys.dm_exec_sql_text(
@@ -1169,12 +1174,13 @@ CREATE OR REPLACE FUNCTION sys.dm_exec_sql_text(
   OUT number smallint,
   OUT encrypted sys.bit,
   OUT text sys.nvarchar)
-RETURNS SETOF RECORD AS
-$$
+RETURNS SETOF RECORD
+LANGUAGE SQL VOLATILE PARALLEL RESTRICTED ROWS 1
+BEGIN ATOMIC
 SELECT CAST(t.dbid AS smallint), t.objectid, CAST(CASE WHEN t.objectid IS NOT NULL THEN 1 END AS smallint),
   CAST(0 AS sys.bit), CAST(t.text AS sys.nvarchar)
 FROM sys.babelfish_sql_text(CAST($1 AS bytea)) t;
-$$ LANGUAGE SQL VOLATILE PARALLEL RESTRICTED ROWS 1;
+END;
 GRANT EXECUTE ON FUNCTION sys.dm_exec_sql_text(sys.varbinary) TO PUBLIC;
 
 CREATE OR REPLACE FUNCTION sys.dm_exec_input_buffer(
@@ -1183,31 +1189,74 @@ CREATE OR REPLACE FUNCTION sys.dm_exec_input_buffer(
   OUT event_type sys.nvarchar,
   OUT parameters smallint,
   OUT event_info sys.nvarchar)
-RETURNS SETOF RECORD AS
-$$
+RETURNS SETOF RECORD
+LANGUAGE SQL VOLATILE PARALLEL RESTRICTED ROWS 1
+BEGIN ATOMIC
 SELECT CAST(CASE e.event WHEN 2 THEN 'RPC Event' ELSE 'Language Event' END AS sys.nvarchar), CAST(0 AS smallint),
   CAST(t.text AS sys.nvarchar)
 FROM sys.babelfish_exec_status() e
 LEFT JOIN LATERAL sys.babelfish_sql_text(e.input_handle) t ON true
 WHERE e.pid = $1 AND COALESCE($2, 0) = 0;
-$$ LANGUAGE SQL VOLATILE PARALLEL RESTRICTED ROWS 1;
+END;
 GRANT EXECUTE ON FUNCTION sys.dm_exec_input_buffer(int, int) TO PUBLIC;
 
 -- The principal_id of the user that a login is in a database.
-CREATE OR REPLACE FUNCTION sys.babelfish_login_user_id(login name, dbid int) RETURNS int AS
-$$
+CREATE OR REPLACE FUNCTION sys.babelfish_login_user_id(login name, dbid int) RETURNS int
+LANGUAGE SQL STABLE PARALLEL SAFE
+BEGIN ATOMIC
 SELECT CAST(r.oid AS int) FROM sys.babelfish_sysdatabases d
 JOIN sys.babelfish_authid_user_ext u ON u.database_name = d.name COLLATE sys.database_default
 JOIN pg_catalog.pg_roles r ON r.rolname = u.rolname
 WHERE d.dbid = $2 AND (u.login_name = $1 OR u.orig_username = 'dbo')
 ORDER BY (u.login_name = $1) DESC, r.oid LIMIT 1;
-$$ LANGUAGE SQL STABLE PARALLEL SAFE;
+END;
 GRANT EXECUTE ON FUNCTION sys.babelfish_login_user_id(name, int) TO PUBLIC;
 
-CREATE OR REPLACE FUNCTION sys.babelfish_task_address(pid int) RETURNS bytea AS
-$$ SELECT pg_catalog.int8send(CAST($1 AS bigint)); $$
-LANGUAGE SQL IMMUTABLE STRICT PARALLEL SAFE;
+CREATE OR REPLACE FUNCTION sys.babelfish_task_address(pid int) RETURNS bytea
+LANGUAGE SQL IMMUTABLE STRICT PARALLEL SAFE
+RETURN pg_catalog.int8send(CAST($1 AS bigint));
 GRANT EXECUTE ON FUNCTION sys.babelfish_task_address(int) TO PUBLIC;
+
+-- The locks in the terms of SQL Server (src/exec_locks.c). The database is NULL
+-- when it is the current one of the session.
+CREATE OR REPLACE FUNCTION sys.babelfish_exec_locks(
+  OUT pid int,
+  OUT type text,
+  OUT dbid int,
+  OUT description text,
+  OUT entity bigint,
+  OUT mode text,
+  OUT granted bool,
+  OUT owner text,
+  OUT wait_ms bigint)
+RETURNS SETOF RECORD
+AS 'babelfishpg_tsql', 'bbf_exec_locks'
+LANGUAGE C VOLATILE STRICT PARALLEL RESTRICTED ROWS 100;
+GRANT EXECUTE ON FUNCTION sys.babelfish_exec_locks() TO PUBLIC;
+
+-- The wait type: of a lock by its mode, of anything else by sys.babelfish_wait_type
+CREATE OR REPLACE FUNCTION sys.babelfish_request_wait_type(lock_mode text, event_type text, event text) RETURNS sys.nvarchar(60)
+LANGUAGE SQL IMMUTABLE PARALLEL SAFE
+RETURN CASE WHEN $1 IS NULL THEN sys.babelfish_wait_type($2, $3)
+  ELSE CAST('LCK_M_' || CASE $1
+    WHEN 'RangeS-S' THEN 'RS_S'
+    WHEN 'RangeS-U' THEN 'RS_U'
+    WHEN 'RangeI-N' THEN 'RIn_NL'
+    WHEN 'RangeX-X' THEN 'RX_X'
+    ELSE pg_catalog.upper(pg_catalog.replace($1, '-', '_')) END AS sys.nvarchar(60)) END;
+GRANT EXECUTE ON FUNCTION sys.babelfish_request_wait_type(text, text, text) TO PUBLIC;
+
+-- The resource as in sys.dm_exec_requests, or as in sys.sysprocesses
+CREATE OR REPLACE FUNCTION sys.babelfish_wait_resource(type text, dbid int, entity bigint, description text, old_names bool) RETURNS text
+LANGUAGE SQL IMMUTABLE PARALLEL SAFE
+RETURN CASE
+  WHEN $1 IS NULL THEN ''
+  WHEN $1 = 'OBJECT' THEN CASE WHEN $5 THEN 'TAB: ' || $2 || ':' || $3 || ':0' ELSE 'OBJECT: ' || $2 || ':' || $3 || ':0 ' END
+  WHEN $1 = 'KEY' THEN 'KEY: ' || $2 || ':' || $3 || ' ' || $4
+  WHEN $1 = 'APPLICATION' THEN CASE WHEN $5 THEN 'APP: ' ELSE 'APPLICATION: ' END || $2 || ':' || $4
+  ELSE $1 || ': ' || $2 || ':' || $4
+END;
+GRANT EXECUTE ON FUNCTION sys.babelfish_wait_resource(text, int, bigint, text, bool) TO PUBLIC;
 
 -- end: functions for running work
 
@@ -1226,12 +1275,15 @@ select
       when w.wait_type = 'LCK_M_IS' then '\x0006'::bytea
       when w.wait_type = 'LCK_M_IU' then '\x0007'::bytea
       when w.wait_type = 'LCK_M_IX' then '\x0008'::bytea
+      when w.wait_type = 'LCK_M_SIX' then '\x000b'::bytea
+      when w.wait_type = 'LCK_M_RS_S' then '\x000d'::bytea
+      when w.wait_type = 'LCK_M_RS_U' then '\x000e'::bytea
       when w.wait_type = 'LCK_M_RIn_NL' then '\x000f'::bytea
       when w.wait_type = 'WAITFOR' then '\x0128'::bytea
     end as sys.binary(2)) as waittype
   , case when w.wait_type is null then 0 else coalesce(e.wait_ms, 0) end::bigint as waittime
   , cast(coalesce(w.wait_type, 'MISCELLANEOUS') as sys.nchar(32)) as lastwaittype
-  , cast('' as sys.nchar(256)) as waitresource
+  , cast(sys.babelfish_wait_resource(e.lock_type, coalesce(e.lock_dbid, t.database_id), e.lock_entity, e.lock_description, true) as sys.nchar(256)) as waitresource
   , coalesce(t.database_id, 0)::int as dbid
   , sys.babelfish_login_user_id(a.usename, t.database_id) as uid
   , least(coalesce(e.session_cpu_ms, 0), 2147483647)::int as cpu
@@ -1269,7 +1321,7 @@ left join sys.tsql_stat_get_activity('sessions') as t on a.pid = t.procid
 left join sys.babelfish_exec_status() as e on a.pid = e.pid
 left join sys.babelfish_authid_login_ext as l on l.rolname = a.usename
 cross join lateral (select case when e.running or t.procid is null and a.state = 'active'
-  then sys.babelfish_wait_type(a.wait_event_type, a.wait_event) end as wait_type) w
+  then sys.babelfish_request_wait_type(e.lock_mode, a.wait_event_type, a.wait_event) end as wait_type) w
 where a.datname = current_database() /* current physical database will always be babelfish database */
 -- a caller who is not a sysadmin sees the own session only
 and (a.pid = pg_catalog.pg_backend_pid() or pg_catalog.pg_has_role(session_user, 'sysadmin', 'USAGE'));
@@ -2629,7 +2681,7 @@ SELECT
   w.wait_type AS wait_type,
   CAST(CASE WHEN w.wait_type IS NULL THEN 0 ELSE LEAST(e.wait_ms, 2147483647) END AS int) AS wait_time,
   CAST(COALESCE(w.wait_type, 'MISCELLANEOUS') AS sys.nvarchar(60)) AS last_wait_type,
-  CAST('' AS sys.nvarchar(256)) AS wait_resource,
+  CAST(sys.babelfish_wait_resource(e.lock_type, COALESCE(e.lock_dbid, d.database_id), e.lock_entity, e.lock_description, false) AS sys.nvarchar(256)) AS wait_resource,
   d.trancount AS open_transaction_count,
   1 AS open_resultset_count,
   e.transaction_id AS transaction_id,
@@ -2678,9 +2730,96 @@ SELECT
   CAST(NULL AS sys.nvarchar(255)) AS label
 FROM sys.babelfish_exec_status() e
 JOIN sys.tsql_stat_get_activity('sessions') d ON d.procid = e.pid
-CROSS JOIN LATERAL (SELECT sys.babelfish_wait_type(e.wait_event_type, e.wait_event) AS wait_type) w
+CROSS JOIN LATERAL (SELECT sys.babelfish_request_wait_type(e.lock_mode, e.wait_event_type, e.wait_event) AS wait_type) w
 WHERE e.running;
 GRANT SELECT ON sys.dm_exec_requests TO PUBLIC;
+
+-- The locks. PostgreSQL has the locks of rows in the rows: one that nobody waits
+-- for is not here, see src/exec_locks.c.
+CREATE OR REPLACE VIEW sys.dm_tran_locks AS
+SELECT
+  CAST(l.type AS sys.nvarchar(60)) AS resource_type,
+  CAST('' AS sys.nvarchar(60)) AS resource_subtype,
+  COALESCE(l.dbid, d.database_id, 0) AS resource_database_id,
+  CAST(l.description AS sys.nvarchar(256)) AS resource_description,
+  l.entity AS resource_associated_entity_id,
+  0 AS resource_lock_partition,
+  CAST(l.mode AS sys.nvarchar(60)) AS request_mode,
+  CAST('LOCK' AS sys.nvarchar(60)) AS request_type,
+  CAST(CASE WHEN l.granted THEN 'GRANT' ELSE 'WAIT' END AS sys.nvarchar(60)) AS request_status,
+  CAST(1 AS smallint) AS request_reference_count,
+  CASE WHEN l.type IN ('APPLICATION', 'DATABASE') THEN 0 ELSE 33554432 END AS request_lifetime,
+  l.pid AS request_session_id,
+  0 AS request_exec_context_id,
+  0 AS request_request_id,
+  CAST(CASE WHEN l.type = 'APPLICATION' AND d.trancount = 0 THEN 'SESSION' ELSE l.owner END AS sys.nvarchar(60)) AS request_owner_type,
+  CASE WHEN l.type = 'DATABASE' OR l.type = 'APPLICATION' AND d.trancount = 0 THEN 0 ELSE COALESCE(e.transaction_id, 0) END AS request_owner_id,
+  CAST('00000000-0000-0000-0000-000000000000' AS sys.uniqueidentifier) AS request_owner_guid,
+  CAST('0x' || pg_catalog.lpad(pg_catalog.upper(pg_catalog.to_hex(l.pid)), 16, '0') || CASE WHEN l.type = 'DATABASE' THEN ':0:0' ELSE ':1:1' END AS sys.nvarchar(32)) AS request_owner_lockspace_id,
+  CAST(sys.babelfish_task_address(l.pid) AS sys.varbinary(8)) AS lock_owner_address
+FROM sys.babelfish_exec_locks() l
+LEFT JOIN sys.tsql_stat_get_activity('sessions') d ON d.procid = l.pid
+LEFT JOIN sys.babelfish_exec_status() e ON e.pid = l.pid;
+GRANT SELECT ON sys.dm_tran_locks TO PUBLIC;
+
+-- One row for each session that runs something, and waits, and for each session
+-- that it waits for.
+CREATE OR REPLACE VIEW sys.dm_os_waiting_tasks AS
+SELECT
+  CAST(sys.babelfish_task_address(e.pid) AS sys.varbinary(8)) AS waiting_task_address,
+  e.pid AS session_id,
+  0 AS exec_context_id,
+  e.wait_ms AS wait_duration_ms,
+  w.wait_type AS wait_type,
+  CAST(CASE WHEN e.lock_type IS NOT NULL THEN pg_catalog.substring(pg_catalog.decode(r.id, 'hex'), 1, 8) END AS sys.varbinary(8)) AS resource_address,
+  CAST(CASE WHEN b.blocker > 0 THEN sys.babelfish_task_address(b.blocker) END AS sys.varbinary(8)) AS blocking_task_address,
+  b.blocker AS blocking_session_id,
+  CASE WHEN b.blocker IS NOT NULL THEN 0 END AS blocking_exec_context_id,
+  CAST(CASE
+    WHEN e.lock_type IS NULL THEN NULL
+    WHEN e.lock_type = 'KEY' THEN 'keylock hobtid=' || e.lock_entity || ' dbid=' || r.dbid || r.lock || r.entity
+    WHEN e.lock_type = 'RID' THEN 'ridlock fileid=1 pageid=' || pg_catalog.split_part(e.lock_description, ':', 2) || ' dbid=' || r.dbid || r.lock || r.entity
+    WHEN e.lock_type = 'PAGE' THEN 'pagelock fileid=1 pageid=' || pg_catalog.split_part(e.lock_description, ':', 2) || ' dbid=' || r.dbid || ' subresource=FULL' || r.lock || r.entity
+    WHEN e.lock_type = 'OBJECT' THEN 'objectlock lockPartition=0 objid=' || e.lock_entity || ' subresource=FULL dbid=' || r.dbid || r.lock || r.entity
+    WHEN e.lock_type = 'APPLICATION' THEN 'applicationlock hash=' || pg_catalog.regexp_replace(e.lock_description, '^0:\[(.*)\]:\((.*)\)$', '\1\2') || ' databasePrincipalId=0 dbid=' || r.dbid || r.lock
+    WHEN e.lock_type = 'DATABASE' THEN 'databaselock subresource=FULL dbid=' || r.dbid || r.lock
+    ELSE pg_catalog.lower(e.lock_type) || 'lock ' || e.lock_description || ' dbid=' || r.dbid || r.lock
+  END AS sys.nvarchar(3072)) AS resource_description
+FROM sys.babelfish_exec_status() e
+LEFT JOIN sys.tsql_stat_get_activity('sessions') d ON d.procid = e.pid
+CROSS JOIN LATERAL (SELECT sys.babelfish_request_wait_type(e.lock_mode, e.wait_event_type, e.wait_event) AS wait_type) w
+LEFT JOIN LATERAL (
+  SELECT DISTINCT CASE p WHEN 0 THEN -2 ELSE p END AS blocker FROM pg_catalog.unnest(pg_catalog.pg_blocking_pids(e.pid)) p
+  WHERE e.wait_event_type = 'Lock') b ON true
+CROSS JOIN LATERAL (SELECT
+  COALESCE(e.lock_dbid, d.database_id, 0) AS dbid,
+  pg_catalog.md5(e.lock_type || ' ' || e.lock_entity || ' ' || e.lock_description) AS id,
+  ' associatedObjectId=' || e.lock_entity AS entity,
+  ' id=lock' || pg_catalog.substring(pg_catalog.md5(e.lock_type || ' ' || e.lock_entity || ' ' || e.lock_description), 1, 9) || ' mode=' || COALESCE((
+    SELECT l.mode FROM sys.babelfish_exec_locks() l WHERE l.pid = b.blocker AND l.granted AND l.type = e.lock_type
+    AND l.entity = e.lock_entity AND l.description = e.lock_description LIMIT 1), 'X') AS lock) r
+WHERE e.running AND w.wait_type IS NOT NULL;
+GRANT SELECT ON sys.dm_os_waiting_tasks TO PUBLIC;
+
+CREATE OR REPLACE VIEW sys.dm_os_tasks AS
+SELECT
+  CAST(sys.babelfish_task_address(e.pid) AS sys.varbinary(8)) AS task_address,
+  CAST(CASE WHEN sys.babelfish_request_wait_type(e.lock_mode, e.wait_event_type, e.wait_event) IS NULL THEN 'RUNNING' ELSE 'SUSPENDED' END AS sys.nvarchar(60)) AS task_state,
+  CAST(NULL AS int) AS context_switches_count,
+  0 AS pending_io_count,
+  CAST(0 AS bigint) AS pending_io_byte_count,
+  0 AS pending_io_byte_average,
+  0 AS scheduler_id,
+  e.pid AS session_id,
+  0 AS exec_context_id,
+  0 AS request_id,
+  CAST(sys.babelfish_task_address(e.pid) AS sys.varbinary(8)) AS worker_address,
+  CAST('\x0000000000000000'::bytea AS sys.varbinary(8)) AS host_address,
+  CAST(NULL AS sys.varbinary(8)) AS parent_task_address,
+  CAST(NULL AS sys.nvarchar(3072)) AS task_local_storage
+FROM sys.babelfish_exec_status() e
+WHERE e.running;
+GRANT SELECT ON sys.dm_os_tasks TO PUBLIC;
 
 -- end: running work
 

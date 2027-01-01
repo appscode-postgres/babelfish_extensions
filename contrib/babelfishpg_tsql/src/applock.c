@@ -14,6 +14,7 @@
 #include "miscadmin.h"
 #include "parser/parser.h"
 #include "pltsql.h"
+#include "exec_frame.h"
 #include "storage/lmgr.h"
 #include "utils/builtins.h"
 #include "utils/guc.h"
@@ -420,6 +421,22 @@ AppLockSearchKeyGlobal(char *resource)
 
 	LWLockRelease(TsqlApplockSyncLock);
 	return -1;
+}
+
+/* The name of the resource of a lock that somebody holds or waits for. */
+bool
+applock_resource_name(int64 key, char *name, int size)
+{
+	AppLockCacheEnt *entry;
+
+	if (!appLockCacheGlobal)
+		initApplockCache();
+	LWLockAcquire(TsqlApplockSyncLock, LW_SHARED);
+	entry = (AppLockCacheEnt *) hash_search(appLockCacheGlobal, (void *) &key, HASH_FIND, NULL);
+	if (entry)
+		strlcpy(name, entry->resource, size);
+	LWLockRelease(TsqlApplockSyncLock);
+	return entry != NULL;
 }
 
 /*

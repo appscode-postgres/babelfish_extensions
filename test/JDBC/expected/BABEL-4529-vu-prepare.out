@@ -35,7 +35,7 @@ GO
 
 CREATE VIEW babel_4529_sysprocesses
 AS
-SELECT * FROM sys.sysprocesses WHERE loginname = 'test_name_4529'
+SELECT * FROM sys.sysprocesses WHERE hostname = 'test_name_4529'
 GO
 
 CREATE VIEW babel_4529_key_constraints

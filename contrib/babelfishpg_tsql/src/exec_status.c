@@ -899,6 +899,19 @@ read_slot(int i, BbfExecSlot *result)
 	return result->pid > 0;
 }
 
+/* What a session runs, for the mode of a lock. */
+bool
+bbf_exec_slot_command(int slot, int pid, const char **command)
+{
+	BbfExecSlot copy;
+
+	if (get_shared() == NULL || slot < 0 || slot >= shared->nslots || !read_slot(slot, &copy) ||
+		copy.pid != pid || !copy.running)
+		return false;
+	*command = bbf_command_names[copy.cmd];
+	return true;
+}
+
 /* The CPU time of another process, 0 if the system does not tell. */
 static uint64
 process_cpu_us(int pid)
@@ -940,7 +953,7 @@ make_connection_id(int pid, TimestampTz start)
 }
 
 /* of the T-SQL sessions that the caller may see */
-#define EXEC_STATUS_COLS 43
+#define EXEC_STATUS_COLS 48
 
 PG_FUNCTION_INFO_V1(bbf_exec_status);
 Datum
@@ -949,6 +962,8 @@ bbf_exec_status(PG_FUNCTION_ARGS)
 	ReturnSetInfo *rsinfo = (ReturnSetInfo *) fcinfo->resultinfo;
 	bool		all = is_sysadmin();
 	TimestampTz now = GetCurrentTimestamp();
+	List	   *locks = NIL;
+	bool		locks_read = false;
 	int			i;
 
 	InitMaterializedSRF(fcinfo, 0);
@@ -971,6 +986,7 @@ bbf_exec_status(PG_FUNCTION_ARGS)
 		int64		elapsed = 0;
 		int64		wait_ms = 0;
 		int64		xact = 0;
+		BbfLock    *wait_lock = NULL;
 		int			blocker = 0;
 		char		host[NI_MAXHOST];
 		char		port[NI_MAXSERV];
@@ -1007,15 +1023,24 @@ bbf_exec_status(PG_FUNCTION_ARGS)
 			{
 				ArrayType  *pids = DatumGetArrayTypeP(DirectFunctionCall1(pg_blocking_pids, Int32GetDatum(slot.pid)));
 
-				TimestampTz since = (TimestampTz) pg_atomic_read_u64(&proc->waitStart);
+				ListCell   *lc;
+
+				if (!locks_read)
+				{
+					locks = bbf_collect_locks(all ? 0 : MyProcPid, true);
+					locks_read = true;
+				}
+				foreach(lc, locks)
+					if (((BbfLock *) lfirst(lc))->pid == slot.pid)
+						wait_lock = (BbfLock *) lfirst(lc);
+				if (wait_lock)
+					wait_ms = Max(0, wait_lock->wait_ms);
 
 				/* a prepared transaction has no process: SQL Server's -2 */
 				if (ArrayGetNItems(ARR_NDIM(pids), ARR_DIMS(pids)) > 0)
 					blocker = ((int32 *) ARR_DATA_PTR(pids))[0];
 				if (blocker == 0 && ArrayGetNItems(ARR_NDIM(pids), ARR_DIMS(pids)) > 0)
 					blocker = -2;
-				if (since != 0)
-					wait_ms = Max(0, (now - since) / 1000);
 			}
 			else if (wait_info == WAIT_EVENT_PG_SLEEP)
 				wait_ms = Max(0, (now - slot.stmt_start_time) / 1000);
@@ -1087,6 +1112,17 @@ bbf_exec_status(PG_FUNCTION_ARGS)
 		values[n++] = Int32GetDatum(slot.local_port);
 		values[n++] = Int64GetDatum(xact);
 		values[n++] = make_connection_id(slot.pid, beentry->st_proc_start_timestamp);
+		nulls[n] = nulls[n + 1] = nulls[n + 2] = nulls[n + 3] = nulls[n + 4] = wait_lock == NULL;
+		if (wait_lock)
+		{
+			values[n] = CStringGetTextDatum(wait_lock->type);
+			nulls[n + 1] = wait_lock->dbid == 0;
+			values[n + 1] = Int32GetDatum(wait_lock->dbid);
+			values[n + 2] = Int64GetDatum(wait_lock->entity);
+			values[n + 3] = CStringGetTextDatum(wait_lock->description);
+			values[n + 4] = CStringGetTextDatum(wait_lock->mode);
+		}
+		n += 5;
 		Assert(n == EXEC_STATUS_COLS);
 		tuplestore_putvalues(rsinfo->setResult, rsinfo->setDesc, values, nulls);
 	}

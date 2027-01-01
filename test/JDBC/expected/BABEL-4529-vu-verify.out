@@ -8,7 +8,7 @@ varchar
 SELECT * FROM babel_4529_dm_exec_connections
 GO
 ~~START~~
-varchar#!#varchar#!#int
+nvarchar#!#nvarchar#!#int
 ~~END~~
 
 
@@ -51,7 +51,7 @@ FG
 SELECT * FROM babel_4529_sysprocesses
 GO
 ~~START~~
-int#!#smallint#!#int#!#binary#!#bigint#!#nchar#!#nchar#!#int#!#int#!#int#!#bigint#!#int#!#datetime#!#datetime#!#smallint#!#smallint#!#nchar#!#binary#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#varbinary#!#binary#!#int#!#int#!#int
+int#!#smallint#!#int#!#binary#!#bigint#!#nchar#!#nchar#!#int#!#int#!#int#!#bigint#!#int#!#datetime#!#datetime#!#smallint#!#smallint#!#nchar#!#binary#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#binary#!#binary#!#int#!#int#!#int#!#varbinary
 ~~END~~
 
 

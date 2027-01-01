@@ -629,6 +629,9 @@ public class TestQueryFile {
         } else if (inputFileName.equals("babel_attention_test")) {
             BabelAttentionTest.runTest(bw, logger);
             sla = defaultSLA*1000000L * 3;
+        } else if (inputFileName.startsWith("sessions_")) {
+            BabelSessionsTest.runTest(testFilePath, bw, logger);
+            sla = defaultSLA*1000000L * 3;
         } else {
             batch_run.batch_run_sql(connection_bbl, bw, testFilePath, logger);
         }
