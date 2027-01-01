@@ -1546,6 +1546,7 @@ stmt_exec		: exec_keyword
 								new->expr = read_sql_stmt_bos("EXEC ");
 								new->is_call = true;
 								new->return_code_dno = return_code_dno;
+								new->exec_sp_name_dno = -1;
 
 								/* we will evaluate this later. */
 								new->is_scalar_func = false;
@@ -4428,7 +4429,7 @@ make_execsql_stmt(int firsttoken, int location, PLword *firstword, PLtsql_expr *
 	check_sql_expr(ctx.expr->query, ctx.location, (ctx.have_temptbl ?
 	                                       strlen(TEMPOBJ_QUALIFIER) : 0));
 
-	execsql			  = palloc(sizeof(PLtsql_stmt_execsql));
+	execsql			  = palloc0(sizeof(PLtsql_stmt_execsql));
 	execsql->cmd_type = PLTSQL_STMT_EXECSQL;
 	execsql->lineno   = pltsql_location_to_lineno(location);
 	execsql->sqlstmt  = ctx.expr;
@@ -5043,7 +5044,7 @@ make_create_stmt(int firsttoken, int location, PLword *firstword)
 		ctx.expr->ns	   = pltsql_ns_top();
 		pfree(ctx.ds.data);
 	
-		execsql			  = palloc(sizeof(PLtsql_stmt_execsql));
+		execsql			  = palloc0(sizeof(PLtsql_stmt_execsql));
 		execsql->cmd_type = PLTSQL_STMT_EXECSQL;
 		execsql->lineno   = pltsql_location_to_lineno(location);
 		execsql->sqlstmt  = ctx.expr;

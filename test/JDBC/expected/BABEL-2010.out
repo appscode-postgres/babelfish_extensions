@@ -15,7 +15,7 @@ EXEC @a;
 go
 ~~ERROR (Code: 2812)~~
 
-~~ERROR (Message: procedure @a() does not exist)~~
+~~ERROR (Message: procedure drop procedure myproc() does not exist)~~
 
 
 -- Error, procedure called does not exist
@@ -24,7 +24,7 @@ EXEC @a;
 go
 ~~ERROR (Code: 2812)~~
 
-~~ERROR (Message: procedure @a() does not exist)~~
+~~ERROR (Message: procedure babel_2010_proc() does not exist)~~
 
 
 CREATE PROC babel_2010_proc AS
@@ -39,9 +39,10 @@ go
 DECLARE @a VARCHAR(50) = 'babel_2010_proc';
 EXEC @a;
 go
-~~ERROR (Code: 2812)~~
-
-~~ERROR (Message: procedure @a() does not exist)~~
+~~START~~
+varchar
+hello
+~~END~~
 
 
 DROP PROC babel_2010_proc

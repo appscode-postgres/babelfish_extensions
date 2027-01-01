@@ -1210,13 +1210,20 @@ typedef struct PLtsql_stmt_execsql
 	/*
 	 * INSERT ... EXEC sp_executesql.  exec_sp is the sp_executesql call, and
 	 * exec_sp_insert the same INSERT reading from it the way it would from
-	 * EXEC of a string.  exec_sp_name_dno is the variable holding the
-	 * procedure name in EXEC @name, else -1.
+	 * EXEC of a string.
+	 *
+	 * For any INSERT ... EXEC, exec_sp_name_dno is the variable holding the
+	 * procedure name in EXEC @name, else -1, and return_code_dno the one for
+	 * the return code in EXEC @rc = name, else -1.
 	 */
 	PLtsql_stmt *exec_sp;
 	struct PLtsql_stmt_execsql *exec_sp_insert;
 	int			exec_sp_name_dno;
+	int			return_code_dno;
 } PLtsql_stmt_execsql;
+
+/* Stands for the procedure name in the text of an INSERT ... EXEC @name */
+#define INSERT_EXEC_NAME_MARK "\"@bbf_exec_name\""
 
 /*
  * SET statement to change EXPLAIN MODE

@@ -93,7 +93,10 @@ typedef struct PLtsql_stmt_exec
 		
 	bool		exec_with_recompile; /* forced recompile through EXECUTE */	
 
-	/* EXEC @name: the call to make if @name turns out to be sp_executesql */
+	/*
+	 * EXEC @name: exec_sp_name_dno is the variable, else -1, and exec_sp the
+	 * call to make if @name turns out to be sp_executesql.
+	 */
 	PLtsql_stmt *exec_sp;
 	int			exec_sp_name_dno;
 } PLtsql_stmt_exec;

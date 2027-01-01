@@ -19,9 +19,10 @@ DECLARE @pro varchar(50) = 'babel_3657_vu_prepare_proc1'
 DECLARE @in varchar(50) = 'Will throw error'
 EXEC @pro @in
 GO
-~~ERROR (Code: 2812)~~
-
-~~ERROR (Message: procedure @pro("varchar") does not exist)~~
+~~START~~
+varchar
+Will throw error
+~~END~~
 
 
 

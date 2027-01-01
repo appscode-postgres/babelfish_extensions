@@ -60,6 +60,7 @@ static int	exec_stmt_push_result(PLtsql_execstate *estate, PLtsql_stmt_push_resu
 static int	exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt);
 static bool names_sp_executesql(PLtsql_execstate *estate, int dno);
 static int	exec_insert_exec_sp(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt);
+static int	exec_stmt_exec_named(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt);
 static int	exec_stmt_decl_table(PLtsql_execstate *estate, PLtsql_stmt_decl_table *stmt);
 static int	exec_stmt_return_table(PLtsql_execstate *estate, PLtsql_stmt_return_query *stmt);
 static int	exec_stmt_exec_batch(PLtsql_execstate *estate, PLtsql_stmt_exec_batch *stmt);
@@ -859,6 +860,9 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 
 	if (stmt->exec_sp && names_sp_executesql(estate, stmt->exec_sp_name_dno))
 		return exec_stmt_exec_sp(estate, (PLtsql_stmt_exec_sp *) stmt->exec_sp);
+
+	if (stmt->exec_sp_name_dno >= 0)
+		return exec_stmt_exec_named(estate, stmt);
 
 	/*
 	 * We need to disable the explain gucs incase of sp_reset_connection
@@ -5099,6 +5103,189 @@ names_sp_executesql(PLtsql_execstate *estate, int dno)
 
 	MemoryContextSwitchTo(oldcontext);
 	return result;
+}
+
+/*
+ * The procedure name in the variable of an EXEC @name, quoted for use in the
+ * text of the statement.  As for a name written there, a procedure sp_...
+ * without a schema, or with schema dbo, is looked up by name only.
+ */
+static char *
+exec_name_from_variable(PLtsql_execstate *estate, int dno, bool sp_by_name,
+						char **db_name, char **schema_name, char **proc_name)
+{
+	Oid			typeid;
+	int32		typmod;
+	Datum		value;
+	bool		isnull;
+	char	   *name = NULL;
+	char	   *server;
+	char	   *end;
+	StringInfoData buf;
+
+	exec_eval_datum(estate, estate->datums[dno], &typeid, &typmod, &value, &isnull);
+	if (!isnull)
+	{
+		name = pstrdup(convert_value_to_string(estate, value, typeid));
+		while (isspace((unsigned char) *name))
+			name++;
+		end = name + strlen(name);
+		while (end > name && isspace((unsigned char) end[-1]))
+			*--end = '\0';
+	}
+	if (!name || !*name)
+		ereport(ERROR,
+				(errcode(ERRCODE_UNDEFINED_FUNCTION),
+				 errmsg("procedure %s does not exist", "\"\"")));
+
+	downcase_truncate_split_object_name(name, &server, db_name, schema_name, proc_name);
+	if (*server)
+		ereport(ERROR,
+				(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+				 errmsg("EXEC of a procedure of a linked server is not supported")));
+
+	initStringInfo(&buf);
+	if (sp_by_name && strncmp(*proc_name, "sp_", 3) == 0 &&
+		(!**schema_name || strcmp(*schema_name, "dbo") == 0))
+	{
+		appendStringInfoString(&buf, quote_identifier(*proc_name));
+		return buf.data;
+	}
+	if (**db_name)
+		appendStringInfo(&buf, "%s.%s.", quote_identifier(*db_name),
+						 **schema_name ? quote_identifier(*schema_name) : "dbo");
+	else if (**schema_name)
+		appendStringInfo(&buf, "%s.", quote_identifier(*schema_name));
+	appendStringInfoString(&buf, quote_identifier(*proc_name));
+
+	return buf.data;
+}
+
+/* Free what running a statement made by exec_*_named() allocated. */
+static void
+free_named_exec(PLtsql_expr *expr, PLtsql_variable *target, MemoryContext cxt)
+{
+	if (target)
+	{
+		pfree(((PLtsql_row *) target)->varnos);
+		pfree(target);
+	}
+	if (expr->plan)
+		SPI_freeplan(expr->plan);
+	bms_free(expr->paramnos);
+	MemoryContextDelete(cxt);
+}
+
+/*
+ * EXEC @name: the variable can name another procedure each time, so run a
+ * copy of the statement with the name in the place of the variable.
+ */
+static int
+exec_stmt_exec_named(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
+{
+	MemoryContext cxt = AllocSetContextCreate(estate->func->fn_cxt, "EXEC @name",
+											  ALLOCSET_SMALL_SIZES);
+	MemoryContext oldcontext = MemoryContextSwitchTo(cxt);
+	PLtsql_stmt_exec *call = (PLtsql_stmt_exec *) palloc(sizeof(PLtsql_stmt_exec));
+	PLtsql_expr *expr = (PLtsql_expr *) palloc(sizeof(PLtsql_expr));
+	char	   *name;
+	char	   *text = stmt->expr->query;
+	volatile int rc = PLTSQL_RC_OK;
+
+	memcpy(call, stmt, sizeof(PLtsql_stmt_exec));
+	memcpy(expr, stmt->expr, sizeof(PLtsql_expr));
+	call->expr = expr;
+	call->exec_sp = NULL;
+	call->exec_sp_name_dno = -1;
+	call->target = NULL;
+	expr->plan = NULL;
+	expr->paramnos = NULL;
+
+	PG_TRY();
+	{
+		name = exec_name_from_variable(estate, stmt->exec_sp_name_dno, true,
+									   &call->db_name, &call->schema_name,
+									   &call->proc_name);
+		if (!*call->db_name)
+			call->db_name = NULL;
+		if (!*call->schema_name)
+			call->schema_name = NULL;
+
+		/* The text is EXEC, the variable, and the arguments. */
+		text += strlen("EXEC");
+		while (*text && *text != '@' && *text != '"')
+			text++;
+		if (*text == '"')
+			text += strcspn(text + 1, "\"") + 2;
+		else
+		{
+			while (*text == '@' || *text == '_' || *text == '#' || *text == '$' ||
+				   isalnum((unsigned char) *text) || IS_HIGHBIT_SET(*text))
+				text++;
+		}
+		expr->query = psprintf("EXEC %s %s", name, text);
+		MemoryContextSwitchTo(oldcontext);
+
+		rc = exec_stmt_exec(estate, call);
+		stmt->is_scalar_func = call->is_scalar_func;
+	}
+	PG_FINALLY();
+	{
+		MemoryContextSwitchTo(oldcontext);
+		free_named_exec(expr, call->target, cxt);
+	}
+	PG_END_TRY();
+
+	return rc;
+}
+
+/* The same for INSERT ... EXEC @name */
+static int
+exec_insert_exec_named(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt)
+{
+	MemoryContext cxt = AllocSetContextCreate(estate->func->fn_cxt, "INSERT EXEC @name",
+											  ALLOCSET_SMALL_SIZES);
+	MemoryContext oldcontext = MemoryContextSwitchTo(cxt);
+	PLtsql_stmt_execsql *insert = (PLtsql_stmt_execsql *) palloc(sizeof(PLtsql_stmt_execsql));
+	PLtsql_expr *expr = (PLtsql_expr *) palloc(sizeof(PLtsql_expr));
+	char	   *name;
+	char	   *mark;
+	char	   *db_name;
+	char	   *schema_name;
+	char	   *proc_name;
+	volatile int rc = PLTSQL_RC_OK;
+
+	memcpy(insert, stmt, sizeof(PLtsql_stmt_execsql));
+	memcpy(expr, stmt->sqlstmt, sizeof(PLtsql_expr));
+	insert->sqlstmt = expr;
+	insert->exec_sp = NULL;
+	insert->exec_sp_insert = NULL;
+	insert->exec_sp_name_dno = -1;
+	insert->target = NULL;
+	expr->plan = NULL;
+	expr->paramnos = NULL;
+
+	PG_TRY();
+	{
+		name = exec_name_from_variable(estate, stmt->exec_sp_name_dno, false,
+									   &db_name, &schema_name, &proc_name);
+		mark = strstr(expr->query, INSERT_EXEC_NAME_MARK);
+		if (!mark)
+			elog(ERROR, "no procedure name in INSERT ... EXEC");
+		expr->query = psprintf("%.*s%s%s", (int) (mark - expr->query), expr->query,
+							   name, mark + strlen(INSERT_EXEC_NAME_MARK));
+		MemoryContextSwitchTo(oldcontext);
+
+		rc = exec_stmt_execsql(estate, insert);
+	}
+	PG_FINALLY();
+	{
+		MemoryContextSwitchTo(oldcontext);
+		free_named_exec(expr, insert->target, cxt);
+	}
+	PG_END_TRY();
+
+	return rc;
 }
 
 static int

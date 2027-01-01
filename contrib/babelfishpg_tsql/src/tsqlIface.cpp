@@ -2111,6 +2111,26 @@ public:
 		/* we must add previous rewrite at first. */
 		add_rewritten_query_fragment_to_mutator(statementMutator.get());
 
+		/*
+		 * INSERT ... EXEC @rc = name and EXEC @name: the backend parser knows
+		 * neither.  The executor sets @rc, and replaces the mark by the name.
+		 */
+		if (stmt->insert_exec)
+		{
+			auto	   *body = ctx->insert_statement()->insert_statement_value()->execute_statement()->execute_body();
+
+			stmt->return_code_dno = -1;
+			stmt->exec_sp_name_dno = -1;
+			if (body->return_status)
+			{
+				stmt->return_code_dno = getVarno(body->LOCAL_ID()[0]);
+				statementMutator->add(body->return_status->getStartIndex(), body->return_status->getText(), "");
+				statementMutator->add(body->EQUAL()->getSymbol()->getStartIndex(), "=", "");
+			}
+			if (body->proc_var)
+				statementMutator->add(body->proc_var->getStartIndex(), body->proc_var->getText(), INSERT_EXEC_NAME_MARK);
+		}
+
 		// post-processing of execsql stmt query
 		for (auto &entry : local_id_positions)
 		{
@@ -2155,6 +2175,8 @@ public:
 			insert->sqlstmt = insert_query;
 			insert->exec_sp = NULL;
 			insert->exec_sp_insert = NULL;
+			insert->exec_sp_name_dno = -1;
+			insert->return_code_dno = -1;
 			stmt->exec_sp_insert = insert;
 		}
 
@@ -7129,6 +7151,7 @@ makeExecuteProcedure(ParserRuleContext *ctx, std::string call_type)
 	result->exec_with_recompile = exec_with_recompile;	
 
 	/* EXEC @name may name sp_executesql, which is not a procedure */
+	result->exec_sp_name_dno = -1;
 	if (execute_statement && body->proc_var)
 		result->exec_sp = makeSpExecutesqlAlternative(body, lineno, &result->exec_sp_name_dno);
 
@@ -8606,6 +8629,8 @@ makeSpExecutesqlAlternative(TSqlParser::Execute_bodyContext *body, int lineno, i
 	auto	   *name = body->func_proc_name_server_database_schema();
 
 	*name_dno = -1;
+	if (body->proc_var)
+		*name_dno = getVarno(body->return_status ? body->LOCAL_ID()[1] : body->LOCAL_ID()[0]);
 
 	if (!body->execute_statement_arg())
 		return nullptr;
@@ -8619,9 +8644,7 @@ makeSpExecutesqlAlternative(TSqlParser::Execute_bodyContext *body, int lineno, i
 			!(schema.empty() || string_matches(schema.c_str(), "sys") || string_matches(schema.c_str(), "dbo")))
 			return nullptr;
 	}
-	else if (body->proc_var)
-		*name_dno = getVarno(body->return_status ? body->LOCAL_ID()[1] : body->LOCAL_ID()[0]);
-	else
+	else if (!body->proc_var)
 		return nullptr;
 
 	if (body->return_status)

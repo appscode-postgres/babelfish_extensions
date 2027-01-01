@@ -1,0 +1,381 @@
+-- INSERT ... EXEC: the forms EXEC @rc = name and EXEC @name, views, and
+-- explicit identity values
+CREATE TABLE iet_log(k int IDENTITY, n int, s varchar(30))
+GO
+CREATE TABLE iet(id int IDENTITY(10,5) PRIMARY KEY, a int NOT NULL, b varchar(10) DEFAULT 'dflt', c AS a*2, e decimal(9,2) DEFAULT 1.5)
+GO
+CREATE TABLE iet_all(a int, b varchar(10))
+GO
+CREATE TRIGGER iet_tr ON iet AFTER INSERT AS INSERT iet_log SELECT COUNT(*), MAX(b) FROM inserted
+GO
+CREATE TRIGGER iet_all_tr ON iet_all AFTER INSERT AS INSERT iet_log SELECT COUNT(*), MAX(b) FROM inserted
+GO
+CREATE PROCEDURE iet_temp AS BEGIN CREATE TABLE #z(a int); INSERT #z VALUES(1),(2); INSERT iet_log VALUES(0, 'in procedure'); SELECT a, 'z' FROM #z END
+GO
+CREATE PROCEDURE iet_out @n int, @o int = NULL OUTPUT AS BEGIN SET @o = @n * 10; SELECT @n, 'x' + CAST(@n AS varchar(5)); SELECT @n + 1, 'y'; RETURN 7 END
+GO
+
+-- return code and OUTPUT
+DECLARE @r int, @o int
+INSERT iet(b, a) EXEC @r = iet_out 3, @o OUTPUT
+SELECT @r, @o
+GO
+~~ERROR (Code: 8114)~~
+
+~~ERROR (Message: invalid input syntax for type integer: "x3")~~
+
+DECLARE @r int, @o int
+INSERT iet(a, b) EXEC @r = iet_out 3, @o OUTPUT
+SELECT @@ROWCOUNT, @r, @o
+INSERT INTO iet_all (a, b) EXECUTE @r=dbo.iet_out @n = 5
+SELECT @@ROWCOUNT, @r
+GO
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 2~~
+
+~~START~~
+int#!#int#!#int
+2#!#7#!#30
+~~END~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 2~~
+
+~~START~~
+int#!#int
+2#!#7
+~~END~~
+
+DECLARE @r int = 1
+INSERT iet_all EXEC @r = sp_executesql N'SELECT 8, ''sp'''
+SELECT @r
+GO
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~START~~
+int
+0
+~~END~~
+
+
+-- the name in a variable
+DECLARE @q sysname = 'iet_out', @r int, @o int
+EXEC @q 5
+EXEC @r = @q 5, @o OUTPUT
+SELECT @r, @o
+INSERT iet_all EXEC @q 20
+INSERT iet_all(a, b) EXEC @r = @q @n = 30, @o = @o OUTPUT
+SELECT @r, @o
+SET @q = '[dbo].[iet_temp]'
+INSERT iet_all EXEC @q
+SET @q = DB_NAME() + '..iet_out'
+INSERT iet_all EXEC @q 40
+SET @q = 'sp_executesql'
+INSERT iet_all EXEC @q N'SELECT @p, ''sp''', N'@p int', 50
+SELECT a, b FROM iet_all WHERE a >= 20 ORDER BY a
+GO
+~~START~~
+int#!#varchar
+5#!#x5
+~~END~~
+
+~~START~~
+int#!#varchar
+6#!#y
+~~END~~
+
+~~START~~
+int#!#varchar
+5#!#x5
+~~END~~
+
+~~START~~
+int#!#varchar
+6#!#y
+~~END~~
+
+~~START~~
+int#!#int
+7#!#50
+~~END~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~START~~
+int#!#int
+7#!#300
+~~END~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~START~~
+int#!#varchar
+20#!#x20
+21#!#y
+30#!#x30
+31#!#y
+40#!#x40
+41#!#y
+50#!#sp
+~~END~~
+
+CREATE FUNCTION iet_fn(@a int) RETURNS int AS BEGIN RETURN @a + 1 END
+GO
+DECLARE @q sysname = 'iet_fn', @r int
+EXEC @r = @q 5
+SELECT @r
+GO
+~~START~~
+int
+6
+~~END~~
+
+DECLARE @q sysname = 'iet_nothing'
+BEGIN TRY EXEC @q 5 END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH
+BEGIN TRY INSERT iet_all EXEC @q 5 END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH
+SET @q = NULL
+BEGIN TRY EXEC @q 5 END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH
+GO
+~~START~~
+int#!#smallint
+2812#!#0
+~~END~~
+
+~~START~~
+int#!#smallint
+2812#!#0
+~~END~~
+
+~~START~~
+int#!#smallint
+2812#!#0
+~~END~~
+
+-- another procedure each time, one of them calling itself
+CREATE PROCEDURE iet_rec @next sysname, @n int AS IF @n > 0 BEGIN DECLARE @m int = @n - 1; EXEC @next @next, @m; INSERT iet_log VALUES(@n, @next) END
+GO
+TRUNCATE TABLE iet_log
+GO
+DECLARE @i int = 0, @q sysname
+WHILE @i < 4 BEGIN SET @q = CASE WHEN @i % 2 = 0 THEN 'iet_rec' ELSE 'dbo.iet_rec' END; EXEC @q @q, @i; SET @i = @i + 1 END
+SELECT s, COUNT(*), SUM(n) FROM iet_log GROUP BY s ORDER BY s
+GO
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~START~~
+varchar#!#int#!#int
+dbo.iet_rec#!#4#!#7
+iet_rec#!#2#!#3
+~~END~~
+
+
+-- views
+CREATE VIEW iet_v AS SELECT b, a, id FROM iet
+GO
+CREATE VIEW iet_v2 AS SELECT a AS a2, b AS b2 FROM iet_v WHERE a < 1000
+GO
+CREATE VIEW iet_v3 AS SELECT b, a + 1 AS a FROM iet_all
+GO
+CREATE VIEW iet_v4 AS SELECT b, a FROM iet_all
+GO
+CREATE VIEW iet_v5 AS SELECT b, a FROM iet_all
+GO
+CREATE TRIGGER iet_v5_tr ON iet_v5 INSTEAD OF INSERT AS INSERT iet_log SELECT a, 'instead ' + b FROM inserted
+GO
+DELETE iet
+DELETE iet_all
+TRUNCATE TABLE iet_log
+GO
+~~ROW COUNT: 2~~
+
+~~ROW COUNT: 12~~
+
+INSERT iet_v EXEC('SELECT ''v1'', 100')
+INSERT iet_v(a, b) EXEC('SELECT 101, ''v2''')
+INSERT iet_v2 EXEC sp_executesql N'SELECT 102, ''v3'''
+INSERT iet_v2(b2, a2) EXEC('SELECT ''v4'', 103')
+SELECT a, b, c, e FROM iet ORDER BY a
+GO
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~START~~
+int#!#varchar#!#int#!#numeric
+100#!#v1#!#200#!#1.50
+101#!#v2#!#202#!#1.50
+102#!#v3#!#204#!#1.50
+103#!#v4#!#206#!#1.50
+~~END~~
+
+INSERT iet_v4 EXEC('SELECT ''v5'', 104')
+INSERT iet_v4(a) EXEC iet_out 7
+GO
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ERROR (Code: 213)~~
+
+~~ERROR (Message: structure of query does not match function result type)~~
+
+CREATE PROCEDURE iet_one AS SELECT 105
+GO
+INSERT iet_v4(a) EXEC iet_one
+SELECT a, b FROM iet_all ORDER BY a
+GO
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~START~~
+int#!#varchar
+104#!#v5
+105#!#<NULL>
+~~END~~
+
+INSERT iet_v3 EXEC('SELECT ''v'', 1')
+GO
+~~ERROR (Code: 4406)~~
+
+~~ERROR (Message: Insert of view 'iet_v3' failed because it contains a derived or constant field.)~~
+
+INSERT iet_v5 EXEC('SELECT ''v6'', 106')
+SELECT n, s FROM iet_log WHERE s LIKE 'instead%'
+GO
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~START~~
+int#!#varchar
+106#!#instead v6
+~~END~~
+
+
+-- the refusals can be caught and leave the transaction as it is
+BEGIN TRAN
+BEGIN TRY INSERT iet(a, id) EXEC('SELECT 1, 500') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH
+BEGIN TRY INSERT iet(a, c) EXEC('SELECT 1, 500') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH
+BEGIN TRY INSERT iet_v3 EXEC('SELECT 1, 500') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH
+COMMIT
+GO
+~~START~~
+int#!#smallint
+544#!#1
+~~END~~
+
+~~START~~
+int#!#smallint
+271#!#1
+~~END~~
+
+~~START~~
+int#!#smallint
+4406#!#1
+~~END~~
+
+-- explicit identity values
+INSERT iet(a, id) EXEC('SELECT 1, 500')
+GO
+~~ERROR (Code: 544)~~
+
+~~ERROR (Message: Cannot insert explicit value for identity column in table 'iet' when IDENTITY_INSERT is set to OFF.)~~
+
+SET IDENTITY_INSERT iet ON
+GO
+INSERT iet(a, id) EXEC('SELECT 1, 500 UNION ALL SELECT 2, 600')
+SELECT SCOPE_IDENTITY(), IDENT_CURRENT('iet')
+GO
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 2~~
+
+~~START~~
+numeric#!#numeric
+600#!#600
+~~END~~
+
+INSERT iet_v(a, id) EXEC('SELECT 3, 700')
+GO
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+INSERT iet(a) EXEC('SELECT 4')
+GO
+~~ERROR (Code: 545)~~
+
+~~ERROR (Message: Explicit value must be specified for identity column in table 'iet' when IDENTITY_INSERT is set to ON)~~
+
+SET IDENTITY_INSERT iet OFF
+GO
+INSERT iet(a) EXEC('SELECT 5')
+SELECT id, a, b FROM iet WHERE id >= 500 ORDER BY id
+GO
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~START~~
+int#!#int#!#varchar
+500#!#1#!#dflt
+600#!#2#!#dflt
+700#!#3#!#dflt
+705#!#5#!#dflt
+~~END~~
+
+-- a computed column
+INSERT iet(a, c) EXEC('SELECT 1, 2')
+GO
+~~ERROR (Code: 271)~~
+
+~~ERROR (Message: The column "c" cannot be modified because it is a computed column.)~~
+
+
+DROP VIEW iet_v5
+DROP VIEW iet_v4
+DROP VIEW iet_v3
+DROP VIEW iet_v2
+DROP VIEW iet_v
+DROP PROCEDURE iet_temp
+DROP PROCEDURE iet_out
+DROP PROCEDURE iet_one
+DROP PROCEDURE iet_rec
+DROP FUNCTION iet_fn
+DROP TABLE iet
+DROP TABLE iet_all
+DROP TABLE iet_log
+GO

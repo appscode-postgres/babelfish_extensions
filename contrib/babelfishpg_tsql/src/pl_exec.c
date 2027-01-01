@@ -505,6 +505,7 @@ pltsql_exec_function_cleanup(PLtsql_execstate *estate, PLtsql_function *func, Er
 /* Function to set up row Datum */
 static void
 setup_procedure_output_target_for_insert_exec(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt);
+static int	exec_insert_exec_named(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt);
 
 static bool	called_for_tsql_itvf_function = false;
 bool  		called_for_tsql_itvf_func(void);
@@ -4862,6 +4863,9 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 		 names_sp_executesql(estate, stmt->exec_sp_name_dno)))
 		return exec_insert_exec_sp(estate, stmt);
 
+	if (stmt->insert_exec && stmt->exec_sp_name_dno >= 0)
+		return exec_insert_exec_named(estate, stmt);
+
 	original_query_string = stmt->original_query ? stmt->original_query : NULL;
 	is_schemabinding_view = stmt->is_schemabinding;
 
@@ -5156,6 +5160,11 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 		{
 			exec_move_row_from_datum(estate, stmt->target, execute_call_insert_exec_retval);
 		}
+
+		/* and the return code, before a trigger runs another procedure */
+		if (stmt->insert_exec && stmt->return_code_dno >= 0)
+			exec_assign_value(estate, estate->datums[stmt->return_code_dno],
+							  Int32GetDatum(pltsql_proc_return_code), false, INT4OID, 0);
 
 		if (enable_txn_in_triggers)
 		{

@@ -12,9 +12,10 @@ DECLARE @pro varchar(50) = 'babel_3657_vu_prepare_proc1'
 DECLARE @in varchar(50) = 'Will throw error'
 EXEC @pro @in
 GO
-~~ERROR (Code: 2812)~~
-
-~~ERROR (Message: procedure @pro("varchar") does not exist)~~
+~~START~~
+varchar
+Will throw error
+~~END~~
 
 
 -- Earlier it was crashing when constant is provided as input when calling a procedure with a variable name 
@@ -22,9 +23,10 @@ GO
 DECLARE @pro varchar(50) = 'babel_3657_vu_prepare_proc1'
 EXEC @pro 'Will throw error'
 GO
-~~ERROR (Code: 2812)~~
-
-~~ERROR (Message: procedure @pro(unknown) does not exist)~~
+~~START~~
+varchar
+Will throw error
+~~END~~
 
 
 
