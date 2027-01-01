@@ -9,8 +9,10 @@
 #include "utils/syscache.h"
 #include "utils/memutils.h"
 #include "utils/builtins.h"
+#include "utils/fmgroids.h"
 #include "catalog/pg_type.h"
 #include "catalog/pg_collation.h"
+#include "catalog/pg_operator.h"
 #include "catalog/namespace.h"
 #include "tsearch/ts_locale.h"
 #include "parser/parser.h"
@@ -19,6 +21,9 @@
 #include "parser/parse_oper.h"
 #include "nodes/makefuncs.h"
 #include "nodes/nodes.h"
+#include "optimizer/optimizer.h"
+#include "parser/parsetree.h"
+#include "nodes/nodeFuncs.h"
 #ifdef USE_ICU
 #include <unicode/utrans.h>
 #include "utils/removeaccent.map"
@@ -1258,6 +1263,119 @@ pgtsql_expression_tree_mutator(Node *node, void *context)
 	return node;
 }
 
+#define OID_EQUAL_OPERATOR 607	/* =(oid,oid), pg_operator.dat has no symbol for it */
+
+/*
+ * Is the int4 expression an oid that was cast to int?  A column of a view that
+ * was not merged into the query, as one with a UNION, is looked up in the view.
+ */
+static bool
+is_oid_shown_as_int(Node *node, List *rtable)
+{
+	check_stack_depth();
+
+	if (node == NULL)
+		return false;
+	if (IsA(node, RelabelType))
+	{
+		while (IsA(node, RelabelType))
+			node = (Node *) ((RelabelType *) node)->arg;
+		if (IsA(node, Const))
+			return false;
+		if (exprType(node) == OIDOID)
+			return true;
+	}
+	if (IsA(node, Var))
+	{
+		Var		   *var = (Var *) node;
+		RangeTblEntry *rte;
+		Query	   *query;
+
+		if (var->varlevelsup != 0 || var->varattno <= 0 || var->vartype != INT4OID ||
+			var->varno <= 0 || var->varno > list_length(rtable))
+			return false;
+		rte = rt_fetch(var->varno, rtable);
+		if (rte->rtekind == RTE_JOIN)
+			return var->varattno <= list_length(rte->joinaliasvars) &&
+				is_oid_shown_as_int((Node *) list_nth(rte->joinaliasvars, var->varattno - 1), rtable);
+		if (rte->rtekind != RTE_SUBQUERY || rte->subquery == NULL)
+			return false;
+		query = rte->subquery;
+
+		if (query->setOperations != NULL)
+		{
+			List	   *todo = list_make1(query->setOperations);
+
+			/* each member must show an oid */
+			while (todo != NIL)
+			{
+				Node	   *member = (Node *) linitial(todo);
+
+				todo = list_delete_first(todo);
+				if (IsA(member, SetOperationStmt))
+					todo = lappend(lappend(todo, ((SetOperationStmt *) member)->larg), ((SetOperationStmt *) member)->rarg);
+				else
+				{
+					RangeTblEntry *mrte = rt_fetch(((RangeTblRef *) member)->rtindex, query->rtable);
+					TargetEntry *tle = mrte->subquery ? get_tle_by_resno(mrte->subquery->targetList, var->varattno) : NULL;
+
+					if (tle == NULL || !is_oid_shown_as_int((Node *) tle->expr, mrte->subquery->rtable))
+						return false;
+				}
+			}
+			return true;
+		}
+		else
+		{
+			TargetEntry *tle = get_tle_by_resno(query->targetList, var->varattno);
+
+			return tle != NULL && is_oid_shown_as_int((Node *) tle->expr, query->rtable);
+		}
+	}
+	return false;
+}
+
+/*
+ * The catalog views of T-SQL show an oid as int: CAST(c.oid AS int) AS object_id.
+ * A comparison of such a column, object_id = OBJECT_ID('t') or the join of two
+ * views, is then one of int4, which no index on an oid can answer: each query
+ * read the catalog in full, and computed the other side again for each row.
+ * The cast does not change the value, so compare as oid instead: both sides are
+ * equal as int4 exactly when they are equal as oid.
+ *
+ * All comparisons of these columns have to change.  The planner concludes from
+ * a = b and b = c that a = c only if it sees the same type of b.
+ */
+static Node *
+oid_comparison_mutator(Node *node, void *context)
+{
+	if (node == NULL)
+		return NULL;
+
+	if (IsA(node, OpExpr) && ((OpExpr *) node)->opno == Int4EqualOperator)
+	{
+		OpExpr	   *op = (OpExpr *) node;
+		List	   *rtable = ((PlannerInfo *) context)->parse->rtable;
+
+		if (is_oid_shown_as_int(linitial(op->args), rtable) || is_oid_shown_as_int(lsecond(op->args), rtable))
+		{
+			Node	   *args[2];
+
+			for (int i = 0; i < 2; i++)
+				args[i] = applyRelabelType(oid_comparison_mutator((Node *) list_nth(op->args, i), context),
+										   OIDOID, -1, InvalidOid, COERCE_IMPLICIT_CAST, -1, false);
+			op = (OpExpr *) make_opclause(OID_EQUAL_OPERATOR, BOOLOID, false,
+										  (Expr *) args[0], (Expr *) args[1],
+										  InvalidOid, InvalidOid);
+			op->opfuncid = F_OIDEQ;
+			return (Node *) op;
+		}
+	}
+
+	/* the queries of SubLinks come here on their own */
+	return expression_tree_mutator(node, oid_comparison_mutator, context);
+}
+
 Node *
 pltsql_planner_node_transformer(PlannerInfo *root,
 								Node *expr,
@@ -1277,6 +1395,8 @@ pltsql_planner_node_transformer(PlannerInfo *root,
 									   pgtsql_expression_tree_mutator,
 									   NULL);
 	}
+	if (IS_TDS_CLIENT())
+		expr = oid_comparison_mutator(expr, root);
 	return pltsql_predicate_transformer(expr, false);
 }
 
