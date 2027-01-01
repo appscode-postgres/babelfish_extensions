@@ -1204,6 +1204,19 @@ tsql_reset_update_delete_globals()
 	update_delete_target_alias = NULL;
 }
 
+/*
+ * True if the FROM clause of an UPDATE joins several tables. The target then
+ * stays in the FROM clause under its alias (an UPDATE without OUTPUT does the
+ * same), so that the SET list can read the other tables.
+ */
+static bool
+tsql_update_from_clause_joins(List *from_clause)
+{
+	if (from_clause == NULL)
+		return false;
+	return list_length(from_clause) > 1 || IsA(linitial(from_clause), JoinExpr);
+}
+
 static void
 tsql_update_delete_stmt_from_clause_alias(RangeVar *relation, List *from_clause)
 {
@@ -1583,21 +1596,14 @@ tsql_update_output_into_cte_transformation(WithClause *opt_with_clause, Node *op
 
 	/* PreparableStmt inside CTE */
 	u->relation = relation_expr_opt_alias;
-	tsql_update_delete_stmt_from_clause_alias(u->relation, from_clause);
+	if (!tsql_update_from_clause_joins(from_clause))
+		tsql_update_delete_stmt_from_clause_alias(u->relation, from_clause);
 	u->targetList = set_clause_list;
-	if (from_clause != NULL && IsA(linitial(from_clause), JoinExpr))
-	{
-		u = (UpdateStmt *) tsql_update_delete_stmt_with_join(
-															 (Node *) u, from_clause, where_or_current_clause, opt_top_clause,
-															 relation_expr_opt_alias, yyscanner);
-	}
-	else
-	{
-		u->fromClause = from_clause;
-		u->whereClause = where_or_current_clause;
-		u->limitCount = top_stmt->limitCount;
-		tsql_check_top_percent_support(top_stmt, "UPDATE", -1, yyscanner);
-	}
+	/* the join stays in the FROM clause: see the UPDATE ... OUTPUT rule */
+	u->fromClause = from_clause;
+	u->whereClause = where_or_current_clause;
+	u->limitCount = top_stmt->limitCount;
+	tsql_check_top_percent_support(top_stmt, "UPDATE", -1, yyscanner);
 	u->returningClause = makeNode(ReturningClause);
 	u->returningClause->exprs = get_transformed_output_list(tsql_output_clause);
 	u->returningClause->options = NULL;

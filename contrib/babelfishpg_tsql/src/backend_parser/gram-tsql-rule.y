@@ -1362,15 +1362,14 @@ tsql_UpdateStmt: opt_with_clause UPDATE opt_top_clause relation_expr_opt_alias
 						UpdateStmt *n = makeNode(UpdateStmt);
 						tsql_reset_update_delete_globals();
 						n->relation = $4;
-						tsql_update_delete_stmt_from_clause_alias(n->relation, $9);
+						if (!tsql_update_from_clause_joins($9))
+							tsql_update_delete_stmt_from_clause_alias(n->relation, $9);
 						n->targetList = $7;
-						if ($9 != NULL && IsA(linitial($9), JoinExpr))
-						{
-							n = (UpdateStmt*)tsql_update_delete_stmt_with_join(
-												(Node*)n, $9, $10, $3, $4,
-												yyscanner);
-						}
-						else
+						/*
+						 * The join stays in the FROM clause, as for an UPDATE without
+						 * OUTPUT: turning it into "WHERE ctid IN (SELECT ...)" made the
+						 * other tables of the join invisible to the SET list.
+						 */
 						{
 							SelectLimit *top_stmt = (SelectLimit *)$3;
 							n->limitCount = top_stmt->limitCount;

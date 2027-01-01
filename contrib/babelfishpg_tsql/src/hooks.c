@@ -1873,6 +1873,7 @@ output_update_self_join_transformation(ParseState *pstate, UpdateStmt *stmt, Que
 	Node	   *qual = NULL,
 			   *pre_transform_qual = NULL;
 	RangeVar   *from_table = NULL;
+	char	   *target_name;
 	ColumnRef  *l_expr,
 			   *r_expr;
 	A_Expr	   *where_ctid = NULL;
@@ -1903,15 +1904,35 @@ output_update_self_join_transformation(ParseState *pstate, UpdateStmt *stmt, Que
 		 */
 		set_output_clause_transformation_info(false);
 
-		/* Add target table with deleted alias to the from clause */
-		from_table = makeRangeVar(NULL, stmt->relation->relname, -1);
-		from_table->alias = makeAlias("deleted", NIL);
-		stmt->fromClause = list_make1(from_table);
-		transformFromClause(pstate, stmt->fromClause);
+		/*
+		 * An UPDATE that joins other tables keeps them in its FROM clause
+		 * (the SET list reads them): the target is then named by its alias,
+		 * and the table with the deleted alias is added next to the join.
+		 */
+		if (stmt->fromClause != NIL &&
+			(list_length(stmt->fromClause) > 1 || IsA(linitial(stmt->fromClause), JoinExpr)))
+		{
+			Relation	target_rel = pstate->p_target_relation;
+
+			from_table = makeRangeVar(get_namespace_name(RelationGetNamespace(target_rel)),
+									  pstrdup(RelationGetRelationName(target_rel)), -1);
+			from_table->alias = makeAlias("deleted", NIL);
+			transformFromClause(pstate, list_make1(from_table));
+			target_name = pstrdup(pstate->p_target_nsitem->p_names->aliasname);
+		}
+		else
+		{
+			/* Add target table with deleted alias to the from clause */
+			from_table = makeRangeVar(NULL, stmt->relation->relname, -1);
+			from_table->alias = makeAlias("deleted", NIL);
+			stmt->fromClause = list_make1(from_table);
+			transformFromClause(pstate, stmt->fromClause);
+			target_name = stmt->relation->relname;
+		}
 
 		/* Create the self-join condition based on ctid */
 		l_expr = makeNode(ColumnRef);
-		l_expr->fields = list_make2(makeString(stmt->relation->relname), makeString("ctid"));
+		l_expr->fields = list_make2(makeString(target_name), makeString("ctid"));
 		l_expr->location = -1;
 
 		r_expr = makeNode(ColumnRef);
@@ -2172,7 +2193,7 @@ handle_returning_qualifiers(Query *query, ReturningClause *returningClause, Pars
 								 */
 								linitial(cref->fields) = makeString(update_delete_target_alias);
 							else
-								linitial(cref->fields) = makeString(RelationGetRelationName(pstate->p_target_relation));
+								linitial(cref->fields) = makeString(pstate->p_target_nsitem->p_names->aliasname);
 						}
 					}
 				}
@@ -5745,8 +5766,7 @@ pltsql_set_target_table_alternative(ParseState *pstate, Node *stmt, CmdType comm
 				if (sql_dialect != SQL_DIALECT_TSQL)
 					break;
 
-				if (!output_update_transformation)
-					target = pltsql_get_target_table(relation, update_stmt->fromClause);
+				target = pltsql_get_target_table(relation, update_stmt->fromClause);
 
 				/*
 				 * Special handling when target table contains a rowversion
