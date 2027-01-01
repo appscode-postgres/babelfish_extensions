@@ -372,7 +372,7 @@ WHERE
 GO
 ~~START~~
 nvarchar#!#nvarchar
-col#!#bbf_unicode_cp1_ci_ai
+col#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -410,8 +410,8 @@ WHERE
 GO
 ~~START~~
 nvarchar#!#nvarchar
-col1#!#bbf_unicode_cp1_ci_ai
-col2#!#bbf_unicode_cp1_ci_ai
+col1#!#BBF_Unicode_CP1_CI_AI
+col2#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 

@@ -12,12 +12,12 @@ SELECT name, compatibility_level, collation_name FROM sys.databases ORDER BY nam
 GO
 ~~START~~
 varchar#!#tinyint#!#varchar
-db1#!#120#!#bbf_unicode_cp1_ci_as
-db2#!#120#!#bbf_unicode_cp1_ci_as
-db3#!#120#!#bbf_unicode_cp1_ci_ai
-master#!#120#!#bbf_unicode_cp1_ci_as
-msdb#!#120#!#bbf_unicode_cp1_ci_as
-tempdb#!#120#!#bbf_unicode_cp1_ci_as
+db1#!#120#!#BBF_Unicode_CP1_CI_AS
+db2#!#120#!#BBF_Unicode_CP1_CI_AS
+db3#!#120#!#BBF_Unicode_CP1_CI_AI
+master#!#120#!#BBF_Unicode_CP1_CI_AS
+msdb#!#120#!#BBF_Unicode_CP1_CI_AS
+tempdb#!#120#!#BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 

@@ -10,7 +10,7 @@
 CREATE PARTITION FUNCTION PF_InvalidCollation (NVARCHAR(10) COLLATE invalid_collation)
 AS RANGE RIGHT FOR VALUES (N'a', N'b', N'c');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 448)~~
 
 ~~ERROR (Message: Invalid collation 'invalid_collation'.)~~
 
@@ -23,7 +23,7 @@ GO
 CREATE PARTITION FUNCTION VarcharMaxPartitionFunction (VARCHAR(MAX) COLLATE invalid_collation) 
 AS RANGE RIGHT FOR VALUES ('A', 'B', 'C', 'D');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 448)~~
 
 ~~ERROR (Message: Invalid collation 'invalid_collation'.)~~
 
@@ -31,7 +31,7 @@ GO
 CREATE PARTITION FUNCTION NVarcharMaxPartitionFunction (NVARCHAR(MAX) COLLATE invalid_collation) 
 AS RANGE RIGHT FOR VALUES (N'A', N'B', N'C', N'D');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 448)~~
 
 ~~ERROR (Message: Invalid collation 'invalid_collation'.)~~
 
@@ -39,7 +39,7 @@ GO
 CREATE PARTITION FUNCTION VarbinaryMaxPartitionFunction (VARBINARY(MAX) COLLATE invalid_collation) 
 AS RANGE RIGHT FOR VALUES (0x000, 0x800, 0x400, 0xC000);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 448)~~
 
 ~~ERROR (Message: Invalid collation 'invalid_collation'.)~~
 
@@ -47,7 +47,7 @@ GO
 CREATE PARTITION FUNCTION TextPartitionFunction (text COLLATE invalid_collation)
 AS RANGE RIGHT FOR VALUES ('a', 'b', 'c');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 448)~~
 
 ~~ERROR (Message: Invalid collation 'invalid_collation'.)~~
 
@@ -55,7 +55,7 @@ GO
 CREATE PARTITION FUNCTION NTextPartitionFunction (ntext COLLATE invalid_collation)
 AS RANGE RIGHT FOR VALUES (N'a', N'b', N'c');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 448)~~
 
 ~~ERROR (Message: Invalid collation 'invalid_collation'.)~~
 
@@ -63,7 +63,7 @@ GO
 CREATE PARTITION FUNCTION ImagePartitionFunction (image COLLATE invalid_collation)
 AS RANGE RIGHT FOR VALUES (0x123456, 0x789ABC, 0xDEF012);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 448)~~
 
 ~~ERROR (Message: Invalid collation 'invalid_collation'.)~~
 
@@ -71,7 +71,7 @@ GO
 CREATE PARTITION FUNCTION XmlPartitionFunction (xml COLLATE invalid_collation)
 AS RANGE RIGHT FOR VALUES ('<a>1</a>', '<b>2</b>', '<c>3</c>');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 448)~~
 
 ~~ERROR (Message: Invalid collation 'invalid_collation'.)~~
 
@@ -145,7 +145,7 @@ GO
 CREATE PARTITION FUNCTION PF_InvalidCollationNonCollatable (INT COLLATE invalid_collation)
 AS RANGE RIGHT FOR VALUES (1, 10, 100);
 Go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 448)~~
 
 ~~ERROR (Message: Invalid collation 'invalid_collation'.)~~
 
@@ -588,9 +588,9 @@ SELECT name, collation_name FROM sys.all_columns where object_id = object_id('Pa
 GO
 ~~START~~
 varchar#!#varchar
-id#!#<NULL>
-partitionkey#!#bbf_unicode_cp1_ci_as
-value#!#bbf_unicode_cp1_ci_as
+ID#!#<NULL>
+PartitionKey#!#BBF_Unicode_CP1_CI_AS
+Value#!#BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 
@@ -630,9 +630,9 @@ SELECT name, collation_name FROM sys.all_columns where object_id = object_id('Pa
 GO
 ~~START~~
 varchar#!#varchar
-id#!#<NULL>
-partitionkey#!#bbf_unicode_cp1_ci_ai
-value#!#bbf_unicode_cp1_ci_as
+ID#!#<NULL>
+PartitionKey#!#BBF_Unicode_CP1_CI_AI
+Value#!#BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 

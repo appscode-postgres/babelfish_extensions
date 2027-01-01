@@ -7,7 +7,7 @@ SELECT collation_name FROM sys.databases WHERE name = 'apps_coll_db'
 GO
 ~~START~~
 varchar
-bbf_unicode_cp1_ci_as
+BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 USE apps_coll_db
@@ -18,7 +18,7 @@ SELECT collation_name FROM sys.databases WHERE name = 'apps_coll_db'
 GO
 ~~START~~
 varchar
-bbf_unicode_cp1_cs_as
+BBF_Unicode_CP1_CS_AS
 ~~END~~
 
 SELECT DATABASEPROPERTYEX(DB_NAME(), 'Collation')

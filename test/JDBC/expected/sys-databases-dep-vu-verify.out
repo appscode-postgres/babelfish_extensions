@@ -2,7 +2,7 @@ SELECT name, compatibility_level, collation_name FROM sys_databases_view_dep_vu_
 GO
 ~~START~~
 varchar#!#tinyint#!#varchar
-db_sys_databases_dep_vu_prepare#!#120#!#bbf_unicode_cp1_ci_as
+db_sys_databases_dep_vu_prepare#!#120#!#BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 
@@ -10,7 +10,7 @@ EXEC sys_databases_proc_dep_vu_prepare
 GO
 ~~START~~
 varchar#!#tinyint#!#varchar
-db_sys_databases_dep_vu_prepare#!#120#!#bbf_unicode_cp1_ci_as
+db_sys_databases_dep_vu_prepare#!#120#!#BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 

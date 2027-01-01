@@ -2,7 +2,7 @@ SELECT colid, name, collation_100 FROM sys.spt_tablecollations_view WHERE object
 GO
 ~~START~~
 int#!#varchar#!#nvarchar
-1#!#test_collation#!#default
+1#!#test_collation#!#Default
 ~~END~~
 
 
@@ -10,7 +10,7 @@ exec sp_tablecollations_100 'babel_1756_vu_prepare_t1'
 GO
 ~~START~~
 int#!#varchar#!#binary#!#nvarchar
-1#!#test_collation#!#<NULL>#!#default
+1#!#test_collation#!#<NULL>#!#Default
 ~~END~~
 
 
@@ -18,6 +18,6 @@ exec ..sp_tablecollations_100 'babel_1756_vu_prepare_t1'
 GO
 ~~START~~
 int#!#varchar#!#binary#!#nvarchar
-1#!#test_collation#!#<NULL>#!#default
+1#!#test_collation#!#<NULL>#!#Default
 ~~END~~
 

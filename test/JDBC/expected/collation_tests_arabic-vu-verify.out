@@ -85,7 +85,7 @@ WHERE name = N'substr_arabic';
 GO
 ~~START~~
 varchar#!#varchar
-substr_arabic#!#arabic_ci_as
+substr_arabic#!#Arabic_CI_AS
 ~~END~~
 
 

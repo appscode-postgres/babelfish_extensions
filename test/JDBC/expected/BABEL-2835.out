@@ -2,7 +2,7 @@ select cast(databasepropertyex('master','collation') as varchar(50))
 go
 ~~START~~
 varchar
-bbf_unicode_cp1_ci_as
+BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 create database mydb
@@ -20,14 +20,14 @@ SELECT DATABASEPROPERTYEX('mydb', 'Collation')
 go
 ~~START~~
 sql_variant
-bbf_unicode_cp1_ci_as
+BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 SELECT CONVERT(VARCHAR(100), DATABASEPROPERTYEX(DB_NAME(), 'Collation'))
 go
 ~~START~~
 varchar
-bbf_unicode_cp1_ci_as
+BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 use master
@@ -50,14 +50,14 @@ SELECT DATABASEPROPERTYEX('mydb', 'Collation')
 go
 ~~START~~
 sql_variant
-bbf_unicode_cp1_ci_ai
+BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 SELECT CONVERT(VARCHAR(100), DATABASEPROPERTYEX(DB_NAME(), 'Collation'))
 go
 ~~START~~
 varchar
-bbf_unicode_cp1_ci_ai
+BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 use master

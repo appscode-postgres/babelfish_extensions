@@ -6,8 +6,8 @@ SELECT name, collation_name FROM sys.all_columns WHERE name = 'non_computed' or 
 GO
 ~~START~~
 varchar#!#varchar
-computed#!#bbf_unicode_cp1_ci_as
-non_computed#!#bbf_unicode_cp1_ci_ai
+computed#!#BBF_Unicode_CP1_CI_AS
+non_computed#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -22,8 +22,8 @@ SELECT name, collation_name FROM sys.all_columns WHERE name = 'non_computed' or 
 GO
 ~~START~~
 varchar#!#varchar
-computed#!#bbf_unicode_cp1_ci_ai
-non_computed#!#bbf_unicode_cp1_ci_as
+computed#!#BBF_Unicode_CP1_CI_AI
+non_computed#!#BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 
@@ -38,8 +38,8 @@ SELECT name, collation_name FROM sys.all_columns WHERE name = 'non_computed' or 
 GO
 ~~START~~
 varchar#!#varchar
-computed#!#bbf_unicode_cp1_ci_ai
-non_computed#!#bbf_unicode_cp1_ci_ai
+computed#!#BBF_Unicode_CP1_CI_AI
+non_computed#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -54,8 +54,8 @@ SELECT name, collation_name FROM sys.all_columns WHERE name = 'non_computed' or 
 GO
 ~~START~~
 varchar#!#varchar
-computed#!#bbf_unicode_cp1_ci_as
-non_computed#!#bbf_unicode_cp1_ci_as
+computed#!#BBF_Unicode_CP1_CI_AS
+non_computed#!#BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 
@@ -74,8 +74,8 @@ SELECT name, collation_name FROM sys.all_columns WHERE name = 'non_computed' or 
 GO
 ~~START~~
 varchar#!#varchar
-computed#!#bbf_unicode_cp1_ci_as
-non_computed#!#bbf_unicode_cp1_ci_ai
+computed#!#BBF_Unicode_CP1_CI_AS
+non_computed#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -94,8 +94,8 @@ SELECT name, collation_name FROM sys.all_columns WHERE name = 'non_computed' or 
 GO
 ~~START~~
 varchar#!#varchar
-computed#!#bbf_unicode_cp1_ci_ai
-non_computed#!#bbf_unicode_cp1_ci_as
+computed#!#BBF_Unicode_CP1_CI_AI
+non_computed#!#BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 
@@ -114,8 +114,8 @@ SELECT name, collation_name FROM sys.all_columns WHERE name = 'non_computed' or 
 GO
 ~~START~~
 varchar#!#varchar
-computed#!#bbf_unicode_cp1_ci_ai
-non_computed#!#bbf_unicode_cp1_ci_ai
+computed#!#BBF_Unicode_CP1_CI_AI
+non_computed#!#BBF_Unicode_CP1_CI_AI
 ~~END~~
 
 
@@ -134,8 +134,8 @@ SELECT name, collation_name FROM sys.all_columns WHERE name = 'non_computed' or 
 GO
 ~~START~~
 varchar#!#varchar
-computed#!#bbf_unicode_cp1_ci_as
-non_computed#!#bbf_unicode_cp1_ci_as
+computed#!#BBF_Unicode_CP1_CI_AS
+non_computed#!#BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 

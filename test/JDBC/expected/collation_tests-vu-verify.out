@@ -258,7 +258,7 @@ WHERE name = N'substr';
 GO
 ~~START~~
 varchar#!#varchar
-substr#!#bbf_unicode_cp1_ci_as
+substr#!#BBF_Unicode_CP1_CI_AS
 ~~END~~
 
 

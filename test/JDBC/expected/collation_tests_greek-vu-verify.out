@@ -83,7 +83,7 @@ WHERE name = N'substr_greek';
 GO
 ~~START~~
 varchar#!#varchar
-substr_greek#!#greek_ci_as
+substr_greek#!#Greek_CI_AS
 ~~END~~
 
 

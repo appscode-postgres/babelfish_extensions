@@ -84,7 +84,7 @@ WHERE name = N'substr_mongolian';
 GO
 ~~START~~
 varchar#!#varchar
-substr_mongolian#!#mongolian_ci_as
+substr_mongolian#!#Mongolian_CI_AS
 ~~END~~
 
 

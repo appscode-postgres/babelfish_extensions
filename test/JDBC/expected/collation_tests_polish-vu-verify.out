@@ -82,7 +82,7 @@ WHERE name = N'substr_polish';
 GO
 ~~START~~
 varchar#!#varchar
-substr_polish#!#polish_ci_as
+substr_polish#!#Polish_CI_AS
 ~~END~~
 
 

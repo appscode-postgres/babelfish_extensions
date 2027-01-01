@@ -704,7 +704,7 @@ select
   , cast(s.sid as SYS.VARBINARY(85)) as owner_sid
   , CAST(d.crdate AS SYS.DATETIME) as create_date
   , CAST(s.cmptlevel AS SYS.TINYINT) as compatibility_level
-  , CAST(c.collname as SYS.SYSNAME) as collation_name
+  , CAST(sys.babelfish_collation_display_name(c.collname) as SYS.SYSNAME) as collation_name
   , CAST(0 AS SYS.TINYINT)  as user_access
   , CAST('MULTI_USER' AS SYS.NVARCHAR(60)) as user_access_desc
   , CAST(0 AS SYS.BIT) as is_read_only
