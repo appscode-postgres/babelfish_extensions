@@ -1400,6 +1400,14 @@ BEGIN
 		RETURN 1;
 	END
 	EXEC sys.babelfish_refresh_module @id, N'view';
+	DECLARE @def nvarchar(max) = OBJECT_DEFINITION(@id);
+	IF @def IS NULL
+		RETURN 0;
+	DECLARE @pos int = PATINDEX(N'%[^a-zA-Z_]view[^a-zA-Z_0-9]%', @def);
+	IF @pos = 0
+		RETURN 0;
+	DECLARE @sql nvarchar(max) = N'ALTER ' + SUBSTRING(@def, @pos + 1, LEN(@def));
+	EXEC sp_executesql @sql;
 	RETURN 0;
 END;
 $$;
