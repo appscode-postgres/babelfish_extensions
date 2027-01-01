@@ -5513,6 +5513,294 @@ SELECT
 WHERE NOT sys.babelfish_require_server_state();
 GRANT SELECT ON sys.dm_os_latch_stats TO PUBLIC;
 
+/*
+ * The tables and indexes of a database (NULL or 0: all), with the numbers that
+ * sys.partitions has for them, and the statistics of PostgreSQL.  relid is the table
+ * itself for a heap, and else the index.  A clustered index stands for its table.
+ */
+CREATE OR REPLACE FUNCTION sys.babelfish_index_relations(IN db INT, IN object INT, IN index INT)
+RETURNS TABLE (database_id INT, object_id INT, index_id INT, partition_number INT, relid BIGINT, table_oid OID,
+  index_scans BIGINT, table_scans BIGINT, last_index_scan TIMESTAMPTZ, last_table_scan TIMESTAMPTZ,
+  inserted BIGINT, updated BIGINT, deleted BIGINT)
+AS $$
+SELECT CAST(n.dbid AS INT), CAST(COALESCE(part.parent, t.oid) AS INT), CAST(r.index_id AS INT), COALESCE(part.number, 1),
+  CAST(r.relid AS BIGINT), t.oid,
+  CASE WHEN r.index_id > 0 THEN pg_catalog.pg_stat_get_numscans(r.relid) ELSE 0 END,
+  CASE WHEN r.index_id < 2 THEN pg_catalog.pg_stat_get_numscans(t.oid) ELSE 0 END,
+  CASE WHEN r.index_id > 0 THEN pg_catalog.pg_stat_get_lastscan(r.relid) END,
+  CASE WHEN r.index_id < 2 THEN pg_catalog.pg_stat_get_lastscan(t.oid) END,
+  pg_catalog.pg_stat_get_tuples_inserted(t.oid), pg_catalog.pg_stat_get_tuples_updated(t.oid), pg_catalog.pg_stat_get_tuples_deleted(t.oid)
+FROM sys.babelfish_namespace_ext n
+INNER JOIN pg_catalog.pg_namespace s ON s.nspname = n.nspname
+INNER JOIN pg_catalog.pg_class t ON t.relnamespace = s.oid AND t.relkind = 'r'
+LEFT JOIN (
+  SELECT i.inhrelid, i.inhparent AS parent, CAST(row_number() OVER (PARTITION BY i.inhparent ORDER BY c.relname) AS INT) AS number
+  FROM pg_catalog.pg_inherits i INNER JOIN pg_catalog.pg_class c ON c.oid = i.inhrelid AND c.relkind = 'r'
+) part ON part.inhrelid = t.oid
+CROSS JOIN LATERAL (
+  SELECT m.indexrelid AS relid, COALESCE(pm.index_id, m.index_id) AS index_id
+  FROM sys.babelfish_index_map m
+  LEFT JOIN pg_catalog.pg_inherits pi ON pi.inhrelid = m.indexrelid
+  LEFT JOIN sys.babelfish_index_map pm ON pm.indexrelid = pi.inhparent
+  WHERE m.indrelid = t.oid AND m.indislive
+  UNION ALL
+  SELECT t.oid, 0 WHERE NOT EXISTS (SELECT 1 FROM sys.babelfish_index_map m WHERE m.indrelid = t.oid AND m.index_id = 1)
+) r
+WHERE (COALESCE(db, 0) = 0 OR n.dbid = db)
+AND (object IS NULL OR COALESCE(part.parent, t.oid) = CAST(CAST(object AS BIGINT) AS OID))
+AND (COALESCE(index, -1) = -1 OR r.index_id = index)
+/* not a table type */
+AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_depend dep WHERE dep.classid = 'pg_catalog.pg_class'::pg_catalog.regclass AND dep.objid = t.oid AND dep.deptype = 'i')
+$$ LANGUAGE SQL STABLE;
+GRANT EXECUTE ON FUNCTION sys.babelfish_index_relations(INT, INT, INT) TO PUBLIC;
+
+/* The errors of SQL Server for the parameters of sys.dm_db_index_physical_stats */
+CREATE OR REPLACE FUNCTION sys.babelfish_check_physical_stats(IN db INT, IN object INT, IN index INT, IN mode TEXT) RETURNS BOOLEAN
+AS $$
+SELECT CASE
+  WHEN NOT sys.babelfish_has_server_state() THEN sys.babelfish_server_state_error(297, '') = 0
+  WHEN upper(COALESCE(mode, 'DEFAULT')) NOT IN ('', 'DEFAULT', 'LIMITED', 'SAMPLED', 'DETAILED') THEN sys.babelfish_server_state_error(2561, '5') = 0
+  WHEN COALESCE(db, 0) <> 0 AND NOT EXISTS (SELECT 1 FROM sys.babelfish_sysdatabases d WHERE d.dbid = db)
+    THEN sys.babelfish_server_state_error(2521, CAST(db AS TEXT)) = 0
+  WHEN COALESCE(object, 0) <> 0 AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class c WHERE c.oid = CAST(CAST(object AS BIGINT) AS OID))
+    THEN sys.babelfish_server_state_error(2573, CAST(object AS TEXT)) = 0
+  WHEN COALESCE(object, 0) <> 0 AND COALESCE(index, 0) > 0 AND NOT EXISTS (
+      SELECT 1 FROM sys.babelfish_index_map m WHERE m.indrelid = CAST(CAST(object AS BIGINT) AS OID) AND m.index_id = index)
+    THEN sys.babelfish_server_state_error(2591, CAST(index AS TEXT)) = 0
+  ELSE true
+END
+$$ LANGUAGE SQL STABLE;
+GRANT EXECUTE ON FUNCTION sys.babelfish_check_physical_stats(INT, INT, INT, TEXT) TO PUBLIC;
+
+/*
+ * From the statistics of PostgreSQL, which go on after a restart.  A scan of an index is
+ * a seek, one of the whole table a scan of the heap or of the clustered index.
+ * user_updates are rows, and not statements.
+ */
+CREATE OR REPLACE VIEW sys.dm_db_index_usage_stats AS
+SELECT
+  CAST(r.database_id AS SMALLINT) AS database_id,
+  CAST(r.object_id AS INT) AS object_id,
+  CAST(r.index_id AS INT) AS index_id,
+  CAST(r.index_scans AS BIGINT) AS user_seeks,
+  CAST(r.table_scans AS BIGINT) AS user_scans,
+  CAST(0 AS BIGINT) AS user_lookups,
+  CAST(r.inserted + r.updated + r.deleted AS BIGINT) AS user_updates,
+  CAST(r.last_index_scan AS sys.datetime) AS last_user_seek,
+  CAST(r.last_table_scan AS sys.datetime) AS last_user_scan,
+  CAST(NULL AS sys.datetime) AS last_user_lookup,
+  CAST(NULL AS sys.datetime) AS last_user_update,
+  CAST(0 AS BIGINT) AS system_seeks,
+  CAST(0 AS BIGINT) AS system_scans,
+  CAST(0 AS BIGINT) AS system_lookups,
+  CAST(0 AS BIGINT) AS system_updates,
+  CAST(NULL AS sys.datetime) AS last_system_seek,
+  CAST(NULL AS sys.datetime) AS last_system_scan,
+  CAST(NULL AS sys.datetime) AS last_system_lookup,
+  CAST(NULL AS sys.datetime) AS last_system_update
+FROM (
+  SELECT a.database_id, a.object_id, a.index_id, CAST(SUM(a.index_scans) AS BIGINT) AS index_scans, CAST(SUM(a.table_scans) AS BIGINT) AS table_scans,
+    MAX(a.last_index_scan) AS last_index_scan, MAX(a.last_table_scan) AS last_table_scan,
+    CAST(SUM(a.inserted) AS BIGINT) AS inserted, CAST(SUM(a.updated) AS BIGINT) AS updated, CAST(SUM(a.deleted) AS BIGINT) AS deleted
+  FROM sys.babelfish_index_relations(NULL, NULL, NULL) a GROUP BY a.database_id, a.object_id, a.index_id
+) r
+WHERE sys.babelfish_require_server_state()
+AND r.index_scans + r.table_scans + r.inserted + r.updated + r.deleted > 0;
+GRANT SELECT ON sys.dm_db_index_usage_stats TO PUBLIC;
+
+/*
+ * Rows and scans.  PostgreSQL does not count locks and latches for each index.
+ */
+CREATE OR REPLACE FUNCTION sys.dm_db_index_operational_stats(IN p_database_id SMALLINT, IN p_table_id INT, IN p_index_id INT, IN p_partition_number INT)
+RETURNS TABLE (
+  database_id SMALLINT, object_id INT, index_id INT, partition_number INT, hobt_id BIGINT, leaf_insert_count BIGINT,
+  leaf_delete_count BIGINT, leaf_update_count BIGINT, leaf_ghost_count BIGINT, nonleaf_insert_count BIGINT,
+  nonleaf_delete_count BIGINT, nonleaf_update_count BIGINT, leaf_allocation_count BIGINT, nonleaf_allocation_count BIGINT,
+  leaf_page_merge_count BIGINT, nonleaf_page_merge_count BIGINT, range_scan_count BIGINT, singleton_lookup_count BIGINT,
+  forwarded_fetch_count BIGINT, lob_fetch_in_pages BIGINT, lob_fetch_in_bytes BIGINT, lob_orphan_create_count BIGINT,
+  lob_orphan_insert_count BIGINT, row_overflow_fetch_in_pages BIGINT, row_overflow_fetch_in_bytes BIGINT,
+  column_value_push_off_row_count BIGINT, column_value_pull_in_row_count BIGINT, row_lock_count BIGINT,
+  row_lock_wait_count BIGINT, row_lock_wait_in_ms BIGINT, page_lock_count BIGINT, page_lock_wait_count BIGINT,
+  page_lock_wait_in_ms BIGINT, index_lock_promotion_attempt_count BIGINT, index_lock_promotion_count BIGINT,
+  page_latch_wait_count BIGINT, page_latch_wait_in_ms BIGINT, page_io_latch_wait_count BIGINT,
+  page_io_latch_wait_in_ms BIGINT, tree_page_latch_wait_count BIGINT, tree_page_latch_wait_in_ms BIGINT,
+  tree_page_io_latch_wait_count BIGINT, tree_page_io_latch_wait_in_ms BIGINT, page_compression_attempt_count BIGINT,
+  page_compression_success_count BIGINT, version_generated_inrow BIGINT, version_generated_offrow BIGINT,
+  ghost_version_inrow BIGINT, ghost_version_offrow BIGINT, insert_over_ghost_version_inrow BIGINT,
+  insert_over_ghost_version_offrow BIGINT)
+AS $$
+SELECT
+  CAST(r.database_id AS SMALLINT) AS database_id,
+  CAST(r.object_id AS INT) AS object_id,
+  CAST(r.index_id AS INT) AS index_id,
+  CAST(r.partition_number AS INT) AS partition_number,
+  CAST(r.relid AS BIGINT) AS hobt_id,
+  CAST(r.inserted AS BIGINT) AS leaf_insert_count,
+  CAST(r.deleted AS BIGINT) AS leaf_delete_count,
+  CAST(r.updated AS BIGINT) AS leaf_update_count,
+  CAST(0 AS BIGINT) AS leaf_ghost_count,
+  CAST(0 AS BIGINT) AS nonleaf_insert_count,
+  CAST(0 AS BIGINT) AS nonleaf_delete_count,
+  CAST(0 AS BIGINT) AS nonleaf_update_count,
+  CAST(0 AS BIGINT) AS leaf_allocation_count,
+  CAST(0 AS BIGINT) AS nonleaf_allocation_count,
+  CAST(0 AS BIGINT) AS leaf_page_merge_count,
+  CAST(0 AS BIGINT) AS nonleaf_page_merge_count,
+  CAST(r.index_scans + r.table_scans AS BIGINT) AS range_scan_count,
+  CAST(0 AS BIGINT) AS singleton_lookup_count,
+  CAST(0 AS BIGINT) AS forwarded_fetch_count,
+  CAST(0 AS BIGINT) AS lob_fetch_in_pages,
+  CAST(0 AS BIGINT) AS lob_fetch_in_bytes,
+  CAST(0 AS BIGINT) AS lob_orphan_create_count,
+  CAST(0 AS BIGINT) AS lob_orphan_insert_count,
+  CAST(0 AS BIGINT) AS row_overflow_fetch_in_pages,
+  CAST(0 AS BIGINT) AS row_overflow_fetch_in_bytes,
+  CAST(0 AS BIGINT) AS column_value_push_off_row_count,
+  CAST(0 AS BIGINT) AS column_value_pull_in_row_count,
+  CAST(0 AS BIGINT) AS row_lock_count,
+  CAST(0 AS BIGINT) AS row_lock_wait_count,
+  CAST(0 AS BIGINT) AS row_lock_wait_in_ms,
+  CAST(0 AS BIGINT) AS page_lock_count,
+  CAST(0 AS BIGINT) AS page_lock_wait_count,
+  CAST(0 AS BIGINT) AS page_lock_wait_in_ms,
+  CAST(0 AS BIGINT) AS index_lock_promotion_attempt_count,
+  CAST(0 AS BIGINT) AS index_lock_promotion_count,
+  CAST(0 AS BIGINT) AS page_latch_wait_count,
+  CAST(0 AS BIGINT) AS page_latch_wait_in_ms,
+  CAST(0 AS BIGINT) AS page_io_latch_wait_count,
+  CAST(0 AS BIGINT) AS page_io_latch_wait_in_ms,
+  CAST(0 AS BIGINT) AS tree_page_latch_wait_count,
+  CAST(0 AS BIGINT) AS tree_page_latch_wait_in_ms,
+  CAST(0 AS BIGINT) AS tree_page_io_latch_wait_count,
+  CAST(0 AS BIGINT) AS tree_page_io_latch_wait_in_ms,
+  CAST(0 AS BIGINT) AS page_compression_attempt_count,
+  CAST(0 AS BIGINT) AS page_compression_success_count,
+  CAST(0 AS BIGINT) AS version_generated_inrow,
+  CAST(0 AS BIGINT) AS version_generated_offrow,
+  CAST(0 AS BIGINT) AS ghost_version_inrow,
+  CAST(0 AS BIGINT) AS ghost_version_offrow,
+  CAST(0 AS BIGINT) AS insert_over_ghost_version_inrow,
+  CAST(0 AS BIGINT) AS insert_over_ghost_version_offrow
+FROM sys.babelfish_index_relations(CAST(p_database_id AS INT), p_table_id, p_index_id) r
+WHERE sys.babelfish_require_server_state()
+AND (p_partition_number IS NULL OR p_partition_number = 0 OR p_partition_number = r.partition_number);
+$$ LANGUAGE SQL VOLATILE;
+GRANT EXECUTE ON FUNCTION sys.dm_db_index_operational_stats(SMALLINT, INT, INT, INT) TO PUBLIC;
+
+/*
+ * The pages come from the size of the file.  No index is read in any mode.
+ *
+ * avg_fragmentation_in_percent is NULL, which SQL Server has too for what it did not
+ * look at, and no maintenance script does anything then.  A table of PostgreSQL is not
+ * kept in the order of an index, so a number that means the same does not exist, and
+ * a wrong one would make such a script rebuild all indexes every night.
+ */
+CREATE OR REPLACE FUNCTION sys.dm_db_index_physical_stats(IN p_database_id SMALLINT, IN p_object_id INT, IN p_index_id INT, IN p_partition_number INT, IN p_mode sys.nvarchar(20))
+RETURNS TABLE (
+  database_id SMALLINT, object_id INT, index_id INT, partition_number INT, index_type_desc sys.nvarchar(60),
+  alloc_unit_type_desc sys.nvarchar(60), index_depth sys.tinyint, index_level sys.tinyint, avg_fragmentation_in_percent FLOAT8,
+  fragment_count BIGINT, avg_fragment_size_in_pages FLOAT8, page_count BIGINT, avg_page_space_used_in_percent FLOAT8,
+  record_count BIGINT, ghost_record_count BIGINT, version_ghost_record_count BIGINT, min_record_size_in_bytes INT,
+  max_record_size_in_bytes INT, avg_record_size_in_bytes FLOAT8, forwarded_record_count BIGINT,
+  compressed_page_count BIGINT, hobt_id BIGINT, columnstore_delete_buffer_state sys.tinyint, columnstore_delete_buffer_state_desc sys.nvarchar(60),
+  version_record_count BIGINT, inrow_version_record_count BIGINT, inrow_diff_version_record_count BIGINT,
+  total_inrow_version_payload_size_in_bytes BIGINT, offrow_regular_version_record_count BIGINT,
+  offrow_long_term_version_record_count BIGINT)
+AS $$
+SELECT
+  CAST(r.database_id AS SMALLINT) AS database_id,
+  CAST(r.object_id AS INT) AS object_id,
+  CAST(r.index_id AS INT) AS index_id,
+  CAST(r.partition_number AS INT) AS partition_number,
+  CAST(CASE r.index_id WHEN 0 THEN 'HEAP' WHEN 1 THEN 'CLUSTERED INDEX' ELSE 'NONCLUSTERED INDEX' END AS sys.nvarchar(60)) AS index_type_desc,
+  CAST('IN_ROW_DATA' AS sys.nvarchar(60)) AS alloc_unit_type_desc,
+  CAST(NULL AS sys.tinyint) AS index_depth,
+  CAST(0 AS sys.tinyint) AS index_level,
+  CAST(NULL AS FLOAT8) AS avg_fragmentation_in_percent,
+  CAST(NULL AS BIGINT) AS fragment_count,
+  CAST(NULL AS FLOAT8) AS avg_fragment_size_in_pages,
+  CAST(sys.babelfish_partition_pages(r.relid, r.index_id, 1) AS BIGINT) AS page_count,
+  CAST(NULL AS FLOAT8) AS avg_page_space_used_in_percent,
+  CAST(CASE WHEN upper(p_mode) IN ('SAMPLED', 'DETAILED') THEN sys.babelfish_table_rows(r.table_oid) END AS BIGINT) AS record_count,
+  CAST(NULL AS BIGINT) AS ghost_record_count,
+  CAST(NULL AS BIGINT) AS version_ghost_record_count,
+  CAST(NULL AS INT) AS min_record_size_in_bytes,
+  CAST(NULL AS INT) AS max_record_size_in_bytes,
+  CAST(NULL AS FLOAT8) AS avg_record_size_in_bytes,
+  CAST(NULL AS BIGINT) AS forwarded_record_count,
+  CAST(NULL AS BIGINT) AS compressed_page_count,
+  CAST(r.relid AS BIGINT) AS hobt_id,
+  CAST(0 AS sys.tinyint) AS columnstore_delete_buffer_state,
+  CAST('NOT VALID' AS sys.nvarchar(60)) AS columnstore_delete_buffer_state_desc,
+  CAST(NULL AS BIGINT) AS version_record_count,
+  CAST(NULL AS BIGINT) AS inrow_version_record_count,
+  CAST(NULL AS BIGINT) AS inrow_diff_version_record_count,
+  CAST(NULL AS BIGINT) AS total_inrow_version_payload_size_in_bytes,
+  CAST(NULL AS BIGINT) AS offrow_regular_version_record_count,
+  CAST(NULL AS BIGINT) AS offrow_long_term_version_record_count
+FROM sys.babelfish_index_relations(CAST(p_database_id AS INT), NULLIF(p_object_id, 0), p_index_id) r
+WHERE sys.babelfish_check_physical_stats(CAST(p_database_id AS INT), p_object_id, p_index_id, CAST(p_mode AS TEXT))
+AND (p_partition_number IS NULL OR p_partition_number = 0 OR p_partition_number = r.partition_number);
+$$ LANGUAGE SQL VOLATILE;
+GRANT EXECUTE ON FUNCTION sys.dm_db_index_physical_stats(SMALLINT, INT, INT, INT, sys.nvarchar(20)) TO PUBLIC;
+
+/*
+ * PostgreSQL does not look for missing indexes.
+ */
+CREATE OR REPLACE VIEW sys.dm_db_missing_index_details AS
+SELECT
+  CAST(0 AS INT) AS index_handle,
+  CAST(0 AS SMALLINT) AS database_id,
+  CAST(0 AS INT) AS object_id,
+  CAST(NULL AS sys.nvarchar(4000)) AS equality_columns,
+  CAST(NULL AS sys.nvarchar(4000)) AS inequality_columns,
+  CAST(NULL AS sys.nvarchar(4000)) AS included_columns,
+  CAST(NULL AS sys.nvarchar(4000)) AS statement
+/* no row, or the error */
+WHERE NOT sys.babelfish_require_server_state();
+GRANT SELECT ON sys.dm_db_missing_index_details TO PUBLIC;
+
+CREATE OR REPLACE VIEW sys.dm_db_missing_index_groups AS
+SELECT
+  CAST(0 AS INT) AS index_group_handle,
+  CAST(0 AS INT) AS index_handle
+/* no row, or the error */
+WHERE NOT sys.babelfish_require_server_state();
+GRANT SELECT ON sys.dm_db_missing_index_groups TO PUBLIC;
+
+CREATE OR REPLACE VIEW sys.dm_db_missing_index_group_stats AS
+SELECT
+  CAST(0 AS INT) AS group_handle,
+  CAST(NULL AS BIGINT) AS unique_compiles,
+  CAST(NULL AS BIGINT) AS user_seeks,
+  CAST(NULL AS BIGINT) AS user_scans,
+  CAST(NULL AS sys.datetime) AS last_user_seek,
+  CAST(NULL AS sys.datetime) AS last_user_scan,
+  CAST(NULL AS FLOAT8) AS avg_total_user_cost,
+  CAST(NULL AS FLOAT8) AS avg_user_impact,
+  CAST(NULL AS BIGINT) AS system_seeks,
+  CAST(NULL AS BIGINT) AS system_scans,
+  CAST(NULL AS sys.datetime) AS last_system_seek,
+  CAST(NULL AS sys.datetime) AS last_system_scan,
+  CAST(NULL AS FLOAT8) AS avg_total_system_cost,
+  CAST(NULL AS FLOAT8) AS avg_system_impact
+/* no row, or the error */
+WHERE NOT sys.babelfish_require_server_state();
+GRANT SELECT ON sys.dm_db_missing_index_group_stats TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.dm_db_missing_index_columns(IN p_handle INT)
+RETURNS TABLE (
+  column_id INT, column_name sys.nvarchar(4000), column_usage sys.nvarchar(4000))
+AS $$
+SELECT
+  CAST(0 AS INT) AS column_id,
+  CAST(NULL AS sys.nvarchar(4000)) AS column_name,
+  CAST(NULL AS sys.nvarchar(4000)) AS column_usage
+/* no row, or the error */
+WHERE NOT sys.babelfish_require_server_state();
+$$ LANGUAGE SQL VOLATILE;
+GRANT EXECUTE ON FUNCTION sys.dm_db_missing_index_columns(INT) TO PUBLIC;
+
 CALL sys.babelfish_drop_deprecated_object('view', 'sys', 'database_files_deprecated_in_6_1_0');
 CALL sys.babelfish_drop_deprecated_object('view', 'sys', 'master_files_deprecated_in_6_1_0');
 CALL sys.babelfish_drop_deprecated_object('view', 'sys', 'dm_os_sys_info_deprecated_in_6_1_0');

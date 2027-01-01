@@ -1,0 +1,92 @@
+-- tsql
+CREATE LOGIN ssi_login WITH PASSWORD = '12345678'
+GO
+CREATE DATABASE ssi_db
+GO
+USE ssi_db
+GO
+CREATE USER ssi_user FOR LOGIN ssi_login
+GO
+CREATE TABLE ssi_a (i int PRIMARY KEY, v varchar(50))
+CREATE INDEX ssi_ix ON ssi_a(v)
+CREATE TABLE ssi_h (i int)
+CREATE TABLE ssi_e (i int)
+INSERT ssi_a SELECT TOP 1000 ROW_NUMBER() OVER (ORDER BY (SELECT 1)), 'v' FROM sys.all_columns
+INSERT ssi_h SELECT i FROM ssi_a WHERE i <= 100
+DELETE ssi_a WHERE i <= 10
+GO
+CREATE PARTITION FUNCTION ssi_pf(int) AS RANGE RIGHT FOR VALUES (10)
+CREATE PARTITION SCHEME ssi_ps AS PARTITION ssi_pf ALL TO ([PRIMARY])
+CREATE TABLE ssi_p (i int, v int) ON ssi_ps(i)
+CREATE INDEX ssi_pix ON ssi_p(v)
+INSERT ssi_p VALUES (1, 1), (11, 1), (12, 1)
+GO
+
+-- PostgreSQL hands over its statistics once in a second
+WAITFOR DELAY '00:00:01.500'
+GO
+SELECT 1
+GO
+-- what maintenance scripts read: pages, and no number for the fragmentation, so that they rebuild nothing
+SELECT OBJECT_NAME(object_id) AS name, index_id, partition_number, index_type_desc, alloc_unit_type_desc, index_level, avg_fragmentation_in_percent, CASE WHEN page_count > 0 THEN 1 ELSE 0 END AS pages, record_count
+FROM sys.dm_db_index_physical_stats(DB_ID(), NULL, NULL, NULL, 'LIMITED') ORDER BY 1, 2, 3
+GO
+SELECT index_id, record_count FROM sys.dm_db_index_physical_stats(DB_ID(), OBJECT_ID('ssi_a'), NULL, NULL, 'DETAILED') ORDER BY 1
+SELECT index_id, record_count FROM sys.dm_db_index_physical_stats(DB_ID(), OBJECT_ID('ssi_a'), 1, 1, 'sampled')
+SELECT COUNT(*) FROM sys.dm_db_index_physical_stats(DB_ID(), OBJECT_ID('ssi_p'), NULL, 2, NULL)
+SELECT OBJECT_NAME(s.object_id), i.name FROM sys.dm_db_index_physical_stats(DB_ID(), NULL, NULL, NULL, 'LIMITED') s JOIN sys.indexes i ON i.object_id = s.object_id AND i.index_id = s.index_id
+WHERE s.avg_fragmentation_in_percent > 5 AND s.page_count > 0
+GO
+-- the same pages as in sys.dm_db_partition_stats
+SELECT COUNT(*) FROM sys.dm_db_index_physical_stats(DB_ID(), NULL, NULL, NULL, 'LIMITED') s JOIN sys.dm_db_partition_stats p ON p.object_id = s.object_id AND p.index_id = s.index_id AND p.partition_number = s.partition_number AND p.in_row_data_page_count <> s.page_count
+GO
+SELECT COUNT(*) FROM sys.dm_db_index_physical_stats(DB_ID(), OBJECT_ID('ssi_a'), NULL, NULL, 'nosuch')
+GO
+SELECT COUNT(*) FROM sys.dm_db_index_physical_stats(DB_ID(), 1, NULL, NULL, NULL)
+GO
+SELECT COUNT(*) FROM sys.dm_db_index_physical_stats(9999, NULL, NULL, NULL, NULL)
+GO
+SELECT COUNT(*) FROM sys.dm_db_index_physical_stats(DB_ID(), OBJECT_ID('ssi_a'), 77, NULL, NULL)
+GO
+
+SELECT OBJECT_NAME(object_id) AS name, index_id, partition_number, leaf_insert_count, leaf_delete_count, leaf_update_count, row_lock_wait_count FROM sys.dm_db_index_operational_stats(DB_ID(), NULL, NULL, NULL) ORDER BY 1, 2, 3
+SELECT COUNT(*) FROM sys.dm_db_index_operational_stats(DB_ID(), OBJECT_ID('ssi_a'), 2, NULL)
+GO
+-- what was never used has no row
+SELECT OBJECT_NAME(object_id) AS name, index_id, CASE WHEN user_updates > 0 THEN 1 ELSE 0 END AS updates, user_lookups FROM sys.dm_db_index_usage_stats WHERE database_id = DB_ID() ORDER BY 1, 2
+GO
+SELECT v FROM ssi_a WITH (INDEX(ssi_ix)) WHERE v = 'nosuch'
+SELECT COUNT(*) FROM ssi_h
+GO
+-- PostgreSQL hands over its statistics once in a second
+WAITFOR DELAY '00:00:01.500'
+GO
+SELECT 1
+GO
+SELECT OBJECT_NAME(object_id) AS name, index_id, CASE WHEN user_seeks > 0 AND last_user_seek IS NOT NULL THEN 1 ELSE 0 END AS seeks, CASE WHEN user_scans > 0 AND last_user_scan IS NOT NULL THEN 1 ELSE 0 END AS scans
+FROM sys.dm_db_index_usage_stats WHERE database_id = DB_ID() AND (object_id = OBJECT_ID('ssi_a') AND index_id = 2 OR object_id = OBJECT_ID('ssi_h')) ORDER BY 1
+GO
+SELECT COUNT(*) FROM sys.dm_db_missing_index_details
+SELECT COUNT(*) FROM sys.dm_db_missing_index_groups g JOIN sys.dm_db_missing_index_group_stats s ON s.group_handle = g.index_group_handle
+SELECT COUNT(*) FROM sys.dm_db_missing_index_columns(1)
+GO
+
+-- tsql user=ssi_login password=12345678 database=ssi_db
+SELECT * FROM sys.dm_db_index_usage_stats
+GO
+SELECT * FROM sys.dm_db_index_operational_stats(NULL, NULL, NULL, NULL)
+GO
+SELECT * FROM sys.dm_db_index_physical_stats(NULL, NULL, NULL, NULL, NULL)
+GO
+SELECT * FROM sys.dm_db_missing_index_details
+GO
+-- psql
+SELECT bool_and(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE usename = 'ssi_login'
+GO
+-- tsql
+USE master
+GO
+DROP DATABASE ssi_db
+GO
+DROP LOGIN ssi_login
+GO
