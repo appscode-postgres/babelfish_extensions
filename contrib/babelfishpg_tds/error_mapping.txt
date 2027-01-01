@@ -188,3 +188,5 @@ XX000 ERRCODE_INTERNAL_ERROR	"The table-valued parameter \"%s\" must be declared
 42P01 ERRCODE_UNDEFINED_TABLE	"FOR JSON AUTO requires at least one table for generating JSON objects. Use FOR JSON PATH or add a FROM clause with a table name."		SQL_ERROR_13600	16
 42P01 ERRCODE_FEATURE_NOT_SUPPORTED	"sub-select and values for json auto are not currently supported."		SQL_ERROR_13600	16
 
+3D000 ERRCODE_UNDEFINED_DATABASE "User does not have permission to alter database '%s', the database does not exist, or the database is not in a state that allows access checks." SQL_ERROR_5011 14
+22023 ERRCODE_INVALID_PARAMETER_VALUE "Valid values of the database compatibility level are %s." SQL_ERROR_15048 16

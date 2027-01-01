@@ -18,6 +18,7 @@ extern "C" {
 #include "pltsql_instr.h"
 #include "pltsql.h"
 #include "guc.h"
+#include "db_options.h"
 }
 #pragma GCC diagnostic pop
 
@@ -36,6 +37,7 @@ typedef struct escape_hatch_t {
 declare_escape_hatch(escape_hatch_storage_options);
 declare_escape_hatch(escape_hatch_storage_on_partition);
 declare_escape_hatch(escape_hatch_database_misc_options);
+declare_escape_hatch(escape_hatch_database_alter_options);
 declare_escape_hatch(escape_hatch_language_non_english);
 declare_escape_hatch(escape_hatch_login_hashed_password);
 declare_escape_hatch(escape_hatch_login_old_password);
@@ -219,7 +221,6 @@ protected:
 		// datatype
 		antlrcpp::Any visitData_type(TSqlParser::Data_typeContext *ctx) override;
 
-		antlrcpp::Any visitSnapshot_option(TSqlParser::Snapshot_optionContext *ctx) override;
 		antlrcpp::Any visitTable_type_definition(TSqlParser::Table_type_definitionContext* ctx) override;
 
 	/* helpers */
@@ -885,10 +886,138 @@ antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitCreate_database(TSqlParser
 	return visitChildren(ctx);
 }
 
+/*
+ * Translate one ALTER DATABASE SET option to a key and value of db_options.h.
+ * Returns false for an option that Babelfish must keep rejecting.
+ */
+bool getDatabaseOption(TSqlParser::Database_optionspecContext *ctx, const char **key, int *value)
+{
+	auto is_on = [](TSqlParser::On_offContext *o) { return o->ON() ? 1 : 0; };
+
+	if (auto o = ctx->auto_option())
+	{
+		if (o->AUTO_CLOSE())
+			*key = "auto_close", *value = is_on(o->on_off());
+		else if (o->AUTO_SHRINK())
+			*key = "auto_shrink", *value = is_on(o->on_off());
+		else if (o->AUTO_UPDATE_STATISTICS())
+			*key = "auto_update_statistics", *value = is_on(o->on_off());
+		else if (o->AUTO_UPDATE_STATISTICS_ASYNC())
+			*key = "auto_update_statistics_async", *value = o->ON().empty() ? 0 : 1;
+		else if (o->AUTO_CREATE_STATISTICS())
+		{
+			*key = "auto_create_statistics";
+			if (o->INCREMENTAL())
+				*value = o->ON().size() > 1 ? 2 : (o->ON().empty() ? 0 : 1);
+			else
+				*value = o->ON().empty() ? 0 : 1;
+		}
+		else
+			return false;
+		return true;
+	}
+	if (auto o = ctx->recovery_option())
+	{
+		if (o->RECOVERY())
+		{
+			*key = "recovery_model";
+			*value = o->SIMPLE() ? BBF_RECOVERY_SIMPLE :
+				o->BULK_LOGGED() ? BBF_RECOVERY_BULK_LOGGED : BBF_RECOVERY_FULL;
+		}
+		else if (o->PAGE_VERIFY())
+		{
+			*key = "page_verify";
+			*value = o->CHECKSUM() ? BBF_PAGE_VERIFY_CHECKSUM :
+				o->NONE() ? BBF_PAGE_VERIFY_NONE : BBF_PAGE_VERIFY_TORN_PAGE;
+		}
+		else
+			return false;		/* legacy TORN_PAGE_DETECTION ON | OFF */
+		return true;
+	}
+	if (auto o = ctx->snapshot_option())
+	{
+		if (o->ALLOW_SNAPSHOT_ISOLATION())
+			*key = "allow_snapshot_isolation", *value = is_on(o->on_off());
+		else if (o->READ_COMMITTED_SNAPSHOT())
+			*key = "read_committed_snapshot", *value = o->ON() ? 1 : 0;
+		else
+			return false;
+		return true;
+	}
+	if (auto o = ctx->sql_option())
+	{
+		if (!o->COMPATIBILITY_LEVEL())
+			return false;		/* ANSI_*, QUOTED_IDENTIFIER etc. */
+		*key = "compatibility_level";
+		*value = (int) strtol(o->DECIMAL()->getText().c_str(), NULL, 10);
+		return true;
+	}
+	if (auto o = ctx->parameterization_option())
+	{
+		*key = "parameterization_forced", *value = o->FORCED() ? 1 : 0;
+		return true;
+	}
+	if (auto o = ctx->target_recovery_time_option())
+	{
+		long		n = strtol(o->DECIMAL()->getText().c_str(), NULL, 10);
+
+		if (n < 0 || n > (o->MINUTES() ? INT_MAX / 60 : INT_MAX))
+			return false;
+		*key = "target_recovery_time", *value = (int) (o->MINUTES() ? n * 60 : n);
+		return true;
+	}
+	if (auto o = ctx->query_store_option())
+	{
+		*key = "query_store", *value = (o->OFF() || o->CLEAR()) ? 0 : 1;
+		return true;
+	}
+	if (auto o = ctx->db_state_option())
+	{
+		*key = "online", *value = 1;
+		return o->ONLINE() != nullptr;
+	}
+	if (auto o = ctx->db_update_option())
+	{
+		*key = "read_write", *value = 1;
+		return o->READ_WRITE() != nullptr;
+	}
+	if (auto o = ctx->db_user_access_option())
+	{
+		*key = "multi_user", *value = 1;
+		return o->MULTI_USER() != nullptr;
+	}
+	return false;
+}
+
 antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitAlter_database(TSqlParser::Alter_databaseContext *ctx)
 {
-	if (!(ctx->MODIFY() && ctx->NAME() && ctx->EQUAL()))
+	/* MODIFY NAME, and COLLATE which is checked when it runs */
+	if ((ctx->MODIFY() && ctx->NAME() && ctx->EQUAL()) || ctx->collation())
+		return visitChildren(ctx);
+
+	if (ctx->database_optionspec().empty())
 		handle(INSTR_UNSUPPORTED_TSQL_ALTER_DATABASE, "ALTER DATABASE", getLineAndPos(ctx));
+
+	for (auto option : ctx->database_optionspec())
+	{
+		const char *key = NULL;
+		int			value = 0;
+		bool		ignore = escape_hatch_database_alter_options == EH_IGNORE;
+		bool		supported = getDatabaseOption(option, &key, &value);
+
+		if (supported && (ignore || bbf_db_option_is_truthful(key, value)))
+			continue;
+
+		/* strict mode keeps the error Babelfish has always raised */
+		std::string feature = "ALTER DATABASE";
+		if (ignore)
+		{
+			std::string text = ::getFullText(option);
+			std::transform(text.begin(), text.end(), text.begin(), ::toupper);
+			feature += " SET " + text;
+		}
+		handle(INSTR_UNSUPPORTED_TSQL_ALTER_DATABASE, feature.c_str(), getLineAndPos(ctx));
+	}
 	return visitChildren(ctx);
 }
 
@@ -1576,13 +1705,6 @@ antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitData_type(TSqlParser::Data
 
 antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitSql_option(TSqlParser::Sql_optionContext *ctx)
 {
-	return visitChildren(ctx);
-}
-
-antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitSnapshot_option(TSqlParser::Snapshot_optionContext *ctx)
-{
-	if (ctx->ALLOW_SNAPSHOT_ISOLATION())
-		handle(INSTR_UNSUPPORTED_TSQL_OPTION_ALLOW_SNAPSHOT_ISOLATION, ctx->ALLOW_SNAPSHOT_ISOLATION());
 	return visitChildren(ctx);
 }
 

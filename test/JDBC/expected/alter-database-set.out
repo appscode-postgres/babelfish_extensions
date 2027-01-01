@@ -1,0 +1,371 @@
+-- tsql
+CREATE DATABASE alter_db_set_db
+GO
+CREATE LOGIN alter_db_set_owner WITH PASSWORD = '12345678'
+GO
+CREATE LOGIN alter_db_set_other WITH PASSWORD = '12345678'
+GO
+
+-- strict mode is the default: options PostgreSQL already honors work
+ALTER DATABASE alter_db_set_db SET READ_COMMITTED_SNAPSHOT ON
+GO
+ALTER DATABASE [alter_db_set_db] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE
+GO
+ALTER DATABASE alter_db_set_db SET ALLOW_SNAPSHOT_ISOLATION ON WITH NO_WAIT
+GO
+ALTER DATABASE alter_db_set_db SET MULTI_USER, READ_WRITE, ONLINE WITH ROLLBACK AFTER 5
+GO
+ALTER DATABASE alter_db_set_db SET AUTO_CLOSE OFF, AUTO_SHRINK OFF, AUTO_CREATE_STATISTICS ON, AUTO_UPDATE_STATISTICS ON, AUTO_UPDATE_STATISTICS_ASYNC ON
+GO
+ALTER DATABASE alter_db_set_db SET PARAMETERIZATION SIMPLE, QUERY_STORE = OFF
+GO
+ALTER DATABASE alter_db_set_db COLLATE SQL_Latin1_General_CP1_CI_AS
+GO
+
+-- strict mode: record-only options keep failing as before
+ALTER DATABASE alter_db_set_db SET RECOVERY SIMPLE
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'ALTER DATABASE' is not currently supported in Babelfish)~~
+
+ALTER DATABASE alter_db_set_db SET COMPATIBILITY_LEVEL = 110
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'ALTER DATABASE' is not currently supported in Babelfish)~~
+
+ALTER DATABASE alter_db_set_db SET AUTO_CLOSE ON
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'ALTER DATABASE' is not currently supported in Babelfish)~~
+
+ALTER DATABASE alter_db_set_db SET READ_COMMITTED_SNAPSHOT OFF
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'ALTER DATABASE' is not currently supported in Babelfish)~~
+
+ALTER DATABASE alter_db_set_db SET READ_ONLY
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'ALTER DATABASE' is not currently supported in Babelfish)~~
+
+-- one bad option fails the whole statement
+ALTER DATABASE alter_db_set_db SET AUTO_UPDATE_STATISTICS_ASYNC ON, RECOVERY SIMPLE
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'ALTER DATABASE' is not currently supported in Babelfish)~~
+
+
+-- defaults
+SELECT compatibility_level, snapshot_isolation_state, snapshot_isolation_state_desc, is_read_committed_snapshot_on,
+	recovery_model, recovery_model_desc, is_auto_close_on, is_auto_shrink_on, is_auto_create_stats_on, is_auto_update_stats_on,
+	is_auto_update_stats_async_on, page_verify_option, page_verify_option_desc, is_parameterization_forced, target_recovery_time_in_seconds, is_query_store_on
+FROM sys.databases WHERE name = 'alter_db_set_db'
+GO
+~~START~~
+tinyint#!#tinyint#!#nvarchar#!#bit#!#tinyint#!#nvarchar#!#bit#!#bit#!#bit#!#bit#!#bit#!#tinyint#!#nvarchar#!#bit#!#int#!#bit
+120#!#1#!#ON#!#1#!#1#!#FULL#!#0#!#0#!#1#!#1#!#1#!#0#!#<NULL>#!#0#!#0#!#0
+~~END~~
+
+
+SELECT set_config('babelfishpg_tsql.escape_hatch_database_alter_options', 'ignore', false)
+GO
+~~START~~
+text
+ignore
+~~END~~
+
+
+ALTER DATABASE alter_db_set_db SET RECOVERY SIMPLE
+GO
+ALTER DATABASE alter_db_set_db SET COMPATIBILITY_LEVEL = 110
+GO
+ALTER DATABASE alter_db_set_db SET AUTO_CLOSE ON, AUTO_SHRINK ON, AUTO_UPDATE_STATISTICS OFF, AUTO_CREATE_STATISTICS OFF, PAGE_VERIFY NONE, PARAMETERIZATION FORCED, TARGET_RECOVERY_TIME = 2 MINUTES
+GO
+ALTER DATABASE alter_db_set_db SET QUERY_STORE = ON (OPERATION_MODE = READ_WRITE)
+GO
+ALTER DATABASE alter_db_set_db SET READ_COMMITTED_SNAPSHOT OFF, ALLOW_SNAPSHOT_ISOLATION OFF
+GO
+
+SELECT compatibility_level, snapshot_isolation_state, snapshot_isolation_state_desc, is_read_committed_snapshot_on,
+	recovery_model, recovery_model_desc, is_auto_close_on, is_auto_shrink_on, is_auto_create_stats_on, is_auto_update_stats_on,
+	is_auto_update_stats_async_on, page_verify_option, page_verify_option_desc, is_parameterization_forced, target_recovery_time_in_seconds, is_query_store_on
+FROM sys.databases WHERE name = 'alter_db_set_db'
+GO
+~~START~~
+tinyint#!#tinyint#!#nvarchar#!#bit#!#tinyint#!#nvarchar#!#bit#!#bit#!#bit#!#bit#!#bit#!#tinyint#!#nvarchar#!#bit#!#int#!#bit
+110#!#1#!#ON#!#1#!#3#!#SIMPLE#!#1#!#1#!#0#!#0#!#1#!#0#!#NONE#!#1#!#120#!#0
+~~END~~
+
+SELECT DATABASEPROPERTYEX('Alter_DB_Set_DB', 'Recovery'), DATABASEPROPERTYEX('alter_db_set_db', 'IsAutoClose'),
+	DATABASEPROPERTYEX('alter_db_set_db', 'IsAutoShrink'), DATABASEPROPERTYEX('alter_db_set_db', 'IsAutoCreateStatistics'),
+	DATABASEPROPERTYEX('alter_db_set_db', 'IsAutoUpdateStatistics'), DATABASEPROPERTYEX('alter_db_set_db', 'IsParameterizationForced')
+GO
+~~START~~
+sql_variant#!#sql_variant#!#sql_variant#!#sql_variant#!#sql_variant#!#sql_variant
+SIMPLE#!#1#!#1#!#0#!#0#!#1
+~~END~~
+
+SELECT cmptlevel FROM sys.sysdatabases WHERE name = 'alter_db_set_db'
+GO
+~~START~~
+tinyint
+110
+~~END~~
+
+
+-- these fail even with the escape hatch
+ALTER DATABASE alter_db_set_db SET READ_ONLY
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'ALTER DATABASE SET READ_ONLY' is not currently supported in Babelfish)~~
+
+ALTER DATABASE alter_db_set_db SET OFFLINE
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'ALTER DATABASE SET OFFLINE' is not currently supported in Babelfish)~~
+
+ALTER DATABASE alter_db_set_db SET EMERGENCY
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'ALTER DATABASE SET EMERGENCY' is not currently supported in Babelfish)~~
+
+ALTER DATABASE alter_db_set_db SET SINGLE_USER WITH ROLLBACK IMMEDIATE
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'ALTER DATABASE SET SINGLE_USER' is not currently supported in Babelfish)~~
+
+ALTER DATABASE alter_db_set_db SET RESTRICTED_USER
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'ALTER DATABASE SET RESTRICTED_USER' is not currently supported in Babelfish)~~
+
+ALTER DATABASE alter_db_set_db SET ENCRYPTION ON
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'ALTER DATABASE SET ENCRYPTION ON' is not currently supported in Babelfish)~~
+
+ALTER DATABASE alter_db_set_db SET ANSI_NULLS ON
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'ALTER DATABASE SET ANSI_NULLS ON' is not currently supported in Babelfish)~~
+
+ALTER DATABASE alter_db_set_db SET ANSI_WARNINGS OFF
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'ALTER DATABASE SET ANSI_WARNINGS OFF' is not currently supported in Babelfish)~~
+
+ALTER DATABASE alter_db_set_db SET QUOTED_IDENTIFIER OFF
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'ALTER DATABASE SET QUOTED_IDENTIFIER OFF' is not currently supported in Babelfish)~~
+
+ALTER DATABASE alter_db_set_db SET RECURSIVE_TRIGGERS ON
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'ALTER DATABASE SET RECURSIVE_TRIGGERS ON' is not currently supported in Babelfish)~~
+
+ALTER DATABASE alter_db_set_db SET RECOVERY FULL, READ_ONLY
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'ALTER DATABASE SET READ_ONLY' is not currently supported in Babelfish)~~
+
+ALTER DATABASE alter_db_set_db COLLATE Latin1_General_CS_AS
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: Changing the collation of database 'alter_db_set_db' is not currently supported in Babelfish.)~~
+
+ALTER DATABASE alter_db_set_db ADD FILEGROUP fg1
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'ALTER DATABASE' is not currently supported in Babelfish)~~
+
+ALTER DATABASE alter_db_set_db ADD FILE (NAME = f1, FILENAME = 'f1.ndf')
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'ALTER DATABASE' is not currently supported in Babelfish)~~
+
+ALTER DATABASE alter_db_set_db SET COMPATIBILITY_LEVEL = 90
+GO
+~~ERROR (Code: 15048)~~
+
+~~ERROR (Message: Valid values of the database compatibility level are 100, 110, or 120.)~~
+
+ALTER DATABASE alter_db_set_db SET COMPATIBILITY_LEVEL = 115
+GO
+~~ERROR (Code: 15048)~~
+
+~~ERROR (Message: Valid values of the database compatibility level are 100, 110, or 120.)~~
+
+ALTER DATABASE alter_db_set_db SET COMPATIBILITY_LEVEL = 170
+GO
+~~ERROR (Code: 15048)~~
+
+~~ERROR (Message: Valid values of the database compatibility level are 100, 110, or 120.)~~
+
+ALTER DATABASE alter_db_set_nosuchdb SET RECOVERY SIMPLE
+GO
+~~ERROR (Code: 5011)~~
+
+~~ERROR (Message: User does not have permission to alter database 'alter_db_set_nosuchdb', the database does not exist, or the database is not in a state that allows access checks.)~~
+
+BEGIN TRAN
+ALTER DATABASE alter_db_set_db SET RECOVERY FULL
+GO
+~~ERROR (Code: 574)~~
+
+~~ERROR (Message: ALTER DATABASE cannot run inside a transaction block)~~
+
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
+CREATE PROCEDURE alter_db_set_p AS ALTER DATABASE alter_db_set_db SET RECOVERY FULL
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: An ALTER database statement is not allowed in a procedure, function or trigger.)~~
+
+-- nothing above changed anything
+SELECT recovery_model_desc, compatibility_level FROM sys.databases WHERE name = 'alter_db_set_db'
+GO
+~~START~~
+nvarchar#!#tinyint
+SIMPLE#!#110
+~~END~~
+
+
+-- CURRENT, and dynamic SQL
+USE alter_db_set_db
+GO
+ALTER DATABASE CURRENT SET RECOVERY BULK_LOGGED
+GO
+SELECT DATABASEPROPERTYEX(DB_NAME(), 'Recovery')
+GO
+~~START~~
+sql_variant
+BULK_LOGGED
+~~END~~
+
+USE master
+GO
+DECLARE @db sysname = 'alter_db_set_db'
+EXEC('ALTER DATABASE [' + @db + '] SET RECOVERY SIMPLE')
+GO
+SELECT recovery_model_desc FROM sys.databases WHERE name = 'alter_db_set_db'
+GO
+~~START~~
+nvarchar
+SIMPLE
+~~END~~
+
+
+-- tsql user=alter_db_set_other password=12345678
+-- only the database owner and sysadmin may alter a database
+SELECT set_config('babelfishpg_tsql.escape_hatch_database_alter_options', 'ignore', false)
+GO
+~~START~~
+text
+ignore
+~~END~~
+
+ALTER DATABASE alter_db_set_db SET RECOVERY FULL
+GO
+~~ERROR (Code: 5011)~~
+
+~~ERROR (Message: User does not have permission to alter database 'alter_db_set_db', the database does not exist, or the database is not in a state that allows access checks.)~~
+
+ALTER DATABASE alter_db_set_db COLLATE SQL_Latin1_General_CP1_CI_AS
+GO
+~~ERROR (Code: 5011)~~
+
+~~ERROR (Message: User does not have permission to alter database 'alter_db_set_db', the database does not exist, or the database is not in a state that allows access checks.)~~
+
+
+-- tsql
+ALTER AUTHORIZATION ON DATABASE::alter_db_set_db TO alter_db_set_owner
+GO
+
+-- tsql user=alter_db_set_owner password=12345678
+SELECT set_config('babelfishpg_tsql.escape_hatch_database_alter_options', 'ignore', false)
+GO
+~~START~~
+text
+ignore
+~~END~~
+
+ALTER DATABASE alter_db_set_db SET RECOVERY FULL
+GO
+SELECT recovery_model_desc FROM sys.databases WHERE name = 'alter_db_set_db'
+GO
+~~START~~
+nvarchar
+FULL
+~~END~~
+
+
+-- tsql
+-- the recorded values follow RENAME and are dropped with the database
+ALTER DATABASE alter_db_set_db MODIFY NAME = alter_db_set_db2
+GO
+SELECT name, recovery_model_desc, compatibility_level, is_auto_close_on FROM sys.databases WHERE name LIKE 'alter_db_set_db%'
+GO
+~~START~~
+varchar#!#nvarchar#!#tinyint#!#bit
+alter_db_set_db2#!#FULL#!#110#!#1
+~~END~~
+
+DROP DATABASE alter_db_set_db2
+GO
+CREATE DATABASE alter_db_set_db2
+GO
+SELECT name, recovery_model_desc, compatibility_level, is_auto_close_on FROM sys.databases WHERE name LIKE 'alter_db_set_db%'
+GO
+~~START~~
+varchar#!#nvarchar#!#tinyint#!#bit
+alter_db_set_db2#!#FULL#!#120#!#0
+~~END~~
+
+DROP DATABASE alter_db_set_db2
+GO
+
+-- psql
+SELECT pg_terminate_backend(pid) FROM pg_stat_get_activity(NULL)
+WHERE sys.suser_name(usesysid) IN ('alter_db_set_owner', 'alter_db_set_other') AND backend_type = 'client backend' AND usesysid IS NOT NULL
+GO
+~~START~~
+bool
+t
+t
+~~END~~
+
+SELECT pg_sleep(1)
+GO
+~~START~~
+void
+
+~~END~~
+
+
+-- tsql
+DROP LOGIN alter_db_set_owner
+GO
+DROP LOGIN alter_db_set_other
+GO

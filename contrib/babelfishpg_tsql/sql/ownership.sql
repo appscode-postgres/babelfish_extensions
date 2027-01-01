@@ -69,7 +69,7 @@ t.status2,
 CAST(t.crdate AS SYS.DATETIME) AS crdate,
 CAST('1900-01-01 00:00:00.000' AS SYS.DATETIME) AS reserved,
 CAST(0 AS INT) AS category,
-CAST(120 AS SYS.TINYINT) AS cmptlevel,
+CAST(COALESCE((NULLIF(t.properties, '')::pg_catalog.jsonb ->> 'compatibility_level')::INT, 120) AS SYS.TINYINT) AS cmptlevel,
 CAST(NULL AS SYS.NVARCHAR(260)) AS filename,
 CAST(NULL AS SMALLINT) AS version
 FROM sys.babelfish_sysdatabases AS t
@@ -708,8 +708,8 @@ select
   , CAST(0 AS SYS.TINYINT)  as user_access
   , CAST('MULTI_USER' AS SYS.NVARCHAR(60)) as user_access_desc
   , CAST(0 AS SYS.BIT) as is_read_only
-  , CAST(0 AS SYS.BIT) as is_auto_close_on
-  , CAST(0 AS SYS.BIT) as is_auto_shrink_on
+  , CAST(COALESCE((o.options ->> 'auto_close')::INT, 0) AS SYS.BIT) as is_auto_close_on
+  , CAST(COALESCE((o.options ->> 'auto_shrink')::INT, 0) AS SYS.BIT) as is_auto_shrink_on
   , CAST(0 AS SYS.TINYINT) as state
   , CAST('ONLINE' AS SYS.NVARCHAR(60)) as state_desc
   , CAST(
@@ -723,14 +723,14 @@ select
   , CAST(1 AS SYS.TINYINT) as snapshot_isolation_state
   , CAST('ON' AS SYS.NVARCHAR(60)) as snapshot_isolation_state_desc
   , CAST(1 AS SYS.BIT) as is_read_committed_snapshot_on
-  , CAST(1 AS SYS.TINYINT) as recovery_model
-  , CAST('FULL' AS SYS.NVARCHAR(60)) as recovery_model_desc
-  , CAST(0 AS SYS.TINYINT) as page_verify_option
-  , CAST(NULL AS SYS.NVARCHAR(60)) as page_verify_option_desc
-  , CAST(1 AS SYS.BIT) as is_auto_create_stats_on
+  , CAST(COALESCE((o.options ->> 'recovery_model')::INT, 1) AS SYS.TINYINT) as recovery_model
+  , CAST(CASE (o.options ->> 'recovery_model')::INT WHEN 2 THEN 'BULK_LOGGED' WHEN 3 THEN 'SIMPLE' ELSE 'FULL' END AS SYS.NVARCHAR(60)) as recovery_model_desc
+  , CAST(COALESCE((o.options ->> 'page_verify')::INT, 0) AS SYS.TINYINT) as page_verify_option
+  , CAST(CASE (o.options ->> 'page_verify')::INT WHEN 0 THEN 'NONE' WHEN 1 THEN 'TORN_PAGE_DETECTION' WHEN 2 THEN 'CHECKSUM' END AS SYS.NVARCHAR(60)) as page_verify_option_desc
+  , CAST(COALESCE((o.options ->> 'auto_create_statistics')::INT, 1) AS SYS.BIT) as is_auto_create_stats_on
   , CAST(0 AS SYS.BIT) as is_auto_create_stats_incremental_on
-  , CAST(0 AS SYS.BIT) as is_auto_update_stats_on
-  , CAST(0 AS SYS.BIT) as is_auto_update_stats_async_on
+  , CAST(COALESCE((o.options ->> 'auto_update_statistics')::INT, 0) AS SYS.BIT) as is_auto_update_stats_on
+  , CAST(COALESCE((o.options ->> 'auto_update_statistics_async')::INT, 0) AS SYS.BIT) as is_auto_update_stats_async_on
   , CAST(0 AS SYS.BIT) as is_ansi_null_default_on
   , CAST(0 AS SYS.BIT) as is_ansi_nulls_on
   , CAST(0 AS SYS.BIT) as is_ansi_padding_on
@@ -745,7 +745,7 @@ select
   , CAST(0 AS SYS.BIT) as is_fulltext_enabled
   , CAST(0 AS SYS.BIT) as is_trustworthy_on
   , CAST(0 AS SYS.BIT) as is_db_chaining_on
-  , CAST(0 AS SYS.BIT) as is_parameterization_forced
+  , CAST(COALESCE((o.options ->> 'parameterization_forced')::INT, 0) AS SYS.BIT) as is_parameterization_forced
   , CAST(0 AS SYS.BIT) as is_master_key_encrypted_by_server
   , CAST(0 AS SYS.BIT) as is_query_store_on
   , CAST(0 AS SYS.BIT) as is_published
@@ -773,7 +773,7 @@ select
   , CAST(NULL AS SMALLINT) as two_digit_year_cutoff
   , CAST(0 AS SYS.TINYINT) as containment
   , CAST('NONE' AS SYS.NVARCHAR(60)) as containment_desc
-  , CAST(0 AS INT) as target_recovery_time_in_seconds
+  , CAST(COALESCE((o.options ->> 'target_recovery_time')::INT, 0) AS INT) as target_recovery_time_in_seconds
   , CAST(0 AS INT) as delayed_durability
   , CAST(NULL AS SYS.NVARCHAR(60)) as delayed_durability_desc
   , CAST(0 AS SYS.BIT) as is_memory_optimized_elevate_to_snapshot_on
@@ -792,7 +792,9 @@ select
   , CAST(0 AS SYS.BIT) as is_ledger_on
  from sys.babelfish_sysdatabases d 
  INNER JOIN sys.sysdatabases s on d.dbid = s.dbid
- LEFT OUTER JOIN pg_catalog.pg_collation c ON d.default_collation = c.collname;
+ LEFT OUTER JOIN pg_catalog.pg_collation c ON d.default_collation = c.collname
+ /* values set by ALTER DATABASE ... SET */
+ CROSS JOIN LATERAL (SELECT NULLIF(d.properties, '')::pg_catalog.jsonb AS options) AS o;
 GRANT SELECT ON sys.databases TO PUBLIC;
 
 CREATE OR REPLACE FUNCTION sys.babelfish_inconsistent_metadata(return_consistency boolean default false)

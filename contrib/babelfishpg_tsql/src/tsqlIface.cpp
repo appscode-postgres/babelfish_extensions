@@ -44,6 +44,7 @@ extern "C" {
 
 #include "catalog/namespace.h"
 #include "catalog/pg_proc.h"
+#include "nodes/makefuncs.h"
 #include "parser/scansup.h"
 #include "utils/builtins.h"
 
@@ -210,6 +211,7 @@ static const std::string fragment_SELECT_prefix = "SELECT "; // fragment prefix 
 static const std::string fragment_EXEC_prefix   = "EXEC ";   // fragment prefix for execute_body_batch
 static PLtsql_stmt *makeChangeDbOwnerStatement(TSqlParser::Alter_authorizationContext *ctx);
 static PLtsql_stmt *makeAlterDatabaseStatement(TSqlParser::Alter_databaseContext *ctx);
+extern bool getDatabaseOption(TSqlParser::Database_optionspecContext *ctx, const char **key, int *value);
 static void handleFloatWithoutExponent(TSqlParser::ConstantContext *ctx); 
 static void handleTableConstraintWithoutComma(TSqlParser::Column_def_table_constraintsContext *ctx);
 static void handleBitNotOperator(TSqlParser::Unary_op_exprContext *ctx);
@@ -9740,11 +9742,37 @@ makeAlterDatabaseStatement(TSqlParser::Alter_databaseContext *ctx)
 	result->cmd_type = PLTSQL_STMT_ALTER_DB;
 	result->lineno = getLineNo(ctx);
 
-	std::string old_db_name_str = stripQuoteFromId(ctx->database);
-	std::string new_old_name_str = stripQuoteFromId(ctx->new_name);
+	/* old_db_name stays NULL for ALTER DATABASE CURRENT */
+	if (ctx->database)
+	{
+		std::string old_db_name_str = stripQuoteFromId(ctx->database);
 
-	result->old_db_name = pstrdup(downcase_truncate_identifier(old_db_name_str.c_str(), old_db_name_str.length(), true));
-	result->new_db_name = pstrdup(downcase_truncate_identifier(new_old_name_str.c_str(), new_old_name_str.length(), true));
+		result->old_db_name = pstrdup(downcase_truncate_identifier(old_db_name_str.c_str(), old_db_name_str.length(), true));
+	}
+
+	if (ctx->new_name)
+	{
+		std::string new_old_name_str = stripQuoteFromId(ctx->new_name);
+
+		result->new_db_name = pstrdup(downcase_truncate_identifier(new_old_name_str.c_str(), new_old_name_str.length(), true));
+	}
+	else if (ctx->collation())
+	{
+		std::string collation_str = stripQuoteFromId(ctx->collation()->id());
+
+		result->collation = pstrdup(collation_str.c_str());
+	}
+
+	for (auto option : ctx->database_optionspec())
+	{
+		const char *key = NULL;
+		int			value = 0;
+
+		/* the unsupported feature handler has rejected anything else */
+		if (getDatabaseOption(option, &key, &value))
+			result->options = lappend(result->options,
+									  makeDefElem(pstrdup(key), (Node *) makeInteger(value), -1));
+	}
 
 	return (PLtsql_stmt *) result;
 }

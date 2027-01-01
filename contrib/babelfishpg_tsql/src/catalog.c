@@ -35,6 +35,7 @@
 #include "utils/timestamp.h"
 #include "nodes/execnodes.h"
 #include "catalog.h"
+#include "db_options.h"
 #include "dbcmds.h"
 #include "guc.h"
 #include "hooks.h"
@@ -607,7 +608,7 @@ babelfish_helpdb(PG_FUNCTION_ARGS)
 		values[4] = CStringGetTextDatum(tmstmp_str);
 
 		nulls[5] = 1;
-		values[6] = UInt8GetDatum(120);
+		values[6] = Int16GetDatum(bbf_get_db_option(db_name_entry, "compatibility_level", 120));
 
 		tuplestore_putvalues(tupstore, tupdesc, values, nulls);
 	}

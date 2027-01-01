@@ -6,6 +6,7 @@
  *-------------------------------------------------------------------------
  */
 #include "postgres.h"
+#include "parser/scansup.h"
 
 #include "access/htup_details.h"
 #include "access/xlog.h"
@@ -16,6 +17,7 @@
 #include "utils/syscache.h"
 #include "utils/varlena.h"
 #include "catalog.h"
+#include "db_options.h"
 #include "catalog.h"
 #include "collation.h"
 
@@ -28,7 +30,11 @@ databasepropertyex(PG_FUNCTION_ARGS)
 	int64_t		intVal = 0;
 	const char *dbname = text_to_cstring(PG_GETARG_TEXT_P(0));
 	const char *property = text_to_cstring(PG_GETARG_TEXT_P(1));
-	Oid			dboid = get_db_id(dbname);
+	Oid			dboid;
+
+	/* database names are case-insensitive and stored in lower case */
+	dbname = downcase_truncate_identifier(dbname, strlen(dbname), false);
+	dboid = get_db_id(dbname);
 
 	if (dboid == InvalidOid)
 	{
@@ -79,11 +85,11 @@ databasepropertyex(PG_FUNCTION_ARGS)
 	}
 	else if (strcasecmp(property, "IsAutoClose") == 0)
 	{
-		intVal = 0;
+		intVal = bbf_get_db_option(dbname, "auto_close", 0);
 	}
 	else if (strcasecmp(property, "IsAutoCreateStatistics") == 0)
 	{
-		intVal = 1;
+		intVal = bbf_get_db_option(dbname, "auto_create_statistics", 1);
 	}
 	else if (strcasecmp(property, "IsAutoCreateStatisticsIncremental") == 0)
 	{
@@ -91,11 +97,11 @@ databasepropertyex(PG_FUNCTION_ARGS)
 	}
 	else if (strcasecmp(property, "IsAutoShrink") == 0)
 	{
-		intVal = 0;
+		intVal = bbf_get_db_option(dbname, "auto_shrink", 0);
 	}
 	else if (strcasecmp(property, "IsAutoUpdateStatistics") == 0)
 	{
-		intVal = 0;
+		intVal = bbf_get_db_option(dbname, "auto_update_statistics", 0);
 	}
 	else if (strcasecmp(property, "IsClone") == 0)
 	{
@@ -132,9 +138,9 @@ databasepropertyex(PG_FUNCTION_ARGS)
 	{
 		intVal = 0;
 	}
-	else if (strcasecmp(property, "IsParameterizationForced	") == 0)
+	else if (strcasecmp(property, "IsParameterizationForced") == 0)
 	{
-		intVal = 0;
+		intVal = bbf_get_db_option(dbname, "parameterization_forced", 0);
 	}
 	else if (strcasecmp(property, "IsQuotedIdentifiersEnabled") == 0)
 	{
@@ -186,7 +192,11 @@ databasepropertyex(PG_FUNCTION_ARGS)
 	}
 	else if (strcasecmp(property, "Recovery") == 0)
 	{
-		PG_RETURN_NULL();
+		int			model = bbf_get_db_option(dbname, "recovery_model", BBF_RECOVERY_FULL);
+		const char *ret = model == BBF_RECOVERY_SIMPLE ? "SIMPLE" :
+			model == BBF_RECOVERY_BULK_LOGGED ? "BULK_LOGGED" : "FULL";
+
+		vch = (*common_utility_plugin_ptr->tsql_varchar_input) (ret, strlen(ret), -1);
 	}
 	else if (strcasecmp(property, "ServiceObjective") == 0)
 	{
