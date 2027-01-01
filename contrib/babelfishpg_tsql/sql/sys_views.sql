@@ -4922,4 +4922,51 @@ WHERE NOT sys.babelfish_require_server_state();
 $$ LANGUAGE SQL VOLATILE;
 GRANT EXECUTE ON FUNCTION sys.dm_db_missing_index_columns(INT) TO PUBLIC;
 
+/* The sessions that the login may see: all, or only its own */
+CREATE OR REPLACE FUNCTION sys.babelfish_visible_sessions(OUT session_id INT, OUT is_active BOOLEAN) RETURNS SETOF RECORD
+AS $$
+SELECT d.procid, a.state = 'active'
+FROM sys.tsql_stat_get_activity('sessions') d
+INNER JOIN pg_catalog.pg_stat_activity a ON a.pid = d.procid
+WHERE d.procid = pg_catalog.pg_backend_pid() OR sys.babelfish_has_server_state()
+$$ LANGUAGE SQL VOLATILE;
+GRANT EXECUTE ON FUNCTION sys.babelfish_visible_sessions() TO PUBLIC;
+
+/*
+ * The pages that a session has in tempdb now.  What it has given back is not known, and
+ * is missing in both numbers, so their difference is right.
+ */
+CREATE OR REPLACE VIEW sys.dm_db_session_space_usage AS
+SELECT
+  CAST(s.session_id AS INT) AS session_id,
+  CAST(2 AS INT) AS database_id,
+  CAST(COALESCE(p.user_pages, 0) AS BIGINT) AS user_objects_alloc_page_count,
+  CAST(0 AS BIGINT) AS user_objects_dealloc_page_count,
+  CAST(COALESCE(p.internal_pages, 0) AS BIGINT) AS internal_objects_alloc_page_count,
+  CAST(0 AS BIGINT) AS internal_objects_dealloc_page_count,
+  CAST(0 AS BIGINT) AS user_objects_deferred_dealloc_page_count
+FROM sys.babelfish_visible_sessions() s
+LEFT JOIN sys.babelfish_session_space() p ON p.session_id = s.session_id;
+GRANT SELECT ON sys.dm_db_session_space_usage TO PUBLIC;
+
+/*
+ * Sorts and hashes belong to the statement that is running, temporary tables to the session.
+ */
+CREATE OR REPLACE VIEW sys.dm_db_task_space_usage AS
+SELECT
+  CAST(NULL AS sys.varbinary(8)) AS task_address,
+  CAST(0 AS sys.bit) AS is_remote_task,
+  CAST(s.session_id AS INT) AS session_id,
+  CAST(0 AS INT) AS request_id,
+  CAST(0 AS INT) AS exec_context_id,
+  CAST(2 AS INT) AS database_id,
+  CAST(0 AS BIGINT) AS user_objects_alloc_page_count,
+  CAST(0 AS BIGINT) AS user_objects_dealloc_page_count,
+  CAST(COALESCE(p.internal_pages, 0) AS BIGINT) AS internal_objects_alloc_page_count,
+  CAST(0 AS BIGINT) AS internal_objects_dealloc_page_count
+FROM sys.babelfish_visible_sessions() s
+LEFT JOIN sys.babelfish_session_space() p ON p.session_id = s.session_id
+WHERE s.is_active;
+GRANT SELECT ON sys.dm_db_task_space_usage TO PUBLIC;
+
 /* End of server state: views */
