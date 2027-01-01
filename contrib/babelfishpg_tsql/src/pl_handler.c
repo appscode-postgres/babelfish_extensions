@@ -21,6 +21,7 @@
 #include "access/parallel.h"
 #include "access/table.h"
 #include "catalog/heap.h"
+#include "catalog/dependency.h"
 #include "catalog/indexing.h"
 #include "catalog/pg_attrdef.h"
 #include "catalog/pg_constraint.h"
@@ -3794,6 +3795,19 @@ bbf_ProcessUtility(PlannedStmt *pstmt,
 		bbf_record_default_names(default_rel, default_names, queryString);
 }
 
+static bool
+bbf_has_drop_existing(IndexStmt *stmt)
+{
+	ListCell   *lc;
+
+	foreach(lc, stmt->options)
+	{
+		if (strcmp(lfirst_node(DefElem, lc)->defname, BBF_COLUMNSTORE_DROP_EXISTING) == 0)
+			return true;
+	}
+	return false;
+}
+
 static void
 bbf_ProcessUtility_inner(PlannedStmt *pstmt,
 						 const char *queryString,
@@ -3885,6 +3899,39 @@ bbf_ProcessUtility_inner(PlannedStmt *pstmt,
 			pstmt = copyObject(pstmt);
 			parsetree = pstmt->utilityStmt;
 			bbf_prepare_columnstore_index((IndexStmt *) parsetree);
+		}
+		else if (IsA(parsetree, IndexStmt) && bbf_has_drop_existing((IndexStmt *) parsetree))
+		{
+			/* CREATE INDEX ... WITH (DROP_EXISTING = ON): replace the index of that name */
+			IndexStmt  *istmt;
+			Oid			relid;
+			Oid			existing;
+			List	   *options = NIL;
+			ListCell   *lc;
+
+			pstmt = copyObject(pstmt);
+			parsetree = pstmt->utilityStmt;
+			istmt = (IndexStmt *) parsetree;
+			foreach(lc, istmt->options)
+			{
+				DefElem    *def = lfirst_node(DefElem, lc);
+
+				if (strcmp(def->defname, BBF_COLUMNSTORE_DROP_EXISTING) != 0)
+					options = lappend(options, def);
+			}
+			istmt->options = options;
+
+			relid = RangeVarGetRelidExtended(istmt->relation, AccessExclusiveLock, 0,
+											 RangeVarCallbackOwnsRelation, NULL);
+			existing = bbf_find_existing_index(istmt, relid);
+			if (OidIsValid(existing))
+			{
+				ObjectAddress obj;
+
+				ObjectAddressSet(obj, RelationRelationId, existing);
+				performDeletion(&obj, DROP_RESTRICT, 0);
+				CommandCounterIncrement();
+			}
 		}
 	}
 

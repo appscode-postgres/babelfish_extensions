@@ -9769,7 +9769,32 @@ post_process_create_index(TSqlParser::Create_indexContext *ctx, PLtsql_stmt_exec
 	if (ctx->clustered() && ctx->clustered()->NONCLUSTERED())
 		removeTokenStringFromQuery(stmt->sqlstmt, ctx->clustered()->NONCLUSTERED(), baseCtx);
 	if (ctx->with_index_options() && !ctx->vector_index_method()) /* Vector indexes can have With clause. */
+	{
+		bool		drop_existing = false;
+
+		if (ctx->with_index_options()->index_option_list())
+		{
+			for (auto option : ctx->with_index_options()->index_option_list()->index_option())
+			{
+				if (!option->id().empty() && option->on_off() && option->on_off()->ON() &&
+					pg_strcasecmp(::getFullText(option->id()[0]).c_str(), "drop_existing") == 0)
+					drop_existing = true;
+			}
+		}
 		removeCtxStringFromQuery(stmt->sqlstmt, ctx->with_index_options(), baseCtx);
+
+		/*
+		 * DROP_EXISTING = ON replaces the index of that name. The backend
+		 * does the dropping, in the same statement as the creation.
+		 */
+		if (drop_existing && !ctx->RR_BRACKET().empty())
+		{
+			/* the options go after the WHERE of a filtered index, see tsql_IndexStmt */
+			antlr4::Token *last = ctx->where ? ctx->where->getStop() : ctx->RR_BRACKET().back()->getSymbol();
+
+			merge_prepend_at(last->getStopIndex() + 1, " WITH (bbf_columnstore_drop_existing = 1)");
+		}
+	}
 
 	return false;
 }
