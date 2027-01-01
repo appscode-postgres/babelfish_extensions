@@ -26,6 +26,7 @@ OBJS += src/pl_explain.o
 OBJS += src/properties.o
 OBJS += src/databasepropertyex.o
 OBJS += src/db_options.o
+OBJS += src/sp_configure.o
 OBJS += src/plan_inval.o
 OBJS += src/procedures.o
 OBJS += src/cursor.o

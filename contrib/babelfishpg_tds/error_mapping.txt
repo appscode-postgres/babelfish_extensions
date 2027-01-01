@@ -190,3 +190,9 @@ XX000 ERRCODE_INTERNAL_ERROR	"The table-valued parameter \"%s\" must be declared
 
 3D000 ERRCODE_UNDEFINED_DATABASE "User does not have permission to alter database '%s', the database does not exist, or the database is not in a state that allows access checks." SQL_ERROR_5011 14
 22023 ERRCODE_INVALID_PARAMETER_VALUE "Valid values of the database compatibility level are %s." SQL_ERROR_15048 16
+42704 ERRCODE_UNDEFINED_OBJECT "The configuration option '%s' does not exist, or it may be an advanced option." SQL_ERROR_15123 16
+42P08 ERRCODE_AMBIGUOUS_PARAMETER "The configuration option '%s' is not unique." SQL_ERROR_15124 16
+22023 ERRCODE_INVALID_PARAMETER_VALUE "'%d' is not a valid value for configuration option '%s'." SQL_ERROR_15129 16
+42501 ERRCODE_INSUFFICIENT_PRIVILEGE "You do not have permission to run the RECONFIGURE statement." SQL_ERROR_5812 14
+25001 ERRCODE_ACTIVE_SQL_TRANSACTION "CONFIG statement cannot be used inside a user transaction." SQL_ERROR_574 16
+25001 ERRCODE_ACTIVE_SQL_TRANSACTION "The procedure 'sys.sp_configure' cannot be executed within a transaction." SQL_ERROR_15002 16

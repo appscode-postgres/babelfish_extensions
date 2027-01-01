@@ -80,6 +80,47 @@ begin
 end;
 $$;
 
+CREATE OR REPLACE FUNCTION sys.babelfish_sp_configure_name(IN "@configname" sys.nvarchar)
+RETURNS sys.nvarchar
+AS 'babelfishpg_tsql', 'babelfish_sp_configure_name' LANGUAGE C STABLE;
+
+CREATE OR REPLACE FUNCTION sys.babelfish_sp_configure_set(IN "@configname" sys.nvarchar, IN "@configvalue" INT)
+RETURNS INT
+AS 'babelfishpg_tsql', 'babelfish_sp_configure_set' LANGUAGE C VOLATILE;
+
+CREATE OR REPLACE PROCEDURE sys.sp_configure(IN "@configname" sys.nvarchar(35) DEFAULT NULL,
+                                             IN "@configvalue" INT DEFAULT NULL)
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+  DECLARE @name sys.nvarchar(35);
+  DECLARE @rc INT;
+
+  IF @configvalue IS NOT NULL
+  BEGIN
+    SELECT @rc = sys.babelfish_sp_configure_set(@configname, @configvalue);
+    RETURN @rc;
+  END
+
+  SELECT @name = sys.babelfish_sp_configure_name(@configname);
+
+  SELECT name,
+         CAST(minimum AS INT) AS minimum,
+         CAST(maximum AS INT) AS maximum,
+         CAST(value AS INT) AS config_value,
+         CAST(value_in_use AS INT) AS run_value
+  FROM sys.configurations
+  WHERE name = @name
+     OR (@name IS NULL AND (CAST(is_advanced AS INT) = 0
+                            OR EXISTS (SELECT 1 FROM sys.configurations
+                                       WHERE configuration_id = 518 AND CAST(value_in_use AS INT) = 1)))
+  ORDER BY name;
+
+  RETURN 0;
+END;
+$$;
+GRANT EXECUTE ON PROCEDURE sys.sp_configure(IN sys.nvarchar, IN INT) TO PUBLIC;
+
 -- sys.sp_oledb_ro_usrname is needed for TDS v7.2
 -- In tsql, sp_oledb_ro_usrname stored procedure returns the database read only status.
 -- Return values: 

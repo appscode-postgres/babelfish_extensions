@@ -1,0 +1,441 @@
+-- tsql
+CREATE LOGIN sp_configure_user WITH PASSWORD = '12345678'
+GO
+
+EXEC sp_configure
+GO
+~~START~~
+nvarchar#!#int#!#int#!#int#!#int
+backup compression default#!#0#!#1#!#0#!#0
+clr enabled#!#0#!#1#!#0#!#0
+contained database authentication#!#0#!#1#!#0#!#0
+default language#!#0#!#9999#!#0#!#0
+nested triggers#!#0#!#1#!#1#!#1
+remote access#!#0#!#1#!#1#!#1
+remote admin connections#!#0#!#1#!#0#!#0
+show advanced options#!#0#!#1#!#0#!#0
+user options#!#0#!#32767#!#0#!#0
+~~END~~
+
+sp_configure 'show advanced options'
+GO
+~~START~~
+nvarchar#!#int#!#int#!#int#!#int
+show advanced options#!#0#!#1#!#0#!#0
+~~END~~
+
+EXEC master.dbo.sp_configure @configname = 'clr enabled'
+GO
+~~START~~
+nvarchar#!#int#!#int#!#int#!#int
+clr enabled#!#0#!#1#!#0#!#0
+~~END~~
+
+-- any unique part of a name
+EXEC sp_configure 'show adv'
+GO
+~~START~~
+nvarchar#!#int#!#int#!#int#!#int
+show advanced options#!#0#!#1#!#0#!#0
+~~END~~
+
+-- advanced options are hidden until 'show advanced options' is installed
+EXEC sp_configure 'max degree of parallelism'
+GO
+~~ERROR (Code: 15123)~~
+
+~~ERROR (Message: The configuration option 'max degree of parallelism' does not exist, or it may be an advanced option.)~~
+
+EXEC sp_configure 'show advanced options', 1
+GO
+sp_configure 'show advanced options'
+GO
+~~START~~
+nvarchar#!#int#!#int#!#int#!#int
+show advanced options#!#0#!#1#!#1#!#0
+~~END~~
+
+EXEC sp_configure 'max degree of parallelism'
+GO
+~~ERROR (Code: 15123)~~
+
+~~ERROR (Message: The configuration option 'max degree of parallelism' does not exist, or it may be an advanced option.)~~
+
+RECONFIGURE
+GO
+sp_configure 'show advanced options'
+GO
+~~START~~
+nvarchar#!#int#!#int#!#int#!#int
+show advanced options#!#0#!#1#!#1#!#1
+~~END~~
+
+-- 'user connections' depends on max_connections, so leave it out
+CREATE TABLE #sp_configure_all (name nvarchar(35), minimum int, maximum int, config_value int, run_value int)
+INSERT INTO #sp_configure_all EXEC sp_configure
+SELECT * FROM #sp_configure_all WHERE name <> 'user connections' ORDER BY name
+DROP TABLE #sp_configure_all
+GO
+~~ROW COUNT: 27~~
+
+~~START~~
+nvarchar#!#int#!#int#!#int#!#int
+Ad Hoc Distributed Queries#!#0#!#1#!#0#!#0
+Agent XPs#!#0#!#1#!#0#!#0
+backup compression default#!#0#!#1#!#0#!#0
+clr enabled#!#0#!#1#!#0#!#0
+clr strict security#!#0#!#1#!#1#!#1
+contained database authentication#!#0#!#1#!#0#!#0
+cost threshold for parallelism#!#0#!#32767#!#5#!#5
+Database Mail XPs#!#0#!#1#!#0#!#0
+default full-text language#!#0#!#2147483647#!#1033#!#1033
+default language#!#0#!#9999#!#0#!#0
+fill factor (%)#!#0#!#100#!#0#!#0
+max degree of parallelism#!#0#!#32767#!#0#!#0
+max server memory (MB)#!#128#!#2147483647#!#2147483647#!#2147483647
+min server memory (MB)#!#0#!#2147483647#!#0#!#0
+nested triggers#!#0#!#1#!#1#!#1
+network packet size (B)#!#512#!#32767#!#4096#!#4096
+Ole Automation Procedures#!#0#!#1#!#0#!#0
+optimize for ad hoc workloads#!#0#!#1#!#0#!#0
+remote access#!#0#!#1#!#1#!#1
+remote admin connections#!#0#!#1#!#0#!#0
+show advanced options#!#0#!#1#!#1#!#1
+SMO and DMO XPs#!#0#!#1#!#1#!#1
+transform noise words#!#0#!#1#!#0#!#0
+two digit year cutoff#!#1753#!#9999#!#2049#!#2049
+user options#!#0#!#32767#!#0#!#0
+xp_cmdshell#!#0#!#1#!#0#!#0
+~~END~~
+
+EXEC sp_configure 'clr'
+GO
+~~ERROR (Code: 15124)~~
+
+~~ERROR (Message: The configuration option 'clr' is not unique.)~~
+
+EXEC sp_configure 'nosuch option'
+GO
+~~ERROR (Code: 15123)~~
+
+~~ERROR (Message: The configuration option 'nosuch option' does not exist, or it may be an advanced option.)~~
+
+
+-- tuning options are recorded
+EXEC sp_configure 'max degree', 4
+GO
+sp_configure 'max degree'
+GO
+~~START~~
+nvarchar#!#int#!#int#!#int#!#int
+max degree of parallelism#!#0#!#32767#!#4#!#0
+~~END~~
+
+RECONFIGURE WITH OVERRIDE
+GO
+sp_configure 'max degree'
+GO
+~~START~~
+nvarchar#!#int#!#int#!#int#!#int
+max degree of parallelism#!#0#!#32767#!#4#!#4
+~~END~~
+
+EXEC sp_configure 'cost threshold for parallelism', 50; EXEC sp_configure 'max server memory (MB)', 4096; EXEC sp_configure 'min server memory', 1024
+EXEC sp_configure 'optimize for ad hoc workloads', 1; EXEC sp_configure 'backup compression default', 1; EXEC sp_configure 'fill factor (%)', 90
+EXEC sp_configure 'remote access', 0
+RECONFIGURE
+GO
+SELECT name, value, value_in_use FROM sys.configurations WHERE configuration_id IN (109, 117, 518, 1538, 1539, 1543, 1544, 1579, 1581) ORDER BY configuration_id
+GO
+~~START~~
+nvarchar#!#sql_variant#!#sql_variant
+fill factor (%)#!#90#!#90
+remote access#!#0#!#0
+show advanced options#!#1#!#1
+cost threshold for parallelism#!#50#!#50
+max degree of parallelism#!#4#!#4
+min server memory (MB)#!#1024#!#1024
+max server memory (MB)#!#4096#!#4096
+backup compression default#!#1#!#1
+optimize for ad hoc workloads#!#1#!#1
+~~END~~
+
+SELECT config, value FROM sys.syscurconfigs WHERE config = 1539
+GO
+~~START~~
+int#!#sql_variant
+1539#!#4
+~~END~~
+
+SELECT config, value FROM sys.sysconfigures WHERE config = 1539
+GO
+~~START~~
+int#!#sql_variant
+1539#!#4
+~~END~~
+
+
+-- values out of range
+EXEC sp_configure 'max degree of parallelism', 32768
+GO
+~~ERROR (Code: 15129)~~
+
+~~ERROR (Message: '32768' is not a valid value for configuration option 'max degree of parallelism'.)~~
+
+EXEC sp_configure 'clr enabled', 2
+GO
+~~ERROR (Code: 15129)~~
+
+~~ERROR (Message: '2' is not a valid value for configuration option 'clr enabled'.)~~
+
+EXEC sp_configure 'max server memory (MB)', 1
+GO
+~~ERROR (Code: 15129)~~
+
+~~ERROR (Message: '1' is not a valid value for configuration option 'max server memory (MB)'.)~~
+
+
+-- strict mode: nothing is turned on that does not exist
+EXEC sp_configure 'clr enabled', 1
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: Configuration option 'clr enabled' cannot be set to 1 because Babelfish does not provide that behavior. Set babelfishpg_tsql.escape_hatch_sp_configure to 'ignore' to record the value.)~~
+
+EXEC sp_configure 'clr strict security', 0
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: Configuration option 'clr strict security' cannot be set to 0 because Babelfish does not provide that behavior. Set babelfishpg_tsql.escape_hatch_sp_configure to 'ignore' to record the value.)~~
+
+EXEC sp_configure 'xp_cmdshell', 1
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: Configuration option 'xp_cmdshell' cannot be set to 1 because Babelfish does not provide that behavior. Set babelfishpg_tsql.escape_hatch_sp_configure to 'ignore' to record the value.)~~
+
+EXEC sp_configure 'Ole Automation Procedures', 1
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: Configuration option 'Ole Automation Procedures' cannot be set to 1 because Babelfish does not provide that behavior. Set babelfishpg_tsql.escape_hatch_sp_configure to 'ignore' to record the value.)~~
+
+EXEC sp_configure 'Ad Hoc Distributed Queries', 1
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: Configuration option 'Ad Hoc Distributed Queries' cannot be set to 1 because Babelfish does not provide that behavior. Set babelfishpg_tsql.escape_hatch_sp_configure to 'ignore' to record the value.)~~
+
+EXEC sp_configure 'Agent XPs', 1
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: Configuration option 'Agent XPs' cannot be set to 1 because Babelfish does not provide that behavior. Set babelfishpg_tsql.escape_hatch_sp_configure to 'ignore' to record the value.)~~
+
+EXEC sp_configure 'Database Mail XPs', 1
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: Configuration option 'Database Mail XPs' cannot be set to 1 because Babelfish does not provide that behavior. Set babelfishpg_tsql.escape_hatch_sp_configure to 'ignore' to record the value.)~~
+
+EXEC sp_configure 'remote admin connections', 1
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: Configuration option 'remote admin connections' cannot be set to 1 because Babelfish does not provide that behavior. Set babelfishpg_tsql.escape_hatch_sp_configure to 'ignore' to record the value.)~~
+
+EXEC sp_configure 'contained database authentication', 1
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: Configuration option 'contained database authentication' cannot be set to 1 because Babelfish does not provide that behavior. Set babelfishpg_tsql.escape_hatch_sp_configure to 'ignore' to record the value.)~~
+
+EXEC sp_configure 'user connections', 99
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: Configuration option 'user connections' cannot be set to 99 because Babelfish does not provide that behavior. Set babelfishpg_tsql.escape_hatch_sp_configure to 'ignore' to record the value.)~~
+
+EXEC sp_configure 'nested triggers', 0
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: Changing configuration option 'nested triggers' is not currently supported in Babelfish.)~~
+
+-- turning a missing feature off is true
+EXEC sp_configure 'clr enabled', 0
+GO
+EXEC sp_configure 'nested triggers', 1
+GO
+
+SELECT set_config('babelfishpg_tsql.escape_hatch_sp_configure', 'ignore', false)
+GO
+~~START~~
+text
+ignore
+~~END~~
+
+EXEC sp_configure 'clr enabled', 1
+GO
+EXEC sp_configure 'xp_cmdshell', 1
+GO
+EXEC sp_configure 'user connections', 99
+GO
+EXEC sp_configure 'nested triggers', 0
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: Changing configuration option 'nested triggers' is not currently supported in Babelfish.)~~
+
+RECONFIGURE
+GO
+EXEC sp_configure 'clr enabled'
+GO
+~~START~~
+nvarchar#!#int#!#int#!#int#!#int
+clr enabled#!#0#!#1#!#1#!#1
+~~END~~
+
+EXEC sp_configure 'xp_cmdshell'
+GO
+~~START~~
+nvarchar#!#int#!#int#!#int#!#int
+xp_cmdshell#!#0#!#1#!#1#!#1
+~~END~~
+
+-- run_value of 'user connections' is PostgreSQL's max_connections
+SELECT CASE WHEN CAST(value AS INT) = 99 THEN 1 ELSE 0 END AS config_value_ok,
+	CASE WHEN CAST(value_in_use AS INT) <> 99 THEN 1 ELSE 0 END AS run_value_unchanged
+FROM sys.configurations WHERE configuration_id = 103
+GO
+~~START~~
+int#!#int
+1#!#1
+~~END~~
+
+-- the features themselves still do not exist
+CREATE ASSEMBLY sp_configure_asm FROM 'x'
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: 'CREATE ASSEMBLY' is not currently supported in Babelfish)~~
+
+EXEC xp_cmdshell 'dir'
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: procedure xp_cmdshell(unknown) does not exist)~~
+
+
+-- INSERT ... EXEC
+CREATE TABLE #sp_configure_result (name nvarchar(35), minimum int, maximum int, config_value int, run_value int)
+INSERT INTO #sp_configure_result EXEC sp_configure
+SELECT COUNT(*) FROM #sp_configure_result
+DROP TABLE #sp_configure_result
+GO
+~~ROW COUNT: 27~~
+
+~~START~~
+int
+27
+~~END~~
+
+
+BEGIN TRAN
+EXEC sp_configure 'clr enabled', 0
+GO
+~~ERROR (Code: 15002)~~
+
+~~ERROR (Message: The procedure 'sys.sp_configure' cannot be executed within a transaction.)~~
+
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
+BEGIN TRAN
+RECONFIGURE
+GO
+~~ERROR (Code: 574)~~
+
+~~ERROR (Message: CONFIG statement cannot be used inside a user transaction.)~~
+
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
+
+-- tsql user=sp_configure_user password=12345678
+-- anyone may look, only sysadmin may change
+EXEC sp_configure 'show advanced options'
+GO
+~~START~~
+nvarchar#!#int#!#int#!#int#!#int
+show advanced options#!#0#!#1#!#1#!#1
+~~END~~
+
+EXEC sp_configure 'show advanced options', 0
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: User does not have permission to perform this action.)~~
+
+RECONFIGURE
+GO
+~~ERROR (Code: 5812)~~
+
+~~ERROR (Message: You do not have permission to run the RECONFIGURE statement.)~~
+
+
+-- tsql
+-- restore the defaults
+SELECT set_config('babelfishpg_tsql.escape_hatch_sp_configure', 'ignore', false)
+GO
+~~START~~
+text
+ignore
+~~END~~
+
+EXEC sp_configure 'max degree of parallelism', 0; EXEC sp_configure 'cost threshold for parallelism', 5; EXEC sp_configure 'max server memory (MB)', 2147483647
+EXEC sp_configure 'min server memory (MB)', 0; EXEC sp_configure 'optimize for ad hoc workloads', 0; EXEC sp_configure 'backup compression default', 0
+EXEC sp_configure 'fill factor (%)', 0; EXEC sp_configure 'remote access', 1; EXEC sp_configure 'clr enabled', 0; EXEC sp_configure 'xp_cmdshell', 0
+DECLARE @n int = (SELECT CAST(value_in_use AS int) FROM sys.configurations WHERE configuration_id = 103)
+EXEC sp_configure 'user connections', @n
+EXEC sp_configure 'show advanced options', 0
+RECONFIGURE
+GO
+sp_configure
+GO
+~~START~~
+nvarchar#!#int#!#int#!#int#!#int
+backup compression default#!#0#!#1#!#0#!#0
+clr enabled#!#0#!#1#!#0#!#0
+contained database authentication#!#0#!#1#!#0#!#0
+default language#!#0#!#9999#!#0#!#0
+nested triggers#!#0#!#1#!#1#!#1
+remote access#!#0#!#1#!#1#!#1
+remote admin connections#!#0#!#1#!#0#!#0
+show advanced options#!#0#!#1#!#0#!#0
+user options#!#0#!#32767#!#0#!#0
+~~END~~
+
+
+-- psql
+SELECT pg_terminate_backend(pid) FROM pg_stat_get_activity(NULL)
+WHERE sys.suser_name(usesysid) = 'sp_configure_user' AND backend_type = 'client backend' AND usesysid IS NOT NULL
+GO
+~~START~~
+bool
+t
+~~END~~
+
+UPDATE sys.babelfish_configurations SET value = NULL WHERE configuration_id = 103
+GO
+~~ROW COUNT: 1~~
+
+SELECT pg_sleep(1)
+GO
+~~START~~
+void
+
+~~END~~
+
+
+-- tsql
+DROP LOGIN sp_configure_user
+GO

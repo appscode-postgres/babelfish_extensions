@@ -6874,6 +6874,14 @@ makeAnother(TSqlParser::Another_statementContext *ctx, tsqlBuilder &builder)
 		result.push_back(makeUseStatement(ctx->use_statement()));
 	else if (ctx->kill_statement())
 		result.push_back(makeKillStatement(ctx->kill_statement()));
+	else if (ctx->reconfigure_statement())
+	{
+		PLtsql_stmt_reconfigure *stmt = (PLtsql_stmt_reconfigure *) palloc0(sizeof(*stmt));
+
+		stmt->cmd_type = PLTSQL_STMT_RECONFIGURE;
+		stmt->lineno = getLineNo(ctx->reconfigure_statement());
+		result.push_back((PLtsql_stmt *) stmt);
+	}
 
 	// FIXME: handle remaining statement types
 

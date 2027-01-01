@@ -5,15 +5,33 @@ SELECT * FROM sys_configurations_vu_prepare_v1
 GO
 ~~START~~
 int#!#nvarchar#!#sql_variant#!#sql_variant#!#sql_variant#!#sql_variant#!#nvarchar#!#bit#!#bit
-103#!#user connections#!#<NULL>#!#1#!#262143#!#<NULL>#!#Sets the maximum number of concurrent connections.#!#0#!#1
+103#!#user connections#!#<NULL>#!#0#!#32767#!#<NULL>#!#Sets the maximum number of concurrent connections.#!#0#!#1
+109#!#fill factor (%)#!#0#!#0#!#100#!#0#!#fill factor (%)#!#0#!#1
 115#!#nested triggers#!#1#!#0#!#1#!#1#!#Allow triggers to be invoked within triggers#!#1#!#0
+117#!#remote access#!#1#!#0#!#1#!#1#!#remote access#!#0#!#0
 124#!#default language#!#0#!#0#!#9999#!#0#!#default language#!#1#!#0
 505#!#network packet size (B)#!#4096#!#512#!#32767#!#4096#!#Sets the default packet size for all the clients being connected#!#1#!#1
+518#!#show advanced options#!#0#!#0#!#1#!#0#!#show advanced options#!#1#!#0
 1126#!#default full-text language#!#1033#!#0#!#2147483647#!#1033#!#default full-text language#!#1#!#1
 1127#!#two digit year cutoff#!#2049#!#1753#!#9999#!#2049#!#two digit year cutoff#!#1#!#1
 1534#!#user options#!#0#!#0#!#32767#!#0#!#user options#!#1#!#0
+1538#!#cost threshold for parallelism#!#5#!#0#!#32767#!#5#!#cost threshold for parallelism#!#1#!#1
+1539#!#max degree of parallelism#!#0#!#0#!#32767#!#0#!#max degree of parallelism#!#1#!#1
+1543#!#min server memory (MB)#!#0#!#0#!#2147483647#!#0#!#min server memory (MB)#!#1#!#1
+1544#!#max server memory (MB)#!#2147483647#!#128#!#2147483647#!#2147483647#!#max server memory (MB)#!#1#!#1
 1555#!#transform noise words#!#0#!#0#!#1#!#0#!#Transform noise words for full-text query#!#1#!#1
+1562#!#clr enabled#!#0#!#0#!#1#!#0#!#clr enabled#!#1#!#0
+1576#!#remote admin connections#!#0#!#0#!#1#!#0#!#remote admin connections#!#1#!#0
+1579#!#backup compression default#!#0#!#0#!#1#!#0#!#backup compression default#!#1#!#0
+1581#!#optimize for ad hoc workloads#!#0#!#0#!#1#!#0#!#optimize for ad hoc workloads#!#1#!#1
+1587#!#clr strict security#!#1#!#0#!#1#!#1#!#clr strict security#!#1#!#1
+16384#!#Agent XPs#!#0#!#0#!#1#!#0#!#Agent XPs#!#1#!#1
+16386#!#Database Mail XPs#!#0#!#0#!#1#!#0#!#Database Mail XPs#!#1#!#1
 16387#!#SMO and DMO XPs#!#1#!#0#!#1#!#1#!#Enable or disable SMO and DMO XPs#!#1#!#1
+16388#!#Ole Automation Procedures#!#0#!#0#!#1#!#0#!#Ole Automation Procedures#!#1#!#1
+16390#!#xp_cmdshell#!#0#!#0#!#1#!#0#!#xp_cmdshell#!#1#!#1
+16391#!#Ad Hoc Distributed Queries#!#0#!#0#!#1#!#0#!#Ad Hoc Distributed Queries#!#1#!#1
+16393#!#contained database authentication#!#0#!#0#!#1#!#0#!#contained database authentication#!#1#!#0
 ~~END~~
 
 
@@ -21,15 +39,33 @@ EXEC sys_configurations_vu_prepare_p1
 GO
 ~~START~~
 int#!#nvarchar#!#sql_variant#!#sql_variant#!#sql_variant#!#sql_variant#!#nvarchar#!#bit#!#bit
-103#!#user connections#!#<NULL>#!#1#!#262143#!#<NULL>#!#Sets the maximum number of concurrent connections.#!#0#!#1
+103#!#user connections#!#<NULL>#!#0#!#32767#!#<NULL>#!#Sets the maximum number of concurrent connections.#!#0#!#1
+109#!#fill factor (%)#!#0#!#0#!#100#!#0#!#fill factor (%)#!#0#!#1
 115#!#nested triggers#!#1#!#0#!#1#!#1#!#Allow triggers to be invoked within triggers#!#1#!#0
+117#!#remote access#!#1#!#0#!#1#!#1#!#remote access#!#0#!#0
 124#!#default language#!#0#!#0#!#9999#!#0#!#default language#!#1#!#0
 505#!#network packet size (B)#!#4096#!#512#!#32767#!#4096#!#Sets the default packet size for all the clients being connected#!#1#!#1
+518#!#show advanced options#!#0#!#0#!#1#!#0#!#show advanced options#!#1#!#0
 1126#!#default full-text language#!#1033#!#0#!#2147483647#!#1033#!#default full-text language#!#1#!#1
 1127#!#two digit year cutoff#!#2049#!#1753#!#9999#!#2049#!#two digit year cutoff#!#1#!#1
 1534#!#user options#!#0#!#0#!#32767#!#0#!#user options#!#1#!#0
+1538#!#cost threshold for parallelism#!#5#!#0#!#32767#!#5#!#cost threshold for parallelism#!#1#!#1
+1539#!#max degree of parallelism#!#0#!#0#!#32767#!#0#!#max degree of parallelism#!#1#!#1
+1543#!#min server memory (MB)#!#0#!#0#!#2147483647#!#0#!#min server memory (MB)#!#1#!#1
+1544#!#max server memory (MB)#!#2147483647#!#128#!#2147483647#!#2147483647#!#max server memory (MB)#!#1#!#1
 1555#!#transform noise words#!#0#!#0#!#1#!#0#!#Transform noise words for full-text query#!#1#!#1
+1562#!#clr enabled#!#0#!#0#!#1#!#0#!#clr enabled#!#1#!#0
+1576#!#remote admin connections#!#0#!#0#!#1#!#0#!#remote admin connections#!#1#!#0
+1579#!#backup compression default#!#0#!#0#!#1#!#0#!#backup compression default#!#1#!#0
+1581#!#optimize for ad hoc workloads#!#0#!#0#!#1#!#0#!#optimize for ad hoc workloads#!#1#!#1
+1587#!#clr strict security#!#1#!#0#!#1#!#1#!#clr strict security#!#1#!#1
+16384#!#Agent XPs#!#0#!#0#!#1#!#0#!#Agent XPs#!#1#!#1
+16386#!#Database Mail XPs#!#0#!#0#!#1#!#0#!#Database Mail XPs#!#1#!#1
 16387#!#SMO and DMO XPs#!#1#!#0#!#1#!#1#!#Enable or disable SMO and DMO XPs#!#1#!#1
+16388#!#Ole Automation Procedures#!#0#!#0#!#1#!#0#!#Ole Automation Procedures#!#1#!#1
+16390#!#xp_cmdshell#!#0#!#0#!#1#!#0#!#xp_cmdshell#!#1#!#1
+16391#!#Ad Hoc Distributed Queries#!#0#!#0#!#1#!#0#!#Ad Hoc Distributed Queries#!#1#!#1
+16393#!#contained database authentication#!#0#!#0#!#1#!#0#!#contained database authentication#!#1#!#0
 ~~END~~
 
 
@@ -37,7 +73,7 @@ SELECT * FROM sys_configurations_vu_prepare_f1()
 GO
 ~~START~~
 int
-9
+27
 ~~END~~
 
 
@@ -52,8 +88,26 @@ sql_variant#!#int#!#nvarchar#!#smallint
 1033#!#1126#!#default full-text language#!#3
 2049#!#1127#!#two digit year cutoff#!#3
 0#!#1555#!#Transform noise words for full-text query#!#3
+0#!#518#!#show advanced options#!#1
+0#!#1562#!#clr enabled#!#1
+1#!#1587#!#clr strict security#!#3
+0#!#1539#!#max degree of parallelism#!#3
+5#!#1538#!#cost threshold for parallelism#!#3
+2147483647#!#1544#!#max server memory (MB)#!#3
+0#!#1543#!#min server memory (MB)#!#3
+0#!#1581#!#optimize for ad hoc workloads#!#3
+1#!#117#!#remote access#!#0
+0#!#1576#!#remote admin connections#!#1
+0#!#16384#!#Agent XPs#!#3
+0#!#16388#!#Ole Automation Procedures#!#3
+0#!#16390#!#xp_cmdshell#!#3
+0#!#16391#!#Ad Hoc Distributed Queries#!#3
+0#!#16386#!#Database Mail XPs#!#3
+0#!#1579#!#backup compression default#!#1
+0#!#109#!#fill factor (%)#!#2
+0#!#16393#!#contained database authentication#!#1
+<NULL>#!#103#!#user connections#!#2
 4096#!#505#!#Sets the default packet size for all the clients being connected#!#3
-<NULL>#!#103#!#Sets the maximum number of concurrent connections.#!#2
 ~~END~~
 
 
@@ -68,8 +122,26 @@ sql_variant#!#int#!#nvarchar#!#smallint
 1033#!#1126#!#default full-text language#!#3
 2049#!#1127#!#two digit year cutoff#!#3
 0#!#1555#!#Transform noise words for full-text query#!#3
+0#!#518#!#show advanced options#!#1
+0#!#1562#!#clr enabled#!#1
+1#!#1587#!#clr strict security#!#3
+0#!#1539#!#max degree of parallelism#!#3
+5#!#1538#!#cost threshold for parallelism#!#3
+2147483647#!#1544#!#max server memory (MB)#!#3
+0#!#1543#!#min server memory (MB)#!#3
+0#!#1581#!#optimize for ad hoc workloads#!#3
+1#!#117#!#remote access#!#0
+0#!#1576#!#remote admin connections#!#1
+0#!#16384#!#Agent XPs#!#3
+0#!#16388#!#Ole Automation Procedures#!#3
+0#!#16390#!#xp_cmdshell#!#3
+0#!#16391#!#Ad Hoc Distributed Queries#!#3
+0#!#16386#!#Database Mail XPs#!#3
+0#!#1579#!#backup compression default#!#1
+0#!#109#!#fill factor (%)#!#2
+0#!#16393#!#contained database authentication#!#1
+<NULL>#!#103#!#user connections#!#2
 4096#!#505#!#Sets the default packet size for all the clients being connected#!#3
-<NULL>#!#103#!#Sets the maximum number of concurrent connections.#!#2
 ~~END~~
 
 
@@ -77,7 +149,7 @@ SELECT * FROM sys_configurations_vu_prepare_f2()
 GO
 ~~START~~
 int
-9
+27
 ~~END~~
 
 
@@ -92,8 +164,26 @@ sql_variant#!#int#!#nvarchar#!#smallint
 1033#!#1126#!#default full-text language#!#3
 2049#!#1127#!#two digit year cutoff#!#3
 0#!#1555#!#Transform noise words for full-text query#!#3
+0#!#518#!#show advanced options#!#1
+0#!#1562#!#clr enabled#!#1
+1#!#1587#!#clr strict security#!#3
+0#!#1539#!#max degree of parallelism#!#3
+5#!#1538#!#cost threshold for parallelism#!#3
+2147483647#!#1544#!#max server memory (MB)#!#3
+0#!#1543#!#min server memory (MB)#!#3
+0#!#1581#!#optimize for ad hoc workloads#!#3
+1#!#117#!#remote access#!#0
+0#!#1576#!#remote admin connections#!#1
+0#!#16384#!#Agent XPs#!#3
+0#!#16388#!#Ole Automation Procedures#!#3
+0#!#16390#!#xp_cmdshell#!#3
+0#!#16391#!#Ad Hoc Distributed Queries#!#3
+0#!#16386#!#Database Mail XPs#!#3
+0#!#1579#!#backup compression default#!#1
+0#!#109#!#fill factor (%)#!#2
+0#!#16393#!#contained database authentication#!#1
+<NULL>#!#103#!#user connections#!#2
 4096#!#505#!#Sets the default packet size for all the clients being connected#!#3
-<NULL>#!#103#!#Sets the maximum number of concurrent connections.#!#2
 ~~END~~
 
 
@@ -108,8 +198,26 @@ sql_variant#!#int#!#nvarchar#!#smallint
 1033#!#1126#!#default full-text language#!#3
 2049#!#1127#!#two digit year cutoff#!#3
 0#!#1555#!#Transform noise words for full-text query#!#3
+0#!#518#!#show advanced options#!#1
+0#!#1562#!#clr enabled#!#1
+1#!#1587#!#clr strict security#!#3
+0#!#1539#!#max degree of parallelism#!#3
+5#!#1538#!#cost threshold for parallelism#!#3
+2147483647#!#1544#!#max server memory (MB)#!#3
+0#!#1543#!#min server memory (MB)#!#3
+0#!#1581#!#optimize for ad hoc workloads#!#3
+1#!#117#!#remote access#!#0
+0#!#1576#!#remote admin connections#!#1
+0#!#16384#!#Agent XPs#!#3
+0#!#16388#!#Ole Automation Procedures#!#3
+0#!#16390#!#xp_cmdshell#!#3
+0#!#16391#!#Ad Hoc Distributed Queries#!#3
+0#!#16386#!#Database Mail XPs#!#3
+0#!#1579#!#backup compression default#!#1
+0#!#109#!#fill factor (%)#!#2
+0#!#16393#!#contained database authentication#!#1
+<NULL>#!#103#!#user connections#!#2
 4096#!#505#!#Sets the default packet size for all the clients being connected#!#3
-<NULL>#!#103#!#Sets the maximum number of concurrent connections.#!#2
 ~~END~~
 
 
@@ -117,6 +225,6 @@ SELECT * FROM sys_configurations_vu_prepare_f3()
 GO
 ~~START~~
 int
-9
+27
 ~~END~~
 

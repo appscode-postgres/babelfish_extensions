@@ -112,6 +112,7 @@ stmt_walker(PLtsql_stmt *stmt, WalkerFunc walker, void *context)
 		case PLTSQL_STMT_ALTERINDEX:
 		case PLTSQL_STMT_DBCC:
 		case PLTSQL_STMT_ALTER_DB:
+		case PLTSQL_STMT_RECONFIGURE:
 		case PLTSQL_STMT_GRANTSCHEMA:
 		case PLTSQL_STMT_PARTITION_FUNCTION:
 		case PLTSQL_STMT_PARTITION_SCHEME:
@@ -216,6 +217,7 @@ general_walker_func(PLtsql_stmt *stmt, void *context)
 				DISPATCH(CHANGE_DBOWNER, change_dbowner)
 				DISPATCH(DBCC, dbcc)
 				DISPATCH(ALTER_DB, alter_db)
+				DISPATCH(RECONFIGURE, reconfigure)
 				DISPATCH(FULLTEXTINDEX, fulltextindex)
 			DISPATCH(ALTERINDEX, alterindex)
 				DISPATCH(GRANTSCHEMA, grantschema)
