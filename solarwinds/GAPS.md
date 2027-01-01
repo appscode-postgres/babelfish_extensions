@@ -16,8 +16,11 @@ The rest of this file describes the unmodified 6.1 build. This branch adds:
 * what Gitea, Keycloak, nopCommerce and the Bitwarden database need, see the notes below
 * `sys.dm_db_partition_stats`, `sys.allocation_units`, `sp_spaceused`, and row counts that do not
   wait for ANALYZE, see the notes below
+* the views for the state of the server: files and space, `dm_os_*`, performance counters, wait
+  statistics, `dm_db_index_*`, `sp_helpfile`, `sp_server_info`, `DBCC SQLPERF(LOGSPACE)`, see
+  "State of the server" below
 
-Probes: 174 of 354 passed before, 210 now.
+Probes: 174 of 354 passed before, 232 now.
 
 Still open, most relevant first: three kinds of loop still grow slowly until the batch ends:
 `sp_prepexec` with `sp_unprepare` on every iteration (about 1 kB per call), creating a temporary
@@ -51,6 +54,27 @@ What the unmodified applications needed is fixed in the extensions; what is stil
 | Rights on `sys.dm_db_partition_stats` | SQL Server requires VIEW DATABASE STATE, which cannot be granted here. Each user sees the tables on which they have a right. Temporary tables are not in the views. |
 | `sys.databases.is_broker_enabled` | 0; SQL Server reports 1 for a new database, but there is no Service Broker. |
 | `sys.databases.physical_database_name`, `sys.stats` | physical_database_name is NULL. sys.stats lists only index statistics (no auto or user created statistics). |
+
+## State of the server
+
+All databases are in one PostgreSQL database and share one write-ahead log (WAL). Values that
+PostgreSQL does not have are NULL, 0 or the constant of an idle SQL Server, and no measurement.
+
+| Views | What they show |
+|---|---|
+| `sys.database_files`, `sys.master_files`, `sysfiles`, `sysaltfiles`, `sp_helpfile`, `sp_helpdb` | One data file and one log file for each database. The data file is the sum of the tables and indexes of the database; the log is the whole WAL, the same for every database, so a sum over the logs is too large. System catalogs belong to no database. `max_size` -1 and growth 64 MB: the file grows until the volume is full. `physical_name` is the directory of the data with the name of the database at the end; there is no such file. |
+| `FILEPROPERTY(name, 'SpaceUsed')` / `size` | Always near 100 %, because the file has the size of its contents. This is not a file that is full: `max_size` is unlimited, look at the free space of the volume. |
+| `sys.dm_db_log_space_usage`, `DBCC SQLPERF(LOGSPACE)`, Percent Log Used | Used is the WAL that a checkpoint cannot remove (replication slots, archiving). |
+| `sys.dm_io_virtual_file_stats` | Reads and writes of the sessions by database, those of background processes under `master`, the WAL under the log of `master`. A read is a read from the operating system, also if that had the page in memory. The image does not have to set `track_io_timing`; the extension turns it on, unless the configuration sets it. |
+| `sys.dm_os_sys_info`, `sys.dm_os_sys_memory`, `sys.dm_os_process_memory`, `sys.dm_os_schedulers` | CPUs and memory of the container (cgroup v1 and v2), otherwise of the machine. `committed_target_kb` also respects `max server memory`. |
+| `sys.dm_os_performance_counters` | Only counters with a real value. Left out among others: SQL Re-Compilations/sec, Page Splits/sec, Lock Requests/sec. The counters of locks have only the instance `_Total`, those of the log flushes too. Memory Grants Pending is always 0. |
+| `sys.dm_os_wait_stats` | Only the wait types that are counted: `LCK_M_*`, `WAITFOR`, `ASYNC_NETWORK_IO`, `PAGEIOLATCH_SH`, `WRITELOG`. Waits for locks are found by looking every 10 ms, so that shorter ones are missing. `sys.dm_os_latch_stats` is empty. |
+| `sys.dm_db_index_physical_stats` | `page_count` is right. `avg_fragmentation_in_percent` is NULL in every mode: scripts that compare it with 5 or 30 do nothing. |
+| `sys.dm_db_index_usage_stats` | From the statistics of PostgreSQL: they survive a restart, updates are rows and not statements, a scan of an index counts as seek. |
+| `sys.dm_db_missing_index_*`, `dm_os_memory_cache_counters`, `dm_server_registry`, `dm_server_memory_dumps`, `dm_os_cluster_nodes` | Empty. |
+| `session_id` in `dm_db_session_space_usage` and `dm_db_task_space_usage` | `int`, SQL Server has `smallint`, in which a process id does not fit. |
+| Rights | A sysadmin sees all. Any other login gets error 300, as without VIEW SERVER STATE, and in the views that SQL Server does not protect only its own session, and no path. |
+| `DEFAULT` as argument of a system function | Fails with "unrecognized node type: 57" for every function of the `sys` schema, use NULL. |
 
 ## Totals
 
