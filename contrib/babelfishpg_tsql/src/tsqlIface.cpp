@@ -7808,11 +7808,17 @@ post_process_column_constraint(TSqlParser::Column_constraintContext *ctx, PLtsql
 	if (ctx && ctx->for_replication())
 		removeCtxStringFromQuery(stmt->sqlstmt, ctx->for_replication(), baseCtx);
 
-	/* WITH VALUES: the backend does not know it, and ADD COLUMN ... DEFAULT already fills existing rows */
+	/*
+	 * WITH VALUES: the backend grammar does not know it.  ADD COLUMN ... DEFAULT
+	 * x leaves the existing rows NULL on SQL Server unless WITH VALUES (or
+	 * NOT NULL) is given, so the backend needs to be told.  Pass it as a check
+	 * constraint of a reserved name, which ProcessUtility takes out again.
+	 */
 	if (ctx && ctx->VALUES())
 	{
 		if (ctx->WITH())
-			removeTokenStringFromQuery(stmt->sqlstmt, ctx->WITH(), baseCtx);
+			rewritten_query_fragment.emplace(std::make_pair(ctx->WITH()->getSymbol()->getStartIndex(),
+				std::make_pair(ctx->WITH()->getText(), "CONSTRAINT bbf_with_values CHECK (true)")));
 		removeTokenStringFromQuery(stmt->sqlstmt, ctx->VALUES(), baseCtx);
 	}
 }
@@ -8064,6 +8070,16 @@ post_process_alter_table(TSqlParser::Alter_tableContext *ctx, PLtsql_stmt_execsq
 
 	if (ctx->ADD())
 	{
+		/*
+		 * ALTER TABLE t ADD c1 int, c2 int: every item after the first needs its
+		 * own ADD for the backend grammar.
+		 */
+		if (ctx->column_def_table_constraints())
+		{
+			for (auto comma : ctx->column_def_table_constraints()->COMMA())
+				rewritten_query_fragment.emplace(std::make_pair(comma->getSymbol()->getStartIndex(),
+					std::make_pair(comma->getText(), ", ADD")));
+		}
 		if (ctx->WITH())
 		{
 			Assert(ctx->CHECK().size() == 1 || ctx->NOCHECK().size() == 1);

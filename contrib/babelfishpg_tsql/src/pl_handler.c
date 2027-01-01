@@ -662,6 +662,76 @@ bbf_store_constraint_index_names(Oid relid, const char *query)
 	}
 }
 
+/*
+ * ALTER TABLE ... ADD col type DEFAULT x: on SQL Server the existing rows stay
+ * NULL when the column is nullable and the statement has no WITH VALUES;
+ * PostgreSQL would fill them.  Add the column without the default and set the
+ * default in the same statement.  NOT NULL columns and WITH VALUES (which the
+ * mutator passes as a check constraint named bbf_with_values) keep the
+ * PostgreSQL behavior.  Returns true if the tree was changed.
+ */
+static bool
+bbf_alter_table_add_column_defaults(AlterTableStmt *atstmt)
+{
+	ListCell   *lc;
+	List	   *newcmds = NIL;
+	bool		changed = false;
+
+	foreach(lc, atstmt->cmds)
+	{
+		AlterTableCmd *cmd = (AlterTableCmd *) lfirst(lc);
+		ColumnDef  *cd;
+		Constraint *dflt = NULL;
+		bool		notnull = false;
+		bool		with_values = false;
+		List	   *kept = NIL;
+		ListCell   *cc;
+
+		newcmds = lappend(newcmds, cmd);
+		if (cmd->subtype != AT_AddColumn || cmd->def == NULL || !IsA(cmd->def, ColumnDef))
+			continue;
+		cd = (ColumnDef *) cmd->def;
+		foreach(cc, cd->constraints)
+		{
+			Constraint *con = (Constraint *) lfirst(cc);
+
+			if (con->contype == CONSTR_DEFAULT)
+				dflt = con;
+			else if (con->contype == CONSTR_NOTNULL || con->contype == CONSTR_PRIMARY)
+				notnull = true;
+			if (con->contype == CONSTR_CHECK && con->conname != NULL && strcmp(con->conname, "bbf_with_values") == 0)
+			{
+				with_values = true;
+				continue;
+			}
+			kept = lappend(kept, con);
+		}
+		if (with_values)
+		{
+			cd->constraints = kept;
+			changed = true;
+		}
+		if (dflt == NULL || notnull || with_values || cd->is_not_null || cd->identity || cd->generated)
+			continue;
+		if (dflt->raw_expr == NULL)
+			continue;
+		cd->constraints = list_delete_ptr(cd->constraints, dflt);
+		{
+			AlterTableCmd *setdef = makeNode(AlterTableCmd);
+
+			setdef->subtype = AT_ColumnDefault;
+			setdef->name = pstrdup(cd->colname);
+			setdef->def = dflt->raw_expr;
+			setdef->behavior = DROP_RESTRICT;
+			newcmds = lappend(newcmds, setdef);
+		}
+		changed = true;
+	}
+	if (changed)
+		atstmt->cmds = newcmds;
+	return changed;
+}
+
 static void
 set_procid(Oid oid)
 {
@@ -3816,24 +3886,47 @@ bbf_ProcessUtility(PlannedStmt *pstmt,
 					restrict_alter_table_stmt(atstmt);
 				}
 
-				/* T-SQL: keep the spelling of the names of constraint indexes */
-				if (sql_dialect == SQL_DIALECT_TSQL && atstmt->objtype == OBJECT_TABLE)
+				/* T-SQL: ADD COLUMN ... DEFAULT without WITH VALUES, and the names of constraint indexes */
 				{
 					bool		adds_constraint = false;
+					bool		rewritten = false;
 
-					foreach(lc, atstmt->cmds)
+					if (sql_dialect == SQL_DIALECT_TSQL && atstmt->objtype == OBJECT_TABLE)
 					{
-						AlterTableCmd *cmd = (AlterTableCmd *) lfirst(lc);
+						/* do not touch the tree of a statement that may run again from a cached plan */
+						AlterTableStmt *copy = copyObject(atstmt);
 
-						if (cmd->subtype == AT_AddConstraint)
-							adds_constraint = true;
+						if (bbf_alter_table_add_column_defaults(copy))
+						{
+							PlannedStmt *changed = makeNode(PlannedStmt);
+
+							memcpy(changed, pstmt, sizeof(PlannedStmt));
+							changed->utilityStmt = (Node *) copy;
+							pstmt = changed;
+							atstmt = copy;
+							rewritten = true;
+						}
+						foreach(lc, atstmt->cmds)
+						{
+							AlterTableCmd *cmd = (AlterTableCmd *) lfirst(lc);
+
+							if (cmd->subtype == AT_AddConstraint)
+								adds_constraint = true;
+						}
 					}
 					if (adds_constraint)
 					{
+						/* keep the spelling of the constraint name for its index */
 						call_prev_ProcessUtility(pstmt, queryString, readOnlyTree, context, params, queryEnv, dest, qc);
 						bbf_store_constraint_index_names(RangeVarGetRelid(atstmt->relation, NoLock, true), queryString);
 						return;
 					}
+					if (rewritten)
+					{
+						call_prev_ProcessUtility(pstmt, queryString, readOnlyTree, context, params, queryEnv, dest, qc);
+						return;
+					}
+
 				}
 				break;
 			}
