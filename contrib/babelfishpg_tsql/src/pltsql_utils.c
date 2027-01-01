@@ -540,27 +540,92 @@ pltsql_check_or_set_default_typmod(TypeName *typeName, int32 *typmod, bool is_ca
 }
 
 /*
+ * Find the function that fits a string or binary value of a type to a length.
+ *
+ * The type's own function is needed, not that of the type below it: nchar is a
+ * domain over bpchar, whose function converts to the code page of the
+ * collation and turns every other character into a question mark.  Returns
+ * the type that the function belongs to, which for a user-defined type is the
+ * type it is made from, and that type's typmod.
+ */
+Oid
+tsql_length_coercion(Oid type, int32 *typmod, Oid *lengthfunc)
+{
+	for (;;)
+	{
+		HeapTuple	tup;
+		Form_pg_type typform;
+
+		if (find_typmod_coercion_function(type, lengthfunc) == COERCION_PATH_FUNC)
+			return type;
+
+		tup = SearchSysCache1(TYPEOID, ObjectIdGetDatum(type));
+		if (!HeapTupleIsValid(tup))
+			elog(ERROR, "cache lookup failed for type %u", type);
+		typform = (Form_pg_type) GETSTRUCT(tup);
+		type = typform->typtype == TYPTYPE_DOMAIN ? typform->typbasetype : InvalidOid;
+		if (*typmod < 0)
+			*typmod = typform->typtypmod;
+		ReleaseSysCache(tup);
+		if (!OidIsValid(type))
+			return InvalidOid;
+	}
+}
+
+/*
+ * Fit a value to a length with the function found by tsql_length_coercion():
+ * cut off what is too long without an error, pad the fixed-length types.
+ */
+Datum
+tsql_fit_length(Datum value, Oid type, int32 typmod, Oid lengthfunc)
+{
+	if (is_tsql_nchar_or_nvarchar_datatype(type))
+	{
+		/* The length counts UTF-16 units, the function counts characters */
+		struct varlena *str = PG_DETOAST_DATUM_PACKED(value);
+		const char *s = VARDATA_ANY(str);
+		int			len = VARSIZE_ANY_EXHDR(str);
+		int			room = typmod - VARHDRSZ;
+		int			pos = 0;
+
+		while (pos < len)
+		{
+			int			chlen = pg_utf_mblen((const unsigned char *) s + pos);
+
+			room -= (chlen == 4) ? 2 : 1;
+			if (room < 0)
+				break;
+			pos += chlen;
+		}
+		if (pos < len)
+			value = PointerGetDatum(cstring_to_text_with_len(s, pos));
+	}
+
+	if (get_func_nargs(lengthfunc) == 3)
+		return OidFunctionCall3(lengthfunc, value, Int32GetDatum(typmod),
+								BoolGetDatum(true));
+	return OidFunctionCall2(lengthfunc, value, Int32GetDatum(typmod));
+}
+
+/*
  * A client does not pad the value of a char(n), nchar(n) or binary(n)
  * parameter, but the variable that receives it has that fixed length.
  */
 static Datum
 pad_fixed_length_value(Datum value, Oid type, int32 typmod)
 {
-	Oid			basetype = getBaseType(type);
 	Oid			padfunc;
 
-	if (typmod <= (int32) VARHDRSZ ||
-		!(basetype == BPCHAROID ||
-		  (*common_utility_plugin_ptr->is_tsql_bpchar_datatype) (basetype) ||
-		  (*common_utility_plugin_ptr->is_tsql_nchar_datatype) (basetype) ||
-		  (*common_utility_plugin_ptr->is_tsql_binary_datatype) (basetype)) ||
-		find_typmod_coercion_function(basetype, &padfunc) != COERCION_PATH_FUNC)
+	type = tsql_length_coercion(type, &typmod, &padfunc);
+
+	if (!OidIsValid(type) || typmod <= (int32) VARHDRSZ ||
+		!(type == BPCHAROID ||
+		  (*common_utility_plugin_ptr->is_tsql_bpchar_datatype) (type) ||
+		  (*common_utility_plugin_ptr->is_tsql_nchar_datatype) (type) ||
+		  (*common_utility_plugin_ptr->is_tsql_binary_datatype) (type)))
 		return value;
 
-	if (get_func_nargs(padfunc) == 3)
-		return OidFunctionCall3(padfunc, value, Int32GetDatum(typmod),
-								BoolGetDatum(true));
-	return OidFunctionCall2(padfunc, value, Int32GetDatum(typmod));
+	return tsql_fit_length(value, type, typmod, padfunc);
 }
 
 /*

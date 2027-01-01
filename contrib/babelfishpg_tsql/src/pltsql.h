@@ -2307,6 +2307,8 @@ extern Oid get_sys_varcharoid(void);
 extern Oid get_sys_nvarcharoid(void);
 extern Oid get_sysadmin_oid(void);
 extern bool is_tsql_varchar_or_char_datatype(Oid oid); /* sys.char / sys.varchar */
+extern Oid	tsql_length_coercion(Oid type, int32 *typmod, Oid *lengthfunc);
+extern Datum tsql_fit_length(Datum value, Oid type, int32 typmod, Oid lengthfunc);
 extern bool is_tsql_nchar_or_nvarchar_datatype(Oid oid); /* sys.nchar / sys.nvarchar */
 extern bool is_tsql_binary_or_varbinary_datatype(Oid oid); /* sys.binary / sys.varbinary */
 extern bool is_tsql_datatype_with_max_scale_expr_allowed(Oid oid); /* sys.varchar(max), sys.nvarchar(max), sys.varbinary(max) */

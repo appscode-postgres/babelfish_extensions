@@ -3170,44 +3170,30 @@ get_underlying_node_from_implicit_casting(Node *n, NodeTag underlying_nodetype)
 		else
 			return NULL;		/* not an implicit-casting. stop */
 	}
+	else if (IsA(n, RelabelType))
+	{
+		/* between types that are stored alike, such as nvarchar and nchar */
+		RelabelType *c = (RelabelType *) n;
+
+		if (c->relabelformat == COERCE_IMPLICIT_CAST)
+			return get_underlying_node_from_implicit_casting((Node *) c->arg, underlying_nodetype);
+		else
+			return NULL;		/* not an implicit-casting. stop */
+	}
 
 	if (!funcexpr)
 		return NULL;
 	if (funcexpr->funcformat != COERCE_IMPLICIT_CAST)
 		return NULL;
-	if (funcexpr->args == NULL)
-		return NULL;
 	/* implicit casting can have 1~3 arguments */
-	if (list_length(funcexpr->args) < 1)
+	if (list_length(funcexpr->args) < 1 || list_length(funcexpr->args) > 3)
 		return NULL;
-	if (list_length(funcexpr->args) > 3)
-		return NULL;
-
-	if (nodeTag(linitial(funcexpr->args)) == underlying_nodetype)
-		return linitial(funcexpr->args);
 
 	/*
-	 * up to two implict castings are nested consecutively. inner is about
-	 * type casting (i.e. int4->numeric) and outer is for typmod handling
-	 * (numeric->numeric with different typmod) check one-level more here
+	 * Implicit castings can be nested: the inner one is about the type (i.e.
+	 * int4->numeric), the outer one about the typmod.
 	 */
-	if (!IsA(linitial(funcexpr->args), FuncExpr))
-		return NULL;
-	funcexpr = (FuncExpr *) linitial(funcexpr->args);
-	if (funcexpr->funcformat != COERCE_IMPLICIT_CAST)
-		return NULL;
-	if (funcexpr->args == NULL)
-		return NULL;
-	/* implicit casting can have 1~3 arguments */
-	if (list_length(funcexpr->args) < 1)
-		return NULL;
-	if (list_length(funcexpr->args) > 3)
-		return NULL;
-
-	if (nodeTag(linitial(funcexpr->args)) == underlying_nodetype)
-		return linitial(funcexpr->args);
-
-	return NULL;
+	return get_underlying_node_from_implicit_casting((Node *) linitial(funcexpr->args), underlying_nodetype);
 }
 
 static int

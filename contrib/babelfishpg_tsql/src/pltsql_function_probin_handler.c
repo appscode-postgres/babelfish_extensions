@@ -82,6 +82,43 @@ pltsql_function_probin_writer(CreateFunctionStmt *stmt, Oid languageOid, char **
 			JsonbToCString(NULL, &jb->root, probin_len), probin_len + 2);
 }
 
+/*
+ * Coerce an argument to the type and length of its parameter.
+ *
+ * For nchar, nvarchar and the types made from them this takes two steps: the
+ * parser would apply the length with the function of the type below them, which
+ * converts to the code page of the collation and turns every other character
+ * into a question mark.
+ */
+static Node *
+coerce_argument(ParseState *pstate, Node *node, Oid actual_type, Oid declared_type, int32 typmod)
+{
+	int32		strtypmod = typmod;
+	Oid			lengthfunc;
+	Oid			strtype = tsql_length_coercion(declared_type, &strtypmod, &lengthfunc);
+
+	if (OidIsValid(strtype) && is_tsql_nchar_or_nvarchar_datatype(strtype) &&
+		strtypmod > (int32) VARHDRSZ)
+	{
+		Node	   *str = coerce_to_target_type(pstate, node, actual_type, strtype, -1,
+												COERCION_EXPLICIT, COERCE_IMPLICIT_CAST, -1);
+
+		if (str)
+			str = coerce_to_target_type(pstate, str, strtype, strtype, strtypmod,
+										COERCION_EXPLICIT, COERCE_IMPLICIT_CAST, -1);
+		if (str)
+		{
+			if (strtype == declared_type)
+				return str;
+			node = str;
+			actual_type = strtype;
+		}
+	}
+
+	return coerce_to_target_type(pstate, node, actual_type, declared_type, typmod,
+								 COERCION_EXPLICIT, COERCE_IMPLICIT_CAST, -1);
+}
+
 void
 pltsql_function_probin_reader(ParseState *pstate,
 							  List *fargs,
@@ -197,13 +234,8 @@ pltsql_function_probin_reader(ParseState *pstate,
 
 				if (name_matched)
 				{
-					node = coerce_to_target_type(pstate,
-												 (Node *) na->arg,
-												 actual_arg_types[i],
-												 declared_arg_types[i], typmod_array[j],
-												 COERCION_EXPLICIT,
-												 COERCE_IMPLICIT_CAST,
-												 -1);
+					node = coerce_argument(pstate, (Node *) na->arg, actual_arg_types[i],
+										   declared_arg_types[i], typmod_array[j]);
 					na->arg = (Expr *) node;
 				}
 
@@ -219,13 +251,8 @@ pltsql_function_probin_reader(ParseState *pstate,
 			else
 			{
 				typmod_array[i] += adjustTypmod(declared_arg_types[i], typmod_array[i]);
-				node = coerce_to_target_type(pstate,
-											 node,
-											 actual_arg_types[i],
-											 declared_arg_types[i], typmod_array[i],
-											 COERCION_EXPLICIT,
-											 COERCE_IMPLICIT_CAST,
-											 -1);
+				node = coerce_argument(pstate, node, actual_arg_types[i],
+									   declared_arg_types[i], typmod_array[i]);
 				lfirst(current_fargs) = node;
 			}
 			i++;

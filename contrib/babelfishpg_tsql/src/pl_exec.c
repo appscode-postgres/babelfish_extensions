@@ -9438,38 +9438,33 @@ exec_cast_param_value(PLtsql_execstate *estate,
 					  Oid valtype, int32 valtypmod,
 					  Oid reqtype, int32 reqtypmod)
 {
-	int32		basetypmod = reqtypmod;
-	Oid			basetype = getBaseTypeAndTypmod(reqtype, &basetypmod);
+	int32		typmod = reqtypmod;
 	Oid			srcbasetype = getBaseType(valtype);
 	Oid			lengthfunc;
+	Oid			type;
 
-	if (!*isnull && basetypmod > (int32) VARHDRSZ &&
-		(is_tsql_varchar_or_char_datatype(basetype) ||
-		 is_tsql_nchar_or_nvarchar_datatype(basetype) ||
-		 is_binary_string_type(basetype)) &&
+	if (!*isnull &&
 		(srcbasetype == UNKNOWNOID ||
 		 TypeCategory(srcbasetype) == TYPCATEGORY_STRING ||
 		 is_binary_string_type(srcbasetype)) &&
-		find_typmod_coercion_function(basetype, &lengthfunc) == COERCION_PATH_FUNC)
+		OidIsValid(type = tsql_length_coercion(reqtype, &typmod, &lengthfunc)) &&
+		typmod > (int32) VARHDRSZ &&
+		(is_tsql_varchar_or_char_datatype(type) ||
+		 is_tsql_nchar_or_nvarchar_datatype(type) ||
+		 is_binary_string_type(type)))
 	{
 		value = exec_cast_value(estate, value, isnull, valtype, valtypmod,
-								basetype, -1);
+								type, -1);
 		if (!*isnull)
 		{
 			MemoryContext oldcontext;
 
 			oldcontext = MemoryContextSwitchTo(get_eval_mcontext(estate));
-			if (get_func_nargs(lengthfunc) == 3)
-				value = OidFunctionCall3(lengthfunc, value,
-										 Int32GetDatum(basetypmod),
-										 BoolGetDatum(true));
-			else
-				value = OidFunctionCall2(lengthfunc, value,
-										 Int32GetDatum(basetypmod));
+			value = tsql_fit_length(value, type, typmod, lengthfunc);
 			MemoryContextSwitchTo(oldcontext);
 		}
-		valtype = basetype;
-		valtypmod = basetypmod;
+		valtype = type;
+		valtypmod = typmod;
 	}
 
 	return exec_cast_value(estate, value, isnull, valtype, valtypmod,
