@@ -1403,10 +1403,33 @@ BEGIN
 	DECLARE @def nvarchar(max) = OBJECT_DEFINITION(@id);
 	IF @def IS NULL
 		RETURN 0;
-	DECLARE @pos int = PATINDEX(N'%[^a-zA-Z_]view[^a-zA-Z_0-9]%', @def);
+	-- the text may start with comments (and a comment may say "view"): skip them
+	DECLARE @start int = 1;
+	DECLARE @end int;
+	WHILE 1 = 1
+	BEGIN
+		WHILE SUBSTRING(@def, @start, 1) IN (N' ', NCHAR(9), NCHAR(10), NCHAR(13))
+			SET @start = @start + 1;
+		IF SUBSTRING(@def, @start, 2) = N'/*'
+		BEGIN
+			SET @end = CHARINDEX(N'*/', @def, @start + 2);
+			IF @end = 0 RETURN 0;
+			SET @start = @end + 2;
+		END
+		ELSE IF SUBSTRING(@def, @start, 2) = N'--'
+		BEGIN
+			SET @end = CHARINDEX(NCHAR(10), @def, @start);
+			IF @end = 0 RETURN 0;
+			SET @start = @end + 1;
+		END
+		ELSE
+			BREAK;
+	END
+	DECLARE @rest nvarchar(max) = SUBSTRING(@def, @start, LEN(@def));
+	DECLARE @pos int = PATINDEX(N'%[^a-zA-Z_]view[^a-zA-Z_0-9]%', N' ' + @rest);
 	IF @pos = 0
 		RETURN 0;
-	DECLARE @sql nvarchar(max) = N'ALTER ' + SUBSTRING(@def, @pos + 1, LEN(@def));
+	DECLARE @sql nvarchar(max) = N'ALTER ' + SUBSTRING(@rest, @pos, LEN(@rest));
 	EXEC sp_executesql @sql;
 	RETURN 0;
 END;
