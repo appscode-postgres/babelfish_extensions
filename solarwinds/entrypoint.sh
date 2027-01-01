@@ -41,6 +41,10 @@ babelfishpg_tds.tds_default_protocol_version = 'DEFAULT'
 babelfishpg_tsql.database_name = '$DB_NAME'
 babelfishpg_tsql.migration_mode = 'multi-db'
 babelfishpg_tsql.server_collation_name = 'sql_latin1_general_cp1_ci_as'
+# SQL Server lets a view without SCHEMABINDING survive the drop of a table or column it reads (the view is
+# broken until it is altered). Without this setting such a drop fails, which stops the migrations of
+# applications that drop a column and create their views again afterwards.
+babelfishpg_tsql.weak_view_binding = on
 max_connections = 200
 # The TDS listener cannot do SCRAM (tdslogin.c rejects uaSCRAM), only md5/password,
 # so passwords must be stored as md5 verifiers. md5 in pg_hba still means

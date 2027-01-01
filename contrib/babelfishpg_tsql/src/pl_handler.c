@@ -3293,6 +3293,8 @@ bbf_break_views_for_drop_column(Node *parsetree)
 	Oid			relid;
 
 	if (sql_dialect != SQL_DIALECT_TSQL || !IS_TDS_CLIENT() || atstmt->objtype != OBJECT_TABLE)
+	if (!pltsql_weak_view_binding || sql_dialect != SQL_DIALECT_TSQL || !IS_TDS_CLIENT() ||
+		atstmt->objtype != OBJECT_TABLE)
 		return;
 
 	relid = RangeVarGetRelid(atstmt->relation, AccessExclusiveLock, true);
@@ -3716,7 +3718,10 @@ bbf_ProcessUtility(PlannedStmt *pstmt,
 	List	   *saved_views = NIL;
 
 	if (pstmt->utilityStmt != NULL && IsA(pstmt->utilityStmt, AlterTableStmt))
+	{
+		bbf_break_views_for_drop_column(pstmt->utilityStmt);
 		saved_views = bbf_drop_views_for_alter_type(pstmt->utilityStmt);
+	}
 
 	bbf_ProcessUtility_inner(pstmt, queryString, readOnlyTree, context, params, queryEnv, dest, qc);
 
