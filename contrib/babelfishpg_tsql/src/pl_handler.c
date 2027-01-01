@@ -3386,6 +3386,64 @@ bbf_recreate_views_after_alter_type(List *saved)
 	}
 }
 
+/*
+ * ALTER TABLE ... DROP COLUMN of a column that a view reads: SQL Server lets a
+ * view without SCHEMABINDING stay, broken until it is altered or refreshed.
+ * With babelfishpg_tsql.weak_view_binding the views are made broken, as they
+ * are when the table is dropped; a view that is schema-bound (or all views,
+ * without that setting) stops the DROP COLUMN as before.
+ */
+static void
+bbf_break_views_for_drop_column(Node *parsetree)
+{
+	AlterTableStmt *atstmt = (AlterTableStmt *) parsetree;
+	ListCell   *lc;
+	Oid			relid;
+
+	if (sql_dialect != SQL_DIALECT_TSQL || !IS_TDS_CLIENT() || atstmt->objtype != OBJECT_TABLE)
+		return;
+
+	relid = RangeVarGetRelid(atstmt->relation, AccessExclusiveLock, true);
+	if (!OidIsValid(relid))
+		return;
+
+	/* a schema-bound view stops the DROP COLUMN, with or without weak binding */
+	foreach(lc, atstmt->cmds)
+	{
+		AlterTableCmd *cmd = (AlterTableCmd *) lfirst(lc);
+
+		if (cmd->subtype == AT_DropColumn && cmd->name != NULL)
+		{
+			AttrNumber	attno = get_attnum(relid, cmd->name);
+			char		num[16];
+
+			if (attno == InvalidAttrNumber)
+				continue;
+			snprintf(num, sizeof(num), "%d", attno);
+			bbf_check_schemabound_dependents(relid, num, cmd->name, true);
+		}
+	}
+
+	if (!pltsql_weak_view_binding)
+		return;
+
+	foreach(lc, atstmt->cmds)
+	{
+		AlterTableCmd *cmd = (AlterTableCmd *) lfirst(lc);
+
+		if (cmd->subtype == AT_DropColumn && cmd->name != NULL)
+		{
+			AttrNumber	attno = get_attnum(relid, cmd->name);
+			ObjectAddress obj;
+
+			if (attno == InvalidAttrNumber)
+				continue;
+			ObjectAddressSubSet(obj, RelationRelationId, relid, attno);
+			(void) handle_bbf_view_binding_on_object_drop(&obj, false);
+		}
+	}
+}
+
 static void
 bbf_ProcessUtility(PlannedStmt *pstmt,
 				   const char *queryString,
@@ -3399,7 +3457,10 @@ bbf_ProcessUtility(PlannedStmt *pstmt,
 	List	   *saved_views = NIL;
 
 	if (pstmt->utilityStmt != NULL && IsA(pstmt->utilityStmt, AlterTableStmt))
+	{
+		bbf_break_views_for_drop_column(pstmt->utilityStmt);
 		saved_views = bbf_drop_views_for_alter_type(pstmt->utilityStmt);
+	}
 
 	bbf_ProcessUtility_inner(pstmt, queryString, readOnlyTree, context, params, queryEnv, dest, qc);
 
