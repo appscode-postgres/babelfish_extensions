@@ -323,6 +323,16 @@ GetTDSRequest(bool *resetProtocol)
 		 * memory context before exit so that we can process the request
 		 * later.
 		 */
+		/*
+		 * RESETCONSKIPTRAN: SqlClient asks for this when a pooled connection
+		 * that is enlisted in a transaction (TransactionScope) is reused.
+		 * Without an open transaction it is the same as RESETCON.
+		 */
+		if ((status & TDS_PACKET_HEADER_STATUS_RESETCONSKIPTRAN) &&
+			!IsTransactionOrTransactionBlock())
+			status = (status & ~TDS_PACKET_HEADER_STATUS_RESETCONSKIPTRAN) |
+				TDS_PACKET_HEADER_STATUS_RESETCON;
+
 		if (status & TDS_PACKET_HEADER_STATUS_RESETCON)
 		{
 			MemoryContextSwitchTo(TopMemoryContext);
@@ -355,9 +365,18 @@ GetTDSRequest(bool *resetProtocol)
 		 * to detect the case in case we get such a request.
 		 */
 		if (status & TDS_PACKET_HEADER_STATUS_RESETCONSKIPTRAN)
-			ereport(ERROR,
-					(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
-					 errmsg("RESETCONSKIPTRAN is not supported")));
+		{
+			/*
+			 * The transaction must survive, and DISCARD ALL cannot run inside
+			 * it, so only the cached batches, cursors and XML handles are dropped.
+			 * SET options, temporary tables and other session state of the
+			 * previous user of the connection are NOT reset; this is a known
+			 * gap, see solarwinds/GAPS.md.
+			 */
+			pltsql_plugin_handler_ptr->reset_session_properties();
+			TdsSendEnvChange(TDS_ENVID_RESETCON, NULL, NULL);
+			status &= ~TDS_PACKET_HEADER_STATUS_RESETCONSKIPTRAN;
+		}
 
 		/* An attention request can also have message.len = 0. */
 		if (message.len == 0 && messageType != TDS_ATTENTION)
