@@ -158,6 +158,11 @@ static void *makeBatch(TSqlParser::Tsql_fileContext *ctx, tsqlBuilder &builder);
 static void process_execsql_destination(TSqlParser::Dml_statementContext *ctx, PLtsql_stmt_execsql *stmt);
 static void process_execsql_cte_dml(ParserRuleContext *dml, PLtsql_stmt_execsql *stmt, ParserRuleContext *baseCtx);
 static void process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_execsql *stmt, ParserRuleContext *baseCtx, bool nested = false);
+/*
+ * The CTE that the UPDATE, DELETE or MERGE being translated changes is one over
+ * a table variable: a function may do that.
+ */
+static bool cte_target_is_tabvar = false;
 static TSqlParser::Table_source_item_dmlContext *composable_dml_of_insert(TSqlParser::Insert_statementContext *ictx);
 static TSqlParser::Insert_statementContext *composable_insert_of(TSqlParser::Table_sourcesContext *ts);
 static void process_execsql_composable_dml(TSqlParser::Insert_statementContext *ictx, PLtsql_stmt_execsql *stmt, ParserRuleContext *baseCtx);
@@ -2020,6 +2025,7 @@ public:
 
 		process_execsql_remove_unsupported_tokens(ctx, statementMutator.get());
 
+		cte_target_is_tabvar = false;
 		if (ctx->merge_statement())
 			process_execsql_merge(ctx->merge_statement(), stmt, ctx);
 
@@ -2116,7 +2122,7 @@ public:
 					dmlType = "DELETE";
 				}
 
-				bool dmlTargetAllowed = false;
+				bool dmlTargetAllowed = cte_target_is_tabvar;
 				if (ddl_object && ddl_object->local_id())
 				{
 					// DML target is a table variable
@@ -2146,6 +2152,16 @@ public:
 				}
 				if (!dmlTargetAllowed)
 					throw PGErrorWrapperException(ERROR, ERRCODE_INVALID_FUNCTION_DEFINITION, format_errmsg("'%s' cannot be used within a function", dmlType.c_str()), line_and_pos);
+			}
+			else if (ctx->merge_statement())
+			{
+				auto		merge = ctx->merge_statement();
+
+				if (!merge->ddl_object()->local_id() && !cte_target_is_tabvar &&
+					!(merge->ddl_object()->full_object_name() && isDelimitedAtAtUserVarName(getFullText(merge->ddl_object()->full_object_name()))))
+					throw PGErrorWrapperException(ERROR, ERRCODE_INVALID_FUNCTION_DEFINITION, "'MERGE' cannot be used within a function", getLineAndPos(merge->ddl_object()));
+				if (merge->output_clause() && !merge->output_clause()->LOCAL_ID())
+					throw PGErrorWrapperException(ERROR, ERRCODE_INVALID_FUNCTION_DEFINITION, "Invalid use of a side-effecting operator 'MERGE' within a function.", getLineAndPos(merge->output_clause()));
 			}
 
 			/*
@@ -7859,7 +7875,8 @@ struct MergeCteLeaf
 	std::string name_lc;		/* table or CTE name without the qualifiers */
 	std::string alias_lc;		/* alias, or empty */
 	std::string qual;			/* how to qualify a column of it in text written here */
-	TSqlParser::Full_object_nameContext *obj;
+	std::string name_text;		/* its name, without the qualifiers, in SQL text */
+	TSqlParser::Full_object_nameContext *obj;	/* null for a table variable */
 	bool		is_cte;
 };
 
@@ -7892,9 +7909,6 @@ struct MergeCteRes
 	bool		plain;
 	std::vector<std::pair<MergeCteModel *, int> > path;	/* models from the target CTE down, and the leaf used in each */
 };
-
-/* UPDATE and DELETE of a CTE with a ranking function (delete duplicates) are allowed, MERGE into it is not */
-static bool merge_allow_ranks = false;
 
 static std::string
 merge_lc(const std::string &s)
@@ -8003,17 +8017,27 @@ merge_cte_leaves(TSqlParser::Table_source_itemContext *item, MergeCteModel &m, s
 			merge_cte_leaves(sub, m, ctes);
 		return;
 	}
-	if (!item->full_object_name() || item->PIVOT() || item->UNPIVOT() || item->for_system_time())
+	if ((!item->full_object_name() && !item->local_id()) || item->PIVOT() || item->UNPIVOT() || item->for_system_time())
 		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
-									  "MERGE into a common table expression whose FROM clause has anything but tables and common table expressions is not supported in Babelfish.",
+									  "UPDATE, DELETE and MERGE of a common table expression whose FROM clause has anything but tables, table variables and common table expressions are not supported in Babelfish.",
 									  getLineAndPos(item));
 
 	MergeCteLeaf leaf;
 	auto fo = item->full_object_name();
 
 	leaf.obj = fo;
-	leaf.name_lc = merge_id_lc(fo->object_name);
-	leaf.is_cte = (!fo->schema && ctes.count(leaf.name_lc));
+	if (fo)
+	{
+		leaf.name_lc = merge_id_lc(fo->object_name);
+		leaf.name_text = merge_id_text(fo->object_name);
+	}
+	else
+	{
+		/* a table variable: the backend parser takes it in double quotes */
+		leaf.name_lc = merge_lc(::getFullText(item->local_id()));
+		leaf.name_text = "\"" + ::getFullText(item->local_id()) + "\"";
+	}
+	leaf.is_cte = (fo && !fo->schema && ctes.count(leaf.name_lc));
 	if (!item->as_table_alias().empty())
 	{
 		auto id = item->as_table_alias(0)->table_alias()->id();
@@ -8022,8 +8046,25 @@ merge_cte_leaves(TSqlParser::Table_source_itemContext *item, MergeCteModel &m, s
 		leaf.qual = merge_id_text(id);
 	}
 	else
-		leaf.qual = merge_id_text(fo->object_name);
+		leaf.qual = leaf.name_text;
 	m.leaves.push_back(leaf);
+}
+
+/* the table, for the text of a statement */
+static std::string
+merge_leaf_table(const MergeCteLeaf &leaf)
+{
+	return leaf.obj ? merge_render(leaf.obj) : leaf.name_text;
+}
+
+/*
+ * A table variable or a temporary table: no other session can change its rows,
+ * so there is nothing to lock, and the CTE is evaluated only once.
+ */
+static bool
+merge_leaf_is_private(const MergeCteLeaf &leaf)
+{
+	return !leaf.obj || (leaf.name_lc.length() > 1 && leaf.name_lc[0] == '#' && leaf.name_lc[1] != '#');
 }
 
 static MergeCteModel *
@@ -8034,7 +8075,7 @@ merge_cte_analyze(const std::string &name_lc, std::map<std::string, MergeCteMode
 	if (found != ctes.end() && found->second)
 		return found->second;
 	if (depth > 16)
-		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "Common table expressions are nested too deep for MERGE.", 0, 0);
+		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "Common table expressions are nested too deep to be changed.", 0, 0);
 
 	auto cte = defs.at(name_lc);
 	MergeCteModel *m = new MergeCteModel();
@@ -8068,15 +8109,12 @@ merge_cte_analyze(const std::string &name_lc, std::map<std::string, MergeCteMode
 									  "Cannot update the view or function because it contains aggregates, or a DISTINCT or GROUP BY clause, or PIVOT or UNPIVOT operator.", getLineAndPos(cte));
 	}
 	m->has_rank = !ranks.empty();
-	if (m->has_rank && !merge_allow_ranks)
-		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
-									  "MERGE into a common table expression with a ranking function (ROW_NUMBER, RANK) is not supported in Babelfish. UPDATE and DELETE of it are.", getLineAndPos(cte));
 	if (qs->into)
 		throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "A common table expression cannot have an INTO clause.", getLineAndPos(cte));
 	if (!qs->from)
 		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "Cannot update a common table expression that has no FROM clause.", getLineAndPos(cte));
 	if (qs->from->table_source_item().size() != 1)
-		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "MERGE into a common table expression with a comma join is not supported in Babelfish.", getLineAndPos(qs->from));
+		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "UPDATE, DELETE and MERGE of a common table expression with a comma join are not supported in Babelfish.", getLineAndPos(qs->from));
 
 	merge_cte_leaves(qs->from->table_source_item(0), *m, ctes);
 	for (size_t i = 0; i < m->leaves.size(); i++)
@@ -8096,7 +8134,7 @@ merge_cte_analyze(const std::string &name_lc, std::map<std::string, MergeCteMode
 		auto ee = el->expression_elem();
 
 		if (!ee || el->LOCAL_ID())
-			throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "A variable assignment in a common table expression that is the target of MERGE is not supported.", getLineAndPos(el));
+			throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "A variable assignment in a common table expression that is the target of UPDATE, DELETE or MERGE is not supported.", getLineAndPos(el));
 
 		MergeCteCol col;
 		TSqlParser::ExpressionContext *ex = ee->expressionAs ? ee->expressionAs : ee->leftAssignment;
@@ -8128,7 +8166,7 @@ merge_cte_analyze(const std::string &name_lc, std::map<std::string, MergeCteMode
 
 		if (!m->star_q.empty() || names.size() != m->cols.size())
 			throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
-										  "MERGE into a common table expression with a column list and a * in its query is not supported in Babelfish.", getLineAndPos(cte));
+										  "UPDATE, DELETE and MERGE of a common table expression with a column list and a * in its query are not supported in Babelfish.", getLineAndPos(cte));
 		for (size_t i = 0; i < names.size(); i++)
 			m->cols[i].name_lc = merge_id_lc(names[i]->id());
 	}
@@ -8182,7 +8220,7 @@ merge_cte_resolve(MergeCteModel *m, const std::string &col_lc, TSqlParser::IdCon
 			{
 				if (m->leaves.size() != 1)
 					throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
-												  format_errmsg("MERGE into a common table expression that selects * from several tables cannot tell which table column '%s' belongs to. List the columns.", col_lc.c_str()), 0, 0);
+												  format_errmsg("UPDATE, DELETE and MERGE of a common table expression that selects * from several tables cannot tell which table column '%s' belongs to. List the columns.", col_lc.c_str()), 0, 0);
 				leaf = 0;
 			}
 			else
@@ -8191,7 +8229,7 @@ merge_cte_resolve(MergeCteModel *m, const std::string &col_lc, TSqlParser::IdCon
 						leaf = (int) i;
 			if (leaf >= 0 && m->star_q.size() > 1)
 				throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
-											  format_errmsg("MERGE into a common table expression with several * in its query cannot tell which table column '%s' belongs to. List the columns.", col_lc.c_str()), 0, 0);
+											  format_errmsg("UPDATE, DELETE and MERGE of a common table expression with several * in its query cannot tell which table column '%s' belongs to. List the columns.", col_lc.c_str()), 0, 0);
 		}
 	}
 	if (leaf < 0)
@@ -8769,7 +8807,8 @@ merge_cte_finish(TSqlParser::Merge_statementContext *mctx, MergeCteTarget &ct, P
 		tcols += ct.tq + "." + merge_id_text(ct.col_ids.at(c)) + " AS \"bbf_t__" + c + "\", ";
 
 	auto items = mctx->table_sources()->table_source_item();
-	std::string base = merge_render(ct.base.m->leaves[ct.base.leaf].obj);
+	const MergeCteLeaf &leaf = ct.base.m->leaves[ct.base.leaf];
+	std::string base = merge_leaf_table(leaf);
 	std::string cte_name = merge_id_text(ddl->full_object_name()->object_name);
 
 	/*
@@ -8779,8 +8818,15 @@ merge_cte_finish(TSqlParser::Merge_statementContext *mctx, MergeCteTarget &ct, P
 	 * a join on the ctid then finds nothing. The statement that runs after the
 	 * lock has a snapshot in which the change of the other session is seen.
 	 */
+	cte_target_is_tabvar = !leaf.obj;
+	if (!merge_leaf_is_private(leaf))
 	{
 		bool		by_source = false;
+
+		for (auto &e : ct.ctes)
+			if (e.second && e.second->has_rank)
+				throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+											  "MERGE into a common table expression with a ranking function (ROW_NUMBER, RANK) is not supported in Babelfish. UPDATE and DELETE of it are.", getLineAndPos(e.second->cte));
 
 		for (auto wm : mctx->when_matches())
 			if (wm->NOT() && wm->SOURCE())
@@ -8929,34 +8975,10 @@ process_execsql_cte_dml(ParserRuleContext *dml, PLtsql_stmt_execsql *stmt, Parse
 		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
 									  format_errmsg("%s of a common table expression with TOP, a FROM clause or WHERE CURRENT OF is not supported in Babelfish. Put the TOP and the joins in the common table expression.", verb), getLineAndPos(dml));
 
-	std::unique_ptr<MergeCteTarget> ct_owner;
-
-	merge_allow_ranks = true;
-	try
-	{
-		ct_owner = merge_cte_begin_dml(we, ddl, ddl->full_object_name()->object_name);
-	}
-	catch (...)
-	{
-		merge_allow_ranks = false;
-		throw;
-	}
-	merge_allow_ranks = false;
+	std::unique_ptr<MergeCteTarget> ct_owner = merge_cte_begin_dml(we, ddl, ddl->full_object_name()->object_name);
 	MergeCteTarget *ct = ct_owner.get();
 
-	/* a CTE with the name of a table that it reads: the table being updated gets an alias of its own (bbf_b) */
-	bool		same_name = false;
-
-	for (auto &e : ct->ctes)
-		if (e.second)
-			for (auto &lf : e.second->leaves)
-				if (!lf.is_cte && lf.name_lc == ct->tq_lc)
-					same_name = true;
 	TSqlParser::Output_clauseContext *oc = upd ? upd->output_clause() : del->output_clause();
-
-	if (same_name && oc)
-		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
-									  format_errmsg("%s with an OUTPUT clause of a common table expression that has the name of a table it reads is not supported in Babelfish. Give the common table expression another name.", verb), getLineAndPos(dml));
 	TSqlParser::Search_conditionContext *where = upd ? upd->search_condition() : del->search_condition();
 	tree::TerminalNode *where_tok = upd ? upd->WHERE() : del->WHERE();
 	ParserRuleContext *last = oc;
@@ -9013,33 +9035,36 @@ process_execsql_cte_dml(ParserRuleContext *dml, PLtsql_stmt_execsql *stmt, Parse
 
 	merge_cte_prepare(*ct, ddl, baseCtx);
 
-	std::string base = merge_render(ct->base.m->leaves[ct->base.leaf].obj);
-	/*
-	 * The table has no alias: the inserted and deleted columns of OUTPUT are
-	 * bound to it by its name.
-	 */
-	std::string tref = same_name ? std::string("bbf_b") : merge_id_text(ct->base.m->leaves[ct->base.leaf].obj->object_name);
+	const MergeCteLeaf &leaf = ct->base.m->leaves[ct->base.leaf];
+	bool		is_private = merge_leaf_is_private(leaf);
+	std::string base = merge_leaf_table(leaf);
+
+	cte_target_is_tabvar = !leaf.obj;
+	/* an alias of its own: the CTE can have the name of the table, and a table variable has another name inside */
+	std::string tref = "bbf_b";
 	std::string join = tref + ".ctid = " + ct->tq + ".bbf_ctid AND sys.bbf_tid_current(" + tref + ".ctid, " + ct->tq + ".bbf_ctid)";
 	MergeLimit	limit = merge_cte_limit_kind(*ct);
 	bool		is_volatile = false;	/* something the limit cannot make up for */
 	bool		order = merge_has_order_dependence(we) || merge_has_order_dependence(where);
 
-	if (limit == MERGE_LIMIT_RANK)
+	if (is_private)
+		limit = MERGE_LIMIT_CHECK;	/* the CTE chooses the rows, while the statement runs */
+	else if (limit == MERGE_LIMIT_RANK)
 		is_volatile = merge_has_volatile(ct->base.m->qs->where);
 	else if (limit == MERGE_LIMIT_CHECK)
 		is_volatile = merge_has_volatile(we) || merge_has_volatile(where);
-	if (limit != MERGE_LIMIT_BASE && !is_volatile)
+	if (limit != MERGE_LIMIT_BASE && !is_volatile && !is_private)
 	{
 		join += " AND sys.bbf_tid_locked(" + ct->tq + ".bbf_ctid)";
 		stmt->lock_det = order;
 	}
 	stmt->lock_volatile = is_volatile;
-	stmt->lock_check_count = !is_volatile;
+	stmt->lock_check_count = !is_volatile && !is_private;
 
 	/* the WHERE clause has chosen the rows, see MergeLimit */
 	bool		where_done = !is_volatile && limit != MERGE_LIMIT_CHECK;
 
-	merge_replace(ddl->getStart()->getStartIndex(), ddl->getStop()->getStopIndex(), ddl->getStart(), same_name ? base + " AS bbf_b" : base);
+	merge_replace(ddl->getStart()->getStartIndex(), ddl->getStop()->getStopIndex(), ddl->getStart(), base + " AS bbf_b");
 
 	/* the CTE as the only table of the FROM clause, and the join with the table */
 	if (where)
@@ -9051,6 +9076,9 @@ process_execsql_cte_dml(ParserRuleContext *dml, PLtsql_stmt_execsql *stmt, Parse
 	}
 	else
 		merge_insert_at(last->getStop()->getStopIndex() + 1, " FROM " + ct->tq + " WHERE " + join + " ", baseCtx);
+
+	if (is_private)
+		return;
 
 	/* the rows are locked first: see merge_cte_finish */
 	merge_set_lock(stmt, merge_render_sql(we), base,
