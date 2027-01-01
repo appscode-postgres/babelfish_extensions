@@ -20,7 +20,7 @@ The rest of this file describes the unmodified 6.1 build. This branch adds:
   `dm_exec_procedure_stats`, `dm_exec_trigger_stats`, `dm_exec_cached_plans`, `dm_tran_locks`, `dm_os_waiting_tasks`,
   `dm_os_tasks`, `dm_tran_*_transactions`, `sp_lock`, `sp_who2`, `DBCC OPENTRAN`, see the notes below
 
-Probes: 174 of 354 passed before, 210 now.
+Probes: 174 of 354 passed before, 226 now.
 
 Still open, most relevant first: three kinds of loop still grow slowly until the batch ends:
 `sp_prepexec` with `sp_unprepare` on every iteration (about 1 kB per call), creating a temporary
