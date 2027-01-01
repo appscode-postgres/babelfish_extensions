@@ -1335,6 +1335,257 @@ END;
 $$;
 GRANT EXECUTE ON PROCEDURE sys.sp_configure(IN sys.nvarchar, IN INT) TO PUBLIC;
 
+/* Helpers of MERGE TOP (n): see bbf_merge_top_begin in pltsql_utils.c */
+CREATE OR REPLACE FUNCTION sys.bbf_merge_top_begin(bigint)
+RETURNS bigint
+AS 'babelfishpg_tsql', 'bbf_merge_top_begin' LANGUAGE C VOLATILE PARALLEL UNSAFE;
+
+CREATE OR REPLACE FUNCTION sys.bbf_merge_top_take(bigint)
+RETURNS boolean
+AS 'babelfishpg_tsql', 'bbf_merge_top_take' LANGUAGE C VOLATILE PARALLEL UNSAFE;
+
+-- sp_refreshview: SQL Server binds "SELECT *" of a view when the view is
+-- created, and this procedure binds it again. The view is created again from
+-- its text with ALTER VIEW, which keeps its permissions.
+-- Binds the "SELECT *" of a view or a function again: the module is created
+-- again from its text with ALTER, which keeps its permissions.
+CREATE OR REPLACE PROCEDURE sys.babelfish_refresh_module(IN "@id" sys.int, IN "@keyword" sys.nvarchar(20))
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+	DECLARE @def nvarchar(max) = OBJECT_DEFINITION(@id);
+	IF @def IS NULL
+		RETURN 0;
+	-- the text may start with comments (and a comment may say "view"): skip them
+	DECLARE @start int = 1;
+	DECLARE @end int;
+	WHILE 1 = 1
+	BEGIN
+		WHILE SUBSTRING(@def, @start, 1) IN (N' ', NCHAR(9), NCHAR(10), NCHAR(13))
+			SET @start = @start + 1;
+		IF SUBSTRING(@def, @start, 2) = N'/*'
+		BEGIN
+			SET @end = CHARINDEX(N'*/', @def, @start + 2);
+			IF @end = 0 RETURN 0;
+			SET @start = @end + 2;
+		END
+		ELSE IF SUBSTRING(@def, @start, 2) = N'--'
+		BEGIN
+			SET @end = CHARINDEX(NCHAR(10), @def, @start);
+			IF @end = 0 RETURN 0;
+			SET @start = @end + 1;
+		END
+		ELSE
+			BREAK;
+	END
+	DECLARE @rest nvarchar(max) = SUBSTRING(@def, @start, LEN(@def));
+	DECLARE @pos int = PATINDEX(N'%[^a-zA-Z_]' + @keyword + N'[^a-zA-Z_0-9]%', N' ' + @rest);
+	IF @pos = 0
+		RETURN 0;
+	DECLARE @sql nvarchar(max) = N'ALTER ' + SUBSTRING(@rest, @pos, LEN(@rest));
+	EXEC sp_executesql @sql;
+	RETURN 0;
+END;
+$$;
+
+CREATE OR REPLACE PROCEDURE sys.sp_refreshview(IN "@viewname" sys.nvarchar(776))
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+	DECLARE @id int = OBJECT_ID(@viewname, N'V');
+	IF @id IS NULL
+	BEGIN
+		DECLARE @msg nvarchar(400) = FORMATMESSAGE('The object ''%s'' does not exist in database ''%s'' or is invalid for this operation.', @viewname, DB_NAME());
+		RAISERROR(@msg, 16, 1);
+		RETURN 1;
+	END
+	EXEC sys.babelfish_refresh_module @id, N'view';
+	RETURN 0;
+END;
+$$;
+GRANT EXECUTE ON PROCEDURE sys.sp_refreshview(sys.nvarchar) TO PUBLIC;
+
+-- sp_refreshsqlmodule: the body of a procedure or trigger is bound when it
+-- runs, so only a view or a function has something to refresh.
+CREATE OR REPLACE PROCEDURE sys.sp_refreshsqlmodule(IN "@name" sys.nvarchar(776), IN "@namespace" sys.nvarchar(20) DEFAULT NULL)
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+	IF @namespace IS NOT NULL AND UPPER(@namespace) IN (N'DATABASE_DDL_TRIGGER', N'SERVER_DDL_TRIGGER')
+		RETURN 0;
+	DECLARE @id int = OBJECT_ID(@name);
+	DECLARE @type char(2) = NULL;
+	IF @id IS NOT NULL
+		SELECT @type = type FROM sys.all_objects WHERE object_id = @id;
+	IF @id IS NULL OR @type NOT IN ('V', 'P', 'FN', 'IF', 'TF', 'TR', 'PC', 'FS', 'FT')
+	BEGIN
+		DECLARE @msg nvarchar(400) = FORMATMESSAGE('Could not find object ''%s'' or you do not have permission.', @name);
+		RAISERROR(@msg, 16, 1);
+		RETURN 1;
+	END
+	IF @type = 'V'
+		EXEC sys.babelfish_refresh_module @id, N'view';
+	ELSE IF @type IN ('FN', 'IF', 'TF')
+		EXEC sys.babelfish_refresh_module @id, N'function';
+	RETURN 0;
+END;
+$$;
+GRANT EXECUTE ON PROCEDURE sys.sp_refreshsqlmodule(sys.nvarchar, sys.nvarchar) TO PUBLIC;
+
+/* CRYPT_GEN_RANDOM(n [, seed]) */
+CREATE OR REPLACE FUNCTION sys.crypt_gen_random(IN n sys.int, IN seed sys.varbinary DEFAULT NULL)
+RETURNS sys.varbinary
+AS 'babelfishpg_tsql', 'bbf_crypt_gen_random' LANGUAGE C VOLATILE PARALLEL SAFE;
+GRANT EXECUTE ON FUNCTION sys.crypt_gen_random(sys.int, sys.varbinary) TO PUBLIC;
+
+-- a default keeps the name the script gave it (stored as the comment of its pg_attrdef row)
+create or replace view sys.default_constraints
+AS
+select CAST(COALESCE(obj_description(d.oid, 'pg_attrdef'), 'DF_' || tab.name || '_' || d.oid) as sys.sysname) as name
+  , CAST(d.oid as int) as object_id
+  , CAST(null as int) as principal_id
+  , CAST(tab.schema_id as int) as schema_id
+  , CAST(d.adrelid as int) as parent_object_id
+  , CAST('D' as sys.bpchar(2)) as type
+  , CAST('DEFAULT_CONSTRAINT' as sys.nvarchar(60)) AS type_desc
+  , CAST(null as sys.datetime) as create_date
+  , CAST(null as sys.datetime) as modified_date
+  , CAST(0 as sys.bit) as is_ms_shipped
+  , CAST(0 as sys.bit) as is_published
+  , CAST(0 as sys.bit) as is_schema_published
+  , CAST(d.adnum as int) as parent_column_id
+  , CAST(tsql_get_expr(d.adbin, d.adrelid) as sys.nvarchar) as definition
+  , CAST(CASE WHEN obj_description(d.oid, 'pg_attrdef') IS NULL THEN 1 ELSE 0 END as sys.bit) as is_system_named
+from pg_catalog.pg_attrdef as d
+inner join pg_attribute a on a.attrelid = d.adrelid and d.adnum = a.attnum
+inner join sys.tables tab on d.adrelid = tab.object_id
+WHERE a.atthasdef = 't' and a.attgenerated = ''
+AND has_column_privilege(a.attrelid, a.attname, 'SELECT,INSERT,UPDATE,REFERENCES');
+GRANT SELECT ON sys.default_constraints TO PUBLIC;
+
+-- WAITFOR DELAY | TIME: see makeWaitForStmt in tsqlIface.cpp. The sleep is
+-- done in slices so that a cancel (attention) or a timeout ends it.
+CREATE OR REPLACE FUNCTION sys.bbf_waitfor_bad_time(val text) RETURNS void
+AS 'babelfishpg_tsql', 'bbf_waitfor_bad_time' LANGUAGE C;
+GRANT EXECUTE ON FUNCTION sys.bbf_waitfor_bad_time(text) TO PUBLIC;
+
+CREATE OR REPLACE PROCEDURE sys.bbf_waitfor(kind text, val text)
+AS $$
+DECLARE
+	secs float8;
+	t time;
+	remaining float8;
+BEGIN
+	BEGIN
+		t := btrim(val)::time;
+	EXCEPTION WHEN OTHERS THEN
+		PERFORM sys.bbf_waitfor_bad_time(val);
+	END;
+	IF upper(kind) = 'DELAY' THEN
+		secs := extract(epoch FROM t);
+	ELSE
+		secs := extract(epoch FROM (t - localtime));
+		IF secs < 0 THEN
+			secs := secs + 86400;
+		END IF;
+	END IF;
+	remaining := secs;
+	WHILE remaining > 0 LOOP
+		PERFORM pg_sleep(least(remaining, 0.5));
+		remaining := remaining - 0.5;
+	END LOOP;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON PROCEDURE sys.bbf_waitfor(text, text) TO PUBLIC;
+
+-- A constraint added WITH NOCHECK is not trusted until it is checked
+CREATE OR replace view sys.foreign_keys AS
+SELECT
+  CAST(c.conname AS sys.SYSNAME) AS name
+, CAST(c.oid AS INT) AS object_id
+, CAST(NULL AS INT) AS principal_id
+, CAST(sch.schema_id AS INT) AS schema_id
+, CAST(c.conrelid AS INT) AS parent_object_id
+, CAST('F' AS sys.bpchar(2)) AS type
+, CAST('FOREIGN_KEY_CONSTRAINT' AS NVARCHAR(60)) AS type_desc
+, CAST(NULL AS sys.DATETIME) AS create_date
+, CAST(NULL AS sys.DATETIME) AS modify_date
+, CAST(0 AS sys.BIT) AS is_ms_shipped
+, CAST(0 AS sys.BIT) AS is_published
+, CAST(0 AS sys.BIT) as is_schema_published
+, CAST(c.confrelid AS INT) AS referenced_object_id
+, CAST(c.conindid AS INT) AS key_index_id
+, CAST(0 AS sys.BIT) AS is_disabled
+, CAST(0 AS sys.BIT) AS is_not_for_replication
+, CAST(CASE WHEN c.convalidated THEN 0 ELSE 1 END AS sys.BIT) AS is_not_trusted
+, CAST(
+    (CASE c.confdeltype
+    WHEN 'a' THEN 0
+    WHEN 'r' THEN 0
+    WHEN 'c' THEN 1
+    WHEN 'n' THEN 2
+    WHEN 'd' THEN 3
+    END) 
+    AS sys.TINYINT) AS delete_referential_action
+, CAST(
+    (CASE c.confdeltype
+    WHEN 'a' THEN 'NO_ACTION'
+    WHEN 'r' THEN 'NO_ACTION'
+    WHEN 'c' THEN 'CASCADE'
+    WHEN 'n' THEN 'SET_NULL'
+    WHEN 'd' THEN 'SET_DEFAULT'
+    END) 
+    AS sys.NVARCHAR(60)) AS delete_referential_action_desc
+, CAST(
+    (CASE c.confupdtype
+    WHEN 'a' THEN 0
+    WHEN 'r' THEN 0
+    WHEN 'c' THEN 1
+    WHEN 'n' THEN 2
+    WHEN 'd' THEN 3
+    END)
+    AS sys.TINYINT) AS update_referential_action
+, CAST(
+    (CASE c.confupdtype
+    WHEN 'a' THEN 'NO_ACTION'
+    WHEN 'r' THEN 'NO_ACTION'
+    WHEN 'c' THEN 'CASCADE'
+    WHEN 'n' THEN 'SET_NULL'
+    WHEN 'd' THEN 'SET_DEFAULT'
+    END)
+    AS sys.NVARCHAR(60)) update_referential_action_desc
+, CAST(1 AS sys.BIT) AS is_system_named
+FROM pg_constraint c
+INNER JOIN sys.schemas sch ON sch.schema_id = c.connamespace
+WHERE c.contype = 'f';
+GRANT SELECT ON sys.foreign_keys TO PUBLIC;
+
+CREATE or replace VIEW sys.check_constraints AS
+SELECT CAST(c.conname as sys.sysname) as name
+  , CAST(oid as integer) as object_id
+  , CAST(NULL as integer) as principal_id 
+  , CAST(c.connamespace as integer) as schema_id
+  , CAST(conrelid as integer) as parent_object_id
+  , CAST('C' as sys.bpchar(2)) as type
+  , CAST('CHECK_CONSTRAINT' as sys.nvarchar(60)) as type_desc
+  , CAST(null as sys.datetime) as create_date
+  , CAST(null as sys.datetime) as modify_date
+  , CAST(0 as sys.bit) as is_ms_shipped
+  , CAST(0 as sys.bit) as is_published
+  , CAST(0 as sys.bit) as is_schema_published
+  , CAST(0 as sys.bit) as is_disabled
+  , CAST(0 as sys.bit) as is_not_for_replication
+  , CAST(CASE WHEN c.convalidated THEN 0 ELSE 1 END as sys.bit) as is_not_trusted
+  , CAST(c.conkey[1] as integer) AS parent_column_id
+  , CAST(tsql_get_constraintdef(c.oid) as sys.nvarchar) AS definition
+  , CAST(1 as sys.bit) as uses_database_collation
+  , CAST(0 as sys.bit) as is_system_named
+FROM pg_catalog.pg_constraint as c
+INNER JOIN sys.schemas s on c.connamespace = s.schema_id
+WHERE 
+c.contype = 'c' and c.conrelid != 0;
+GRANT SELECT ON sys.check_constraints TO PUBLIC;
+
 -- Drops the temporary procedure used by the upgrade script.
 -- Please have this be one of the last statements executed in this upgrade script.
 DROP PROCEDURE sys.babelfish_drop_deprecated_object(varchar, varchar, varchar, varchar);

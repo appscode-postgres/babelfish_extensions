@@ -732,7 +732,7 @@ SELECT
 , CAST(c.conindid AS INT) AS key_index_id
 , CAST(0 AS sys.BIT) AS is_disabled
 , CAST(0 AS sys.BIT) AS is_not_for_replication
-, CAST(0 AS sys.BIT) AS is_not_trusted
+, CAST(CASE WHEN c.convalidated THEN 0 ELSE 1 END AS sys.BIT) AS is_not_trusted
 , CAST(
     (CASE c.confdeltype
     WHEN 'a' THEN 0
@@ -1303,7 +1303,7 @@ SELECT CAST(c.conname as sys.sysname) as name
   , CAST(0 as sys.bit) as is_schema_published
   , CAST(0 as sys.bit) as is_disabled
   , CAST(0 as sys.bit) as is_not_for_replication
-  , CAST(0 as sys.bit) as is_not_trusted
+  , CAST(CASE WHEN c.convalidated THEN 0 ELSE 1 END as sys.bit) as is_not_trusted
   , CAST(c.conkey[1] as integer) AS parent_column_id
   , CAST(tsql_get_constraintdef(c.oid) as sys.nvarchar) AS definition
   , CAST(1 as sys.bit) as uses_database_collation

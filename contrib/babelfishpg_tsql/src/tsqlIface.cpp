@@ -8277,12 +8277,72 @@ post_process_alter_table(TSqlParser::Alter_tableContext *ctx, PLtsql_stmt_execsq
 				removeTokenStringFromQuery(stmt->sqlstmt, node, baseCtx);
 			for (auto node : ctx->NOCHECK())
 				removeTokenStringFromQuery(stmt->sqlstmt, node, baseCtx);
+
+			/*
+			 * WITH NOCHECK ADD leaves the rows that exist alone but enforces
+			 * the constraint from now on (the constraint is "not trusted").
+			 * That is what NOT VALID does for CHECK and FOREIGN KEY
+			 * constraints; the other kinds (PRIMARY KEY, UNIQUE, DEFAULT)
+			 * have no such state in SQL Server either and are added as usual.
+			 */
+			if (ctx->NOCHECK().size() == 1 && ctx->column_def_table_constraints())
+			{
+				for (auto cdtctx : ctx->column_def_table_constraints()->column_def_table_constraint())
+				{
+					auto tc = cdtctx->table_constraint();
+
+					if (tc && (tc->CHECK() || tc->FOREIGN()))
+						merge_insert_at(tc->getStop()->getStopIndex() + 1, " NOT VALID", ctx);
+				}
+			}
 		}
 	}
 
 	if (ctx->CONSTRAINT())
 	{
-		return true; // not an effective stmt. make this stmt NOP
+		/* the verb is the last CHECK or NOCHECK token: WITH CHECK CHECK CONSTRAINT has two */
+		antlr4::Token *verb = nullptr;
+		bool		is_nocheck = false;
+
+		for (auto n : ctx->CHECK())
+			if (!verb || n->getSymbol()->getStartIndex() > verb->getStartIndex())
+				verb = n->getSymbol(), is_nocheck = false;
+		for (auto n : ctx->NOCHECK())
+			if (!verb || n->getSymbol()->getStartIndex() > verb->getStartIndex())
+				verb = n->getSymbol(), is_nocheck = true;
+
+		/*
+		 * NOCHECK CONSTRAINT would have to switch enforcement off, which has
+		 * no equivalent; the escape hatch decides (see the unsupported
+		 * feature handler), and with "ignore" it is a no-op.
+		 */
+		if (is_nocheck)
+			return true;
+
+		/*
+		 * CHECK CONSTRAINT without WITH CHECK switches enforcement back on
+		 * without looking at existing rows. Enforcement is never off here, so
+		 * it is a no-op (a constraint added NOT VALID stays not trusted, as
+		 * on SQL Server). WITH CHECK CHECK CONSTRAINT also validates the rows.
+		 */
+		if (!ctx->WITH())
+			return true;
+
+		if (ctx->ALL())
+			throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+										  "ALTER TABLE WITH CHECK CHECK CONSTRAINT ALL is not currently supported in Babelfish. Name the constraints instead.",
+										  getLineAndPos(ctx->ALL()));
+
+		std::string repl;
+
+		for (auto cid : ctx->id())
+			repl += std::string(repl.empty() ? "" : ", ") + "VALIDATE CONSTRAINT " + ::getFullText(cid);
+
+		size_t		start = ctx->WITH()->getSymbol()->getStartIndex();
+		size_t		stop = ctx->id().back()->getStop()->getStopIndex();
+
+		merge_replace(start, stop, ctx->WITH()->getSymbol(), repl);
+		return false;
 	}
 
 	return false;
