@@ -3033,7 +3033,8 @@ bbf_drop_views_for_alter_type(Node *parsetree)
 		"  (SELECT string_agg(format('GRANT %%s ON %%s TO %%s%%s', x.privilege_type, format('%%I.%%I', n.nspname, c.relname),"
 		"     CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_catalog.pg_get_userbyid(x.grantee)) END,"
 		"     CASE WHEN x.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END), '; ')"
-		"    FROM pg_catalog.aclexplode(c.relacl) x WHERE x.grantee <> c.relowner)"
+		"    FROM pg_catalog.aclexplode(c.relacl) x WHERE x.grantee <> c.relowner),"
+		"  EXISTS (SELECT 1 FROM pg_catalog.pg_trigger t WHERE t.tgrelid = c.oid AND NOT t.tgisinternal)"
 		" FROM (SELECT view_oid, max(lvl) AS lvl FROM dep GROUP BY view_oid) v JOIN pg_catalog.pg_class c ON c.oid = v.view_oid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace"
 		" ORDER BY v.lvl, c.oid",
 		relid, nums.data);
@@ -3069,6 +3070,18 @@ bbf_drop_views_for_alter_type(Node *parsetree)
 		v->options = SPI_getvalue(row, td, 6);
 		v->definition = SPI_getvalue(row, td, 7);
 		v->grants = SPI_getvalue(row, td, 8);
+
+		/*
+		 * A trigger goes away with its view, and putting it back needs the
+		 * T-SQL text of the trigger, which is not kept anywhere the view
+		 * could use. Refuse, rather than lose it.
+		 */
+		if (DatumGetBool(SPI_getbinval(row, td, 9, &(bool){false})))
+			ereport(ERROR,
+					(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+					 errmsg("ALTER COLUMN is not supported for a column that the view \"%s\" reads, because the view has triggers",
+							v->qualname),
+					 errhint("Drop the triggers of the view, alter the column, and create the triggers again.")));
 		saved = lappend(saved, v);	/* the list too must outlive SPI_finish */
 		MemoryContextSwitchTo(oldcxt);
 	}
