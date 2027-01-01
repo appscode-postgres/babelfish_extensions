@@ -2200,10 +2200,18 @@ CREATE OR REPLACE VIEW sys.syscomments AS
  * constraints to it on every start to read a column default.  Only the
  * definition text exists here: encrypted, compressed and ctext (the binary
  * copy) are always empty.
+ *
+ * The rows and the texts are those of sys.all_sql_modules,
+ * sys.default_constraints and sys.check_constraints.  They are read from the
+ * catalogs in one SELECT, and the members of the UNION ALL are plain tables,
+ * because only then an id from a join reaches the indexes on oid; a UNION of
+ * the three views is computed in full for each query.  Nothing is decompiled
+ * before the object is known to belong to this database and to be visible to
+ * the user.
  */
 SELECT
     CAST(x.id AS int) AS id
-  , CAST(x.number AS smallint) AS number
+  , CAST(CASE WHEN x.kind IN ('D', 'C') THEN 0 ELSE 1 END AS smallint) AS number
   , CAST(k + 1 AS smallint) AS colid
   , CAST(0 AS smallint) AS status
   , CAST(NULL AS sys.varbinary(8000)) AS ctext
@@ -2211,15 +2219,54 @@ SELECT
   , CAST(0 AS smallint) AS language
   , CAST(0 AS sys.bit) AS encrypted
   , CAST(0 AS sys.bit) AS compressed
-  , CAST(pg_catalog.substr(x.text, k * 4000 + 1, 4000) AS sys.nvarchar(4000)) AS text
+  , CAST(pg_catalog.substr(s.text, k * 4000 + 1, 4000) AS sys.nvarchar(4000)) AS text
 FROM (
-    SELECT object_id AS id, 1 AS number, CAST(definition AS pg_catalog.text) AS text FROM sys.all_sql_modules WHERE definition IS NOT NULL
+    SELECT oid AS id, 'D'::"char" AS kind, adrelid AS relid, CAST(NULL AS oid) AS funcid, CAST(NULL AS oid) AS nspid, adnum AS num, adbin AS expr FROM pg_catalog.pg_attrdef
     UNION ALL
-    SELECT object_id, 0, CAST(definition AS pg_catalog.text) FROM sys.default_constraints WHERE definition IS NOT NULL
+    SELECT oid, 'C'::"char", conrelid, CAST(NULL AS oid), connamespace, CAST(NULL AS int2), CAST(NULL AS pg_catalog.pg_node_tree) FROM pg_catalog.pg_constraint
     UNION ALL
-    SELECT object_id, 0, CAST(definition AS pg_catalog.text) FROM sys.check_constraints WHERE definition IS NOT NULL
+    SELECT oid, 'V'::"char", oid, CAST(NULL AS oid), relnamespace, CAST(NULL AS int2), CAST(NULL AS pg_catalog.pg_node_tree) FROM pg_catalog.pg_class
+    UNION ALL
+    SELECT oid, 'P'::"char", CAST(NULL AS oid), oid, pronamespace, CAST(NULL AS int2), CAST(NULL AS pg_catalog.pg_node_tree) FROM pg_catalog.pg_proc
+    UNION ALL
+    SELECT oid, 'T'::"char", CAST(NULL AS oid), tgfoid, CAST(NULL AS oid), CAST(NULL AS int2), CAST(NULL AS pg_catalog.pg_node_tree) FROM pg_catalog.pg_trigger
 ) x
-CROSS JOIN LATERAL pg_catalog.generate_series(0, GREATEST(pg_catalog.length(x.text) - 1, 0) / 4000) AS k;
+LEFT JOIN pg_catalog.pg_class c ON c.oid = x.relid
+LEFT JOIN pg_catalog.pg_proc p ON p.oid = x.funcid
+INNER JOIN pg_catalog.pg_namespace nsp ON nsp.oid = COALESCE(x.nspid, c.relnamespace, p.pronamespace)
+LEFT JOIN sys.babelfish_namespace_ext ext ON (ext.nspname = nsp.nspname AND ext.dbid = sys.db_id())
+LEFT JOIN pg_catalog.pg_attribute a ON (a.attrelid = x.relid AND a.attnum = x.num)
+LEFT JOIN sys.babelfish_view_def vd ON (x.kind = 'V' AND vd.dbid = ext.dbid AND vd.schema_name = ext.orig_name
+    AND vd.object_name = CAST(c.relname AS sys.sysname) COLLATE sys.database_default)
+-- IS TRUE: otherwise the signature of each function is computed to hash it
+LEFT JOIN sys.babelfish_function_ext f ON (f.nspname = nsp.nspname AND f.funcname = p.proname
+    AND (f.funcsignature = sys.babelfish_get_pltsql_function_signature(p.oid) COLLATE "C") IS TRUE)
+-- OFFSET 0: otherwise each use of the text below computes it again
+CROSS JOIN LATERAL (SELECT CASE x.kind
+    WHEN 'D' THEN sys.babelfish_default_definition(sys.tsql_get_expr(x.expr, x.relid))
+    WHEN 'C' THEN sys.tsql_get_constraintdef(x.id)
+    WHEN 'V' THEN COALESCE(CAST(vd.definition AS pg_catalog.text), '')
+    ELSE COALESCE(CAST(f.definition AS pg_catalog.text), '')
+  END AS text OFFSET 0) s
+CROSS JOIN LATERAL pg_catalog.generate_series(0, CASE WHEN s.text IS NULL THEN -1 ELSE GREATEST(pg_catalog.length(s.text) - 1, 0) / 4000 END) AS k
+WHERE CASE x.kind
+    WHEN 'D' THEN
+      ext.nspname IS NOT NULL AND c.relkind IN ('r', 'p') AND NOT c.relispartition AND a.atthasdef AND a.attgenerated = ''
+      AND has_table_privilege(c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
+      AND has_column_privilege(a.attrelid, a.attname, 'SELECT,INSERT,UPDATE,REFERENCES')
+      -- not a table type
+      AND NOT (c.relkind = 'r' AND EXISTS (SELECT 1 FROM pg_catalog.pg_depend dep
+                                           WHERE dep.classid = 'pg_catalog.pg_class'::pg_catalog.regclass AND dep.objid = x.relid AND dep.deptype = 'i'))
+    WHEN 'C' THEN ext.nspname IS NOT NULL AND x.relid <> 0
+    WHEN 'V' THEN
+      c.relkind = 'v' AND (ext.nspname IS NOT NULL OR nsp.nspname = 'sys')
+      AND has_table_privilege(c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
+    -- a function that is a trigger is shown with the id of the trigger
+    ELSE
+      (ext.nspname IS NOT NULL OR (nsp.nspname = 'sys' AND p.proname <> 'pltsql_call_handler'))
+      AND (p.prorettype = 'pg_catalog.trigger'::pg_catalog.regtype) = (x.kind = 'T')
+      AND p.prokind <> 'a' AND has_function_privilege(p.oid, 'EXECUTE')
+  END;
 GRANT SELECT ON sys.syscomments TO PUBLIC;
 
 -- collation names in the SQL Server spelling (Latin1_General_CS_AS) in every catalog that shows one
@@ -3583,18 +3630,9 @@ GRANT SELECT ON sys.all_columns TO PUBLIC;
  * lowest oid); a clustered columnstore index always does.
  */
 CREATE OR REPLACE VIEW sys.babelfish_index_map AS
--- The window orders by (indrelid, indexrelid). Only an index that says CLUSTERED or
--- NONCLUSTERED (or is a columnstore index) has a storage parameter for it, so the
--- explicit ones are found once in pg_class and joined to pg_index.
-WITH e AS MATERIALIZED (
-  SELECT rc.oid,
-         COALESCE('bbf_columnstore=clustered' = ANY(rc.reloptions), false) AS is_cs,
-         COALESCE('bbf_clustered=1' = ANY(rc.reloptions), false) AS is_cl,
-         COALESCE('bbf_clustered=0' = ANY(rc.reloptions), false) AS is_ncl
-  FROM pg_catalog.pg_class rc
-  WHERE rc.reloptions IS NOT NULL AND rc.relkind IN ('i', 'I')
-    AND rc.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1', 'bbf_clustered=0']
-)
+-- The inner window finds the explicitly clustered index of the table, the outer
+-- one counts. Both have the same order, so there is one sort. Only an index that
+-- says CLUSTERED or NONCLUSTERED (or is a columnstore index) is joined to pg_class.
 SELECT t.*,
        CASE WHEN t.c THEN 1
             ELSE 1 + row_number() OVER w - sum(t.c::int) OVER w
@@ -3602,26 +3640,22 @@ SELECT t.*,
 FROM (
   SELECT i.*,
          CASE
-           WHEN e.is_cs THEN true
-           WHEN e.is_cl THEN i.indexrelid::bigint = f.first_explicit
-           WHEN e.is_ncl THEN false
-           ELSE i.indisprimary AND f.first_explicit IS NULL
+           WHEN 'bbf_columnstore=clustered' = ANY(e.reloptions) THEN true
+           WHEN 'bbf_clustered=1' = ANY(e.reloptions) THEN i.indexrelid::bigint = min(CASE WHEN e.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1'] THEN i.indexrelid::bigint END) OVER v
+           WHEN 'bbf_clustered=0' = ANY(e.reloptions) THEN false
+           ELSE i.indisprimary AND min(CASE WHEN e.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1'] THEN i.indexrelid::bigint END) OVER v IS NULL
          END AS c
   FROM pg_catalog.pg_index i
-  LEFT JOIN e ON e.oid = i.indexrelid
-  LEFT JOIN (
-    SELECT x.indrelid, min(x.indexrelid::bigint) AS first_explicit
-    FROM pg_catalog.pg_index x
-    JOIN e xe ON xe.oid = x.indexrelid
-    WHERE xe.is_cl OR xe.is_cs
-    GROUP BY x.indrelid
-  ) f ON f.indrelid = i.indrelid
+  LEFT JOIN pg_catalog.pg_class e ON e.oid = i.indexrelid AND e.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1', 'bbf_clustered=0']
+  WINDOW v AS (PARTITION BY i.indrelid ORDER BY i.indexrelid ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
 ) t
 WINDOW w AS (PARTITION BY t.indrelid ORDER BY t.indexrelid);
 GRANT SELECT ON sys.babelfish_index_map TO PUBLIC;
 
 create or replace view sys.indexes as
 -- Get all indexes from all system and user tables
+-- Columns that need other catalogs have them in a subquery, which costs nothing when
+-- the column is not asked for.
 select
   cast(X.indrelid as int) as object_id
   , cast(
@@ -3648,10 +3682,18 @@ select
       else 'NONCLUSTERED'
     end as sys.nvarchar(60)) as type_desc
   , cast(X.indisunique as sys.bit) as is_unique
-  , cast(case when ps.scheme_id is null then 1 else ps.scheme_id end as int) as data_space_id
+  , cast(case when ptbl.relkind = 'p' then coalesce(
+      (select ps.scheme_id from sys.babelfish_namespace_ext ext
+       inner join pg_namespace nsp on nsp.nspname = ext.nspname
+       inner join sys.babelfish_partition_depend pd on
+         (ext.orig_name = pd.schema_name COLLATE sys.database_default
+          and CAST(ptbl.relname AS sys.nvarchar(128)) = pd.table_name COLLATE sys.database_default and pd.dbid = sys.db_id())
+       inner join sys.babelfish_partition_scheme ps on (ps.partition_scheme_name = pd.partition_scheme_name and ps.dbid = sys.db_id())
+       where nsp.oid = I.relnamespace and ext.dbid = sys.db_id()), 1) else 1 end as int) as data_space_id
   , cast(0 as sys.bit) as ignore_dup_key
   , cast(X.indisprimary as sys.bit) as is_primary_key
-  , cast(case when const.oid is null then 0 else 1 end as sys.bit) as is_unique_constraint
+  , cast(case when X.indisunique and exists (select 1 from pg_constraint const where const.conrelid = X.indrelid and const.conindid = X.indexrelid and const.contype = 'u')
+      then 1 else 0 end as sys.bit) as is_unique_constraint
   , cast(0 as sys.tinyint) as fill_factor
   , cast(case
       when X.indpred is null then 0
@@ -3670,19 +3712,11 @@ select
 from sys.babelfish_index_map X
 inner join pg_class I on I.oid = X.indexrelid
 inner join pg_class ptbl on ptbl.oid = X.indrelid and ptbl.relispartition = false
-inner join pg_namespace nsp on nsp.oid = I.relnamespace
-left join sys.babelfish_namespace_ext ext on (nsp.nspname = ext.nspname and ext.dbid = sys.db_id())
-left join sys.babelfish_partition_depend pd on
-  (ext.orig_name  = pd.schema_name COLLATE sys.database_default
-   and CAST(ptbl.relname AS sys.nvarchar(128)) = pd.table_name COLLATE sys.database_default and pd.dbid = sys.db_id() and ptbl.relkind = 'p')
-left join sys.babelfish_partition_scheme ps on (ps.partition_scheme_name = pd.partition_scheme_name and ps.dbid = sys.db_id())
--- check if index is a unique constraint
-left join pg_constraint const on const.conindid = I.oid and const.contype = 'u'
 where 
 -- index is active
 X.indislive 
 -- filter to get all the objects that belong to sys or babelfish schemas
-and (nsp.nspname = 'sys' or ext.nspname is not null)
+and (I.relnamespace = (select oid from pg_namespace where nspname = 'sys') or I.relnamespace = any (array(select schema_id from sys.schemas)))
 
 union all 
 -- Create HEAP entries for each system and user table
@@ -3692,7 +3726,14 @@ select
   , cast(0 as sys.tinyint) as type
   , cast('HEAP' as sys.nvarchar(60)) as type_desc
   , cast(0 as sys.bit) as is_unique
-  , cast(case when ps.scheme_id is null then 1 else ps.scheme_id end as int) as data_space_id
+  , cast(case when t.relkind = 'p' then coalesce(
+      (select ps.scheme_id from sys.babelfish_namespace_ext ext
+       inner join pg_namespace nsp on nsp.nspname = ext.nspname
+       inner join sys.babelfish_partition_depend pd on
+         (ext.orig_name = pd.schema_name COLLATE sys.database_default
+          and CAST(t.relname AS sys.nvarchar(128)) = pd.table_name COLLATE sys.database_default and pd.dbid = sys.db_id())
+       inner join sys.babelfish_partition_scheme ps on (ps.partition_scheme_name = pd.partition_scheme_name and ps.dbid = sys.db_id())
+       where nsp.oid = t.relnamespace and ext.dbid = sys.db_id()), 1) else 1 end as int) as data_space_id
   , cast(0 as sys.bit) as ignore_dup_key
   , cast(0 as sys.bit) as is_primary_key
   , cast(0 as sys.bit) as is_unique_constraint
@@ -3707,25 +3748,18 @@ select
   , cast(0 as sys.bit) as auto_created
   , cast(0 as int) as index_id
 from pg_class t
-inner join pg_namespace nsp on nsp.oid = t.relnamespace
-left join sys.babelfish_namespace_ext ext on (nsp.nspname = ext.nspname and ext.dbid = sys.db_id())
-left join sys.babelfish_partition_depend pd on
-  (ext.orig_name = pd.schema_name COLLATE sys.database_default
-   and CAST(t.relname AS sys.nvarchar(128)) = pd.table_name COLLATE sys.database_default and pd.dbid = sys.db_id())
-left join sys.babelfish_partition_scheme ps on (ps.partition_scheme_name = pd.partition_scheme_name and ps.dbid = sys.db_id())
 where (t.relkind = 'r' or t.relkind = 'p')
-/* a table with a clustered index is not a heap */
-and not exists (select 1 from sys.babelfish_index_map ci where ci.indrelid = t.oid and ci.c)
+/* a table with a clustered index is not a heap, a clustered columnstore index is one
+   (one that says so, or a primary key that does not say NONCLUSTERED: the same
+   as c in sys.babelfish_index_map, which would number all indexes for this).
+   CASE: as a join the planner takes it for a few rows and compares all pairs */
+and CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_index ci
+    LEFT JOIN pg_catalog.pg_class cc ON cc.oid = ci.indexrelid AND cc.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1', 'bbf_clustered=0']
+    WHERE ci.indrelid = t.oid AND (cc.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1'] OR (ci.indisprimary AND cc.oid IS NULL))) THEN false ELSE true END
 and t.relispartition = false
 -- filter to get all the objects that belong to sys or babelfish schemas
-and (nsp.nspname = 'sys' or ext.nspname is not null)
+and (t.relnamespace = (select oid from pg_namespace where nspname = 'sys') or t.relnamespace = any (array(select schema_id from sys.schemas)))
 and has_table_privilege(t.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
--- a table with a clustered columnstore index is not a heap
-and not exists (
-  select 1 from pg_index ci
-  inner join pg_class cc on cc.oid = ci.indexrelid
-  where ci.indrelid = t.oid and 'bbf_columnstore=clustered' = any(cc.reloptions)
-)
 order by object_id, type_desc;
 GRANT SELECT ON sys.indexes TO PUBLIC;
 
@@ -3750,12 +3784,10 @@ SELECT
 FROM
     sys.babelfish_index_map i
     INNER JOIN pg_class c ON i.indrelid = c.oid and c.relispartition = false
-    INNER JOIN pg_namespace nsp ON nsp.oid = c.relnamespace
-    LEFT JOIN sys.babelfish_namespace_ext ext ON (nsp.nspname = ext.nspname AND ext.dbid = sys.db_id())
     LEFT JOIN unnest(i.indkey) WITH ORDINALITY AS a(attnum, index_column_id) ON true
 WHERE
     has_table_privilege(c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER') AND
-    (nsp.nspname = 'sys' OR ext.nspname is not null) AND
+    (c.relnamespace = (SELECT oid FROM pg_namespace WHERE nspname = 'sys') OR c.relnamespace = ANY (ARRAY(SELECT schema_id FROM sys.schemas))) AND
     i.indislive AND
     -- emulated columnstore indexes have no real key columns
     NOT EXISTS (
@@ -3777,12 +3809,13 @@ SELECT
 FROM
     sys.babelfish_index_map i
     INNER JOIN pg_class tbl on tbl.oid = i.indrelid and tbl.relkind = 'p'
-    INNER JOIN pg_namespace nsp on tbl.relnamespace = nsp.oid
-    INNER JOIN sys.babelfish_namespace_ext ext on (nsp.nspname = ext.nspname and ext.dbid = sys.db_id())
     INNER JOIN pg_partitioned_table ppt ON ppt.partrelid = tbl.oid
     LEFT JOIN unnest(ppt.partattrs) WITH ORDINALITY AS a(attnum, ordinal_position) ON true
 WHERE
     has_table_privilege(tbl.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER') AND
+    tbl.relnamespace = ANY (ARRAY(SELECT schema_id FROM sys.schemas)) AND
+    -- an array, because that filter goes into the map: only the indexes of these tables are numbered
+    i.indrelid = ANY (ARRAY(SELECT partrelid FROM pg_partitioned_table)) AND
     i.indislive AND
     -- emulated columnstore indexes have no real key columns
     NOT EXISTS (
@@ -3806,14 +3839,138 @@ SELECT
   CAST(0 AS SYS.BIT) AS is_included_column
 FROM 
     pg_class t
-    INNER JOIN pg_namespace nsp on t.relnamespace = nsp.oid
-    INNER JOIN sys.babelfish_namespace_ext ext on (nsp.nspname = ext.nspname and ext.dbid = sys.db_id())
     INNER JOIN pg_partitioned_table ppt ON ppt.partrelid = t.oid
     LEFT JOIN unnest(ppt.partattrs) WITH ORDINALITY AS a(attnum, ordinal_position) ON true
 WHERE
     t.relkind = 'p'
+    AND t.relnamespace = ANY (ARRAY(SELECT schema_id FROM sys.schemas))
     AND has_table_privilege(t.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER');
 GRANT SELECT ON sys.index_columns TO PUBLIC;
+
+create or replace view sys.columns AS
+/*
+ * One SELECT for the tables and views of this database and for the tables of
+ * sys, without a function around it: so a filter on object_id, or a join on
+ * it, reaches the indexes of pg_attribute and pg_class, and the columns of the
+ * view that a query does not ask for are not computed.
+ * sys.columns_internal() gives the same rows for the views that need more.
+ *
+ * Few relations are joined on purpose, the rest is in subqueries: above
+ * join_collapse_limit (8) relations the planner keeps the order of the query,
+ * and a query that joins this view to others would compute it in full first.
+ */
+select CAST(c.oid AS int) as object_id
+  , CAST(CASE WHEN a.attoptions IS NULL OR c.relnamespace = (SELECT oid FROM pg_catalog.pg_namespace WHERE nspname = 'sys') THEN a.attname WHEN a.attoptions[1] LIKE 'bbf_original_name=%' THEN substring(a.attoptions[1], 19)
+         ELSE COALESCE((SELECT pg_catalog.string_agg(CASE WHEN option LIKE 'bbf_original_name=%' THEN substring(option, 19) ELSE NULL END, ',')
+                        FROM pg_catalog.unnest(a.attoptions) AS option), a.attname) END AS sys.sysname) as name
+  , CAST(a.attnum AS int) as column_id
+  -- either tsql or PG base type
+  , CASE WHEN t.typbasetype = 0 OR sys.translate_pg_type_to_tsql(a.atttypid) IS NOT NULL THEN CAST(a.atttypid AS int) ELSE CAST(t.typbasetype AS int) END as system_type_id
+  , CAST(a.atttypid AS int) as user_type_id
+  , sys.tsql_type_max_length_helper(coalesce(sys.translate_pg_type_to_tsql(a.atttypid), sys.translate_pg_type_to_tsql(t.typbasetype)), a.attlen,
+        CASE WHEN a.atttypmod != -1 THEN a.atttypmod ELSE t.typtypmod END) as max_length
+  , sys.tsql_type_precision_helper(coalesce(sys.translate_pg_type_to_tsql(a.atttypid), sys.translate_pg_type_to_tsql(t.typbasetype)),
+        CASE WHEN a.atttypmod != -1 THEN a.atttypmod ELSE t.typtypmod END) as precision
+  , sys.tsql_type_scale_helper(coalesce(sys.translate_pg_type_to_tsql(a.atttypid), sys.translate_pg_type_to_tsql(t.typbasetype)),
+        CASE WHEN a.atttypmod != -1 THEN a.atttypmod ELSE t.typtypmod END, false) as scale
+  , CAST((SELECT sys.babelfish_collation_display_name(coll.collname) FROM pg_catalog.pg_collation coll WHERE coll.oid = a.attcollation) AS sys.sysname) as collation_name
+  , CAST(case when a.attnotnull then 0 else 1 end AS sys.bit) as is_nullable
+  , CAST(t.typname in ('bpchar', 'nchar', 'binary') AS sys.bit) as is_ansi_padded
+  , CAST(0 AS sys.bit) as is_rowguidcol
+  , CAST(a.attidentity <> ''::"char" AS sys.bit) as is_identity
+  , CAST(a.attgenerated <> ''::"char" AS sys.bit) as is_computed
+  , CAST(0 AS sys.bit) as is_filestream
+  , CAST(0 AS sys.bit) as is_replicated
+  , CAST(0 AS sys.bit) as is_non_sql_subscribed
+  , CAST(0 AS sys.bit) as is_merge_published
+  , CAST(0 AS sys.bit) as is_dts_replicated
+  , CAST(0 AS sys.bit) as is_xml_document
+  , CAST(0 AS int) as xml_collection_id
+  , CAST(coalesce(d.oid, 0) AS int) as default_object_id
+  , CAST(coalesce((select oid from pg_constraint where conrelid = t.oid
+        and contype = 'c' and a.attnum = any(conkey) limit 1), 0) AS int) as rule_object_id
+  , CAST(0 AS sys.bit) as is_sparse
+  , CAST(0 AS sys.bit) as is_column_set
+  , CAST(0 AS sys.tinyint) as generated_always_type
+  , CAST('NOT_APPLICABLE' AS sys.nvarchar) as generated_always_type_desc
+  , CAST(null AS int) as encryption_type
+  , CAST(null AS sys.nvarchar) as encryption_type_desc
+  , CAST(null AS sys.sysname) as encryption_algorithm_name
+  , CAST(null AS int) as column_encryption_key_id
+  , CAST(null AS sys.sysname) as column_encryption_key_database_name
+  , CAST(0 AS sys.bit) as is_hidden
+  , CAST(0 AS sys.bit) as is_masked
+  , CAST(null AS int) as graph_type
+  , CAST(null AS sys.nvarchar) as graph_type_desc
+FROM pg_attribute a
+INNER JOIN pg_class c ON c.oid = a.attrelid
+INNER JOIN pg_type t ON t.oid = a.atttypid
+LEFT JOIN pg_attrdef d ON (d.adrelid = a.attrelid AND d.adnum = a.attnum)
+WHERE NOT a.attisdropped
+AND a.attnum > 0
+-- r = ordinary table, v = view, m = materialized view, f = foreign table, p = partitioned table
+AND ((c.relkind IN ('r', 'v', 'm', 'f', 'p') AND c.relispartition = false AND c.relnamespace = ANY (ARRAY(SELECT schema_id FROM sys.schemas)))
+  OR (c.relkind = 'r' AND c.relnamespace = (SELECT oid FROM pg_catalog.pg_namespace WHERE nspname = 'sys')))
+-- of c and not of a: so it is asked after the join, and not for the columns of each index
+AND has_column_privilege(c.oid, a.attname, 'SELECT,INSERT,UPDATE,REFERENCES');
+GRANT SELECT ON sys.columns TO PUBLIC;
+
+create or replace view sys.types As
+/*
+ * One SELECT for the system types and the types of this database, so that a
+ * join on user_type_id reaches the index on pg_type.  ti is NULL for a type of
+ * the user: an alias (a domain) or a table type.
+ */
+select
+  CAST(CASE WHEN ti.tsql_type_name IS NULL THEN t.typname ELSE ti.tsql_type_name END as sys.sysname) as name
+  , cast(CASE WHEN ti.tsql_type_name IS NULL THEN t.typbasetype ELSE t.oid END as int) as system_type_id
+  , cast(t.oid as int) as user_type_id
+  , cast(t.typnamespace as int) as schema_id
+  , cast(NULL as INT) as principal_id
+  , CASE WHEN ti.tsql_type_name IS NOT NULL THEN sys.tsql_type_max_length_helper(ti.tsql_type_name, t.typlen, t.typtypmod, true)
+         WHEN t.typtype = 'c' THEN -1::smallint
+         ELSE sys.tsql_type_max_length_helper(sys.translate_pg_type_to_tsql(t.typbasetype), t.typlen, t.typtypmod) END as max_length
+  , CASE WHEN ti.tsql_type_name IS NOT NULL THEN sys.tsql_type_precision_helper(ti.tsql_type_name, t.typtypmod)
+         WHEN t.typtype = 'c' THEN 0::sys.tinyint
+         ELSE sys.tsql_type_precision_helper(sys.translate_pg_type_to_tsql(t.typbasetype), t.typtypmod) END as precision
+  , CASE WHEN ti.tsql_type_name IS NOT NULL THEN sys.tsql_type_scale_helper(ti.tsql_type_name, t.typtypmod, false)
+         WHEN t.typtype = 'c' THEN 0::sys.tinyint
+         ELSE sys.tsql_type_scale_helper(sys.translate_pg_type_to_tsql(t.typbasetype), t.typtypmod, false) END as scale
+  , CASE
+    WHEN t.typcollation = 0 THEN CAST(NULL as sys.sysname)
+    ELSE CAST((SELECT default_collation FROM sys.babelfish_sysdatabases WHERE name = sys.db_name() COLLATE "C") as sys.sysname)
+    END as collation_name
+  , case when t.typnotnull OR (ti.tsql_type_name IS NULL AND t.typtype = 'c') then cast(0 as sys.bit) else cast(1 as sys.bit) end as is_nullable
+  -- CREATE TYPE ... FROM is implemented as CREATE DOMAIN in babel
+  , CAST(CASE WHEN ti.tsql_type_name IS NULL THEN 1 ELSE 0 END as sys.bit) as is_user_defined
+  , CASE COALESCE(ti.tsql_type_name, sys.translate_pg_type_to_tsql(t.typbasetype))
+    -- CLR UDT have is_assembly_type = 1
+    WHEN 'geometry' THEN CAST(1 as sys.bit)
+    WHEN 'geography' THEN CAST(1 as sys.bit)
+    ELSE  CAST(0 as sys.bit)
+    END as is_assembly_type
+  , CAST(0 as int) as default_object_id
+  , CAST(0 as int) as rule_object_id
+  , CAST(ti.tsql_type_name IS NULL AND t.typtype = 'c' AS sys.bit) as is_table_type
+from pg_type t
+left join (
+    select distinct pg_typname as pg_type_name, tsql_typname as tsql_type_name
+    from sys.babelfish_typecode_list()
+) ti on t.typname = ti.pg_type_name
+where
+  (ti.tsql_type_name IS NOT NULL AND t.typnamespace = ANY (ARRAY(SELECT oid FROM pg_catalog.pg_namespace WHERE nspname IN ('pg_catalog', 'sys'))) AND pg_type_is_visible(t.oid))
+  or
+  (ti.tsql_type_name IS NULL AND t.typnamespace = ANY (ARRAY(SELECT schema_id FROM sys.schemas))
+   and
+   (
+    -- show all user defined datatypes created under babelfish database except table types
+    t.typtype = 'd'
+    or
+    -- only for table types, see sys.table_types_internal
+    (t.typtype = 'c' AND EXISTS (SELECT 1 FROM pg_catalog.pg_depend dep INNER JOIN pg_catalog.pg_class pc ON pc.oid = dep.objid
+                                 WHERE dep.classid = 'pg_catalog.pg_class'::pg_catalog.regclass AND dep.objid = t.typrelid AND dep.deptype = 'i' AND pc.relkind = 'r'))
+   ));
+GRANT SELECT ON sys.types TO PUBLIC;
 
 CREATE OR REPLACE VIEW sys.partitions AS
 with tt_internal as MATERIALIZED
@@ -3841,8 +3998,13 @@ WHERE tt.typrelid is null
 AND t.relkind = 'r'
 AND t.relispartition = false
 AND has_table_privilege(t.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
-/* a table with a clustered index is not a heap: its rows are those of index 1 */
-AND NOT EXISTS (SELECT 1 FROM sys.babelfish_index_map ci WHERE ci.indrelid = t.oid AND ci.c)
+/* a table with a clustered index is not a heap: its rows are those of index 1
+   (one that says so, or a primary key that does not say NONCLUSTERED: the same
+   as c in sys.babelfish_index_map, which would number all indexes for this).
+   CASE: as a join the planner takes it for a few rows and compares all pairs */
+AND CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_index ci
+    LEFT JOIN pg_catalog.pg_class cc ON cc.oid = ci.indexrelid AND cc.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1', 'bbf_clustered=0']
+    WHERE ci.indrelid = t.oid AND (cc.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1'] OR (ci.indisprimary AND cc.oid IS NULL))) THEN false ELSE true END
 
 UNION ALL
 -- entries for non-partitioned indexes
@@ -3884,7 +4046,9 @@ INNER JOIN pg_namespace nsp on ctbl.relnamespace = nsp.oid
 INNER JOIN sys.babelfish_namespace_ext ext on (nsp.nspname = ext.nspname and ext.dbid = sys.db_id())
 WHERE 
 has_table_privilege(ctbl.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
-AND NOT EXISTS (SELECT 1 FROM sys.babelfish_index_map ci WHERE ci.indrelid = pgi.inhparent AND ci.c)
+AND CASE WHEN EXISTS (SELECT 1 FROM pg_catalog.pg_index ci
+    LEFT JOIN pg_catalog.pg_class cc ON cc.oid = ci.indexrelid AND cc.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1', 'bbf_clustered=0']
+    WHERE ci.indrelid = pgi.inhparent AND (cc.reloptions && ARRAY['bbf_columnstore=clustered', 'bbf_clustered=1'] OR (ci.indisprimary AND cc.oid IS NULL))) THEN false ELSE true END
 
 UNION ALL
 -- entries for partitions of partitioned indexes
@@ -3906,7 +4070,9 @@ INNER JOIN sys.babelfish_index_map pidx on pidx.indexrelid = pgi.inhparent
 INNER JOIN pg_class ctbl on (ctbl.oid = cidx.indrelid and ctbl.relkind = 'r' and ctbl.relispartition)
 INNER JOIN pg_namespace nsp on ctbl.relnamespace = nsp.oid
 INNER JOIN sys.babelfish_namespace_ext ext on (nsp.nspname = ext.nspname and ext.dbid = sys.db_id())
-WHERE cidx.indislive;
+WHERE cidx.indislive
+/* an array, because that filter goes into the map: only the indexes of these tables are numbered */
+AND pidx.indrelid = ANY (ARRAY(SELECT partrelid FROM pg_catalog.pg_partitioned_table));
 GRANT SELECT ON sys.partitions TO PUBLIC;
 
 CREATE OR REPLACE VIEW sys.sp_statistics_view AS
