@@ -201,3 +201,6 @@ XX000 ERRCODE_INTERNAL_ERROR	"The table-valued parameter \"%s\" must be declared
 42601 ERRCODE_SYNTAX_ERROR "A nested INSERT, UPDATE, DELETE, or MERGE statement is not allowed in a SELECT statement that is not the immediate source of rows for an INSERT statement." SQL_ERROR_10729 15
 0A000 ERRCODE_FEATURE_NOT_SUPPORTED "The target table of the INSERT statement cannot have any enabled triggers if the statement contains a nested INSERT, UPDATE, DELETE, or MERGE statement." SQL_ERROR_355 16
 42601 ERRCODE_SYNTAX_ERROR "A nested INSERT, UPDATE, DELETE, or MERGE statement is not allowed on either side of a JOIN or APPLY operator." SQL_ERROR_10727 15
+0A000 ERRCODE_FEATURE_NOT_SUPPORTED "Cannot update the view or function because it contains aggregates, or a DISTINCT or GROUP BY clause, or PIVOT or UNPIVOT operator." SQL_ERROR_4403 16
+0A000 ERRCODE_FEATURE_NOT_SUPPORTED "View or function is not updatable because the modification affects multiple base tables." SQL_ERROR_4405 16
+0A000 ERRCODE_FEATURE_NOT_SUPPORTED "Update or insert of view or function failed because it contains a derived or constant field." SQL_ERROR_4406 16
