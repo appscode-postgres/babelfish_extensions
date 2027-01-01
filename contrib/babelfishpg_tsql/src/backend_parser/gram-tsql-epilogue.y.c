@@ -1422,7 +1422,12 @@ tsql_delete_output_into_cte_transformation(WithClause *opt_with_clause, Node *op
 	d->returningClause = makeNode(ReturningClause);
 	d->returningClause->exprs = get_transformed_output_list(tsql_output_clause);
 	d->returningClause->options = NULL;
-	d->withClause = opt_with_clause;
+	/*
+	 * The WITH clause goes to the outer INSERT below, with this statement as its
+	 * last CTE. Here too it would make the clause contain itself: a WITH ...
+	 * DELETE ... OUTPUT INTO ran out of stack.
+	 */
+	d->withClause = NULL;
 
 	/*
 	 * Make sure we do not pass deleted qualifier to the SELECT target list.
@@ -1596,7 +1601,12 @@ tsql_update_output_into_cte_transformation(WithClause *opt_with_clause, Node *op
 	u->returningClause = makeNode(ReturningClause);
 	u->returningClause->exprs = get_transformed_output_list(tsql_output_clause);
 	u->returningClause->options = NULL;
-	u->withClause = opt_with_clause;
+	/*
+	 * The WITH clause goes to the outer INSERT below, with this statement as its
+	 * last CTE. Here too it would make the clause contain itself: a WITH ...
+	 * UPDATE ... OUTPUT INTO ran out of stack.
+	 */
+	u->withClause = NULL;
 
 	tsql_check_update_output_transformation(tsql_output_clause);
 
