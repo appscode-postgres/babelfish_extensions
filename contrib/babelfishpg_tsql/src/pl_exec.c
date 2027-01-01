@@ -5073,7 +5073,11 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 		 * stmt_execsql. We don't need additional function
 		 * exec_run_dml_with_output(). We can clean up it later.
 		 */
-		if (is_returning && !tsql_identity_insert.valid && !stmt->is_tsql_select_assign_stmt)
+		if (stmt->is_merge_holdlock)
+			rc = exec_merge_holdlock(estate, (PLtsql_stmt_push_result *) stmt, expr, cmd, paramLI,
+									 is_returning && !tsql_identity_insert.valid && !stmt->is_tsql_select_assign_stmt,
+									 tcount);
+		else if (is_returning && !tsql_identity_insert.valid && !stmt->is_tsql_select_assign_stmt)
 			rc = exec_run_dml_with_output(estate, (PLtsql_stmt_push_result *) stmt,
 										  portal, expr, cmd, paramLI);
 		else if (stmt->need_to_push_result)

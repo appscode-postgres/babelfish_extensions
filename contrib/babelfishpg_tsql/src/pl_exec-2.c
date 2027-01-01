@@ -73,6 +73,9 @@ static int	exec_stmt_deallocate(PLtsql_execstate *estate, PLtsql_stmt_deallocate
 static int	exec_stmt_decl_cursor(PLtsql_execstate *estate, PLtsql_stmt_decl_cursor *stmt);
 static int	exec_run_dml_with_output(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt,
 									 Portal portal, PLtsql_expr *expr, CmdType cmd, ParamListInfo paramLI);
+static int	exec_merge_holdlock(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt,
+								PLtsql_expr *expr, CmdType cmd, ParamListInfo paramLI,
+								bool is_returning, long tcount);
 static int	exec_stmt_usedb(PLtsql_execstate *estate, PLtsql_stmt_usedb *stmt);
 static int	exec_stmt_usedb_explain(PLtsql_execstate *estate, PLtsql_stmt_usedb *stmt, bool shouldRestoreDb);
 static int	exec_stmt_grantdb(PLtsql_execstate *estate, PLtsql_stmt_grantdb *stmt);
@@ -839,6 +842,143 @@ exec_run_dml_with_output(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt
 	SPI_cursor_close(portal);
 
 	return rc;
+}
+
+/*
+ * A MERGE with a HOLDLOCK (or SERIALIZABLE) hint: SQL Server holds a key-range
+ * lock from the match to the insert, so that two sessions running the same
+ * upsert never both insert the key and never fail. PostgreSQL has no such lock
+ * and the second session fails with a unique violation instead. The statement
+ * is therefore run in an internal subtransaction and, when that happens, run
+ * again (it then sees the row of the other session, and updates it).
+ *
+ * The rows of an OUTPUT clause are collected and sent only when the statement
+ * has succeeded: a client that was sent rows of a try that failed would see
+ * them twice. A concurrent insert fails once and succeeds on the next try, so
+ * a unique violation that repeats with the same constraint and the same key is
+ * the statement's own (or a committed row's) and is reported at once. The
+ * number of tries is limited as well, for a key that keeps changing.
+ */
+#define MERGE_HOLDLOCK_MAX_TRIES 10
+
+static int
+exec_merge_holdlock(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt,
+					PLtsql_expr *expr, CmdType cmd, ParamListInfo paramLI,
+					bool is_returning, long tcount)
+{
+	MemoryContext oldcontext = CurrentMemoryContext;
+	ResourceOwner oldowner = CurrentResourceOwner;
+	int			tries = 0;
+	char	   *last_constraint = NULL;
+	char	   *last_detail = NULL;
+
+	for (;;)
+	{
+		volatile int rc = 0;
+		volatile bool failed = false;
+		Tuplestorestate *volatile tupstore = NULL;
+
+		BeginInternalSubTransaction(NULL);
+		MemoryContextSwitchTo(oldcontext);
+
+		PG_TRY();
+		{
+			if (!is_returning)
+				rc = SPI_execute_plan_with_paramlist(expr->plan, paramLI, estate->readonly_func, tcount);
+			else
+			{
+				Portal		portal;
+				DestReceiver *collect;
+				QueryCompletion qc;
+
+				portal = SPI_cursor_open_with_paramlist(NULL, expr->plan, paramLI, estate->readonly_func);
+				if (portal == NULL)
+					elog(ERROR, "could not open implicit cursor for query \"%s\": %s",
+						 expr->query, SPI_result_code_string(SPI_result));
+
+				tupstore = tuplestore_begin_heap(false, false, work_mem);
+				collect = CreateDestReceiver(DestTuplestore);
+				SetTuplestoreDestReceiverParams(collect, tupstore, oldcontext, false, NULL, NULL);
+				if (PortalRun(portal, FETCH_ALL, true, collect, collect, &qc))
+				{
+					uint64		processed = portal->portalPos;
+					DestReceiver *receiver = CreateDestReceiver(DestRemote);
+					TupleTableSlot *slot = MakeSingleTupleTableSlot(portal->tupDesc, &TTSOpsMinimalTuple);
+
+					/* the statement has succeeded: the rows go to the client now */
+					SetRemoteDestReceiverParams(receiver, portal);
+					receiver->rStartup(receiver, CMD_SELECT, portal->tupDesc);
+					while (tuplestore_gettupleslot(tupstore, true, false, slot))
+						receiver->receiveSlot(slot, receiver);
+					receiver->rShutdown(receiver);
+					receiver->rDestroy(receiver);
+					ExecDropSingleTupleTableSlot(slot);
+
+					estate->eval_processed = processed;
+					exec_set_rowcount(processed);
+					exec_set_found(estate, processed != 0);
+					if (cmd == CMD_INSERT)
+						rc = SPI_OK_INSERT_RETURNING;
+					else if (cmd == CMD_DELETE)
+						rc = SPI_OK_DELETE_RETURNING;
+					else if (cmd == CMD_UPDATE)
+						rc = SPI_OK_UPDATE_RETURNING;
+					else
+						rc = SPI_OK_MERGE_RETURNING;
+				}
+				collect->rDestroy(collect);
+				tuplestore_end(tupstore);
+				tupstore = NULL;
+				SPI_cursor_close(portal);
+			}
+
+			ReleaseCurrentSubTransaction();
+			MemoryContextSwitchTo(oldcontext);
+			CurrentResourceOwner = oldowner;
+		}
+		PG_CATCH();
+		{
+			ErrorData  *edata;
+
+			MemoryContextSwitchTo(oldcontext);
+			edata = CopyErrorData();
+
+			/* the rows of the failed try were never sent: free them */
+			if (tupstore != NULL)
+			{
+				tuplestore_end(tupstore);
+				tupstore = NULL;
+			}
+			if (edata->sqlerrcode == ERRCODE_UNIQUE_VIOLATION && ++tries < MERGE_HOLDLOCK_MAX_TRIES &&
+				!(last_constraint != NULL && edata->constraint_name != NULL &&
+				  strcmp(last_constraint, edata->constraint_name) == 0 &&
+				  (last_detail == NULL ? edata->detail == NULL :
+				   (edata->detail != NULL && strcmp(last_detail, edata->detail) == 0))))
+			{
+				if (last_constraint)
+					pfree(last_constraint);
+				if (last_detail)
+					pfree(last_detail);
+				last_constraint = edata->constraint_name ? pstrdup(edata->constraint_name) : NULL;
+				last_detail = edata->detail ? pstrdup(edata->detail) : NULL;
+				FlushErrorState();
+				FreeErrorData(edata);
+				RollbackAndReleaseCurrentSubTransaction();
+				MemoryContextSwitchTo(oldcontext);
+				CurrentResourceOwner = oldowner;
+				failed = true;
+			}
+			else
+			{
+				FreeErrorData(edata);
+				PG_RE_THROW();
+			}
+		}
+		PG_END_TRY();
+
+		if (!failed)
+			return rc;
+	}
 }
 
 /*
