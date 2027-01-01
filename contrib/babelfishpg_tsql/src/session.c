@@ -299,6 +299,9 @@ restore_session_properties()
 			ereport(ERROR,
 					(errcode(ERRCODE_UNDEFINED_OBJECT),
 					 errmsg("current user \"%s\" does not exist", cur_user)));
+
+		/* called after every ROLLBACK, also in loops; the GUC has a copy */
+		pfree(cur_user);
 	}
 }
 

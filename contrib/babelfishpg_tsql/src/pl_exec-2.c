@@ -601,6 +601,8 @@ exec_stmt_try_catch(PLtsql_execstate *estate, PLtsql_stmt_try_catch *stmt)
 		 * econtext then ExprContext shutdown callbacks will be called at the
 		 * wrong times.
 		 */
+		/* old_eval_econtext is restored later, so it must not be freed */
+		estate->eval_econtext = NULL;
 		pltsql_create_econtext(estate);
 
 		estate->err_text = NULL;
@@ -843,6 +845,8 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 	SimpleEcontextStackEntry *topEntry;
 	SPIExecuteOptions options;
 	char 	*save_db_name = get_cur_db_name();
+	volatile SPIPlanPtr temp_plan = NULL;	/* plan to drop when the call ends */
+	volatile ResourceOwner plan_owner = NULL;
 
 	/* whether procedure was created WITH RECOMPILE */
 	bool created_with_recompile = false;		
@@ -898,6 +902,26 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 
 		if (plan == NULL)
 			plan = prepare_stmt_exec(estate, estate->func, stmt, estate->atomic);
+
+		/*
+		 * A plan that is only used for this call must still have its
+		 * reference tracked.  SPI holds the reference on the CachedPlan of an
+		 * unsaved plan without a resource owner, so an error in the procedure
+		 * never released it, and each failed EXEC in a TRY block left a
+		 * CachedPlan behind until the batch ended.  Do what PL/pgSQL does for
+		 * CALL: save the plan and track the reference in an owner of our own,
+		 * which the procedure's COMMIT or ROLLBACK does not touch.
+		 *
+		 * Not for INSERT ... EXECUTE, which writes the destination into the
+		 * plan's query tree; a saved plan could be invalidated and rebuilt
+		 * before it is used.
+		 */
+		if (!plan->saved && !estate->insert_exec)
+		{
+			SPI_keepplan(plan);
+			temp_plan = plan;
+			plan_owner = ResourceOwnerCreate(NULL, "PL/tsql EXEC plan");
+		}
 
 		/*
 		 * If we will deal with scalar function, we need to know the correct
@@ -1213,6 +1237,7 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 		options.params = paramLI;
 		options.read_only = estate->readonly_func;
 		options.allow_nonatomic = true;
+		options.owner = plan_owner;
 
 		rc = SPI_execute_plan_extended(expr->plan, &options);
 
@@ -1302,7 +1327,15 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 		 * If we aren't saving the plan, unset the pointer.  Note that it
 		 * could have been unset already, in case of a recursive call.
 		 */
-		if (expr->plan && !expr->plan->saved)
+		if (temp_plan)
+		{
+			if (expr->plan == temp_plan)
+				expr->plan = NULL;
+			SPI_freeplan(temp_plan);
+			ReleaseAllPlanCacheRefsInOwner(plan_owner);
+			ResourceOwnerDelete(plan_owner);
+		}
+		else if (expr->plan && !expr->plan->saved)
 		{
 			SPIPlanPtr	plan = expr->plan;
 

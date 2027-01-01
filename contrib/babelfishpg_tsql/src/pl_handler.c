@@ -6331,7 +6331,7 @@ terminate_batch(bool send_error, bool compile_error, int SPI_depth)
 		latest_pg_error_code = edata->sqlerrcode;
 		if (!get_tsql_error_code(edata, &latest_error_code))
 			error_mapping_failed = true;
-		FreeErrorData(edata);
+		free_copied_error_data(edata);
 	}
 
 	if (IS_TDS_CLIENT() && exec_state_call_stack == NULL)

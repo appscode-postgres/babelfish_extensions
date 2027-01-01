@@ -124,10 +124,6 @@ exec_stmt_raiserror(PLtsql_execstate *estate, PLtsql_stmt_raiserror *stmt)
 
 	/* Read parameters of RAISERROR statements */
 	read_raiserror_params(estate, stmt->params, stmt->paramno, &msg, &msg_id, &severity, &state);
-	msg = pstrdup(msg);
-
-	exec_eval_cleanup(estate);
-
 	if (severity < 0 || severity > 24)
 		ereport(ERROR, (errcode(ERRCODE_INVALID_PARAMETER_VALUE),
 						errmsg("severity argument of RAISERROR should be in the range of 0 - 24")));
@@ -159,6 +155,8 @@ exec_stmt_raiserror(PLtsql_execstate *estate, PLtsql_stmt_raiserror *stmt)
 													0,
 													msg,
 													0);
+
+	exec_eval_cleanup(estate);
 
 	return PLTSQL_RC_OK;
 }
@@ -203,10 +201,8 @@ exec_stmt_throw(PLtsql_execstate *estate, PLtsql_stmt_throw *stmt)
 			return read_throw_params_explain(stmt->params);
 
 		read_throw_params(estate, stmt->params, &msg, &err_no, &state);
-		msg = pstrdup(msg);
+		/* msg stays in the eval_mcontext: ereport() copies it */
 		proc_name = get_proc_name(estate);
-
-		exec_eval_cleanup(estate);
 
 		/* Update error data info in exec_state_call_stack */
 		set_exec_error_data(proc_name, err_no, 16, state, false /* rethrow */ );
@@ -257,8 +253,7 @@ restore_ctx_full(PLtsql_execstate *estate)
 
 	/*
 	 * No error happened, so nothing else refers to this context or to the
-	 * copy of cur_error taken when the block was entered (its procedure
-	 * pointer is shared with the live cur_error and must stay).  Without this
+	 * copy of cur_error taken when the block was entered.  Without this
 	 * every TRY block that finished normally left both behind for the rest of
 	 * the batch.
 	 */
@@ -352,12 +347,7 @@ restore_ctx_partial2(PLtsql_execstate *estate)
 
 	/* end of current error handling */
 	vec_pop_back(estate->err_ctx_stack);
-	if (cur_err_ctx->save_cur_error)
-	{
-		if (cur_err_ctx->save_cur_error->procedure)
-			pfree(cur_err_ctx->save_cur_error->procedure);
-		pfree(cur_err_ctx->save_cur_error);
-	}
+	pfree(cur_err_ctx->save_cur_error);
 	pfree(cur_err_ctx);
 }
 
@@ -1234,6 +1224,50 @@ abort_execution(PLtsql_execstate *estate, ErrorData *edata, bool *terminate_batc
 }
 
 /*
+ * Free the result of CopyErrorData().  FreeErrorData() leaves the copies of
+ * filename, funcname, domain, context_domain and message_id behind, which in
+ * the batch-lifetime context adds up over a loop that raises errors.
+ */
+void
+free_copied_error_data(ErrorData *edata)
+{
+	if (edata->filename)
+		pfree((char *) edata->filename);
+	if (edata->funcname)
+		pfree((char *) edata->funcname);
+	if (edata->domain)
+		pfree((char *) edata->domain);
+	if (edata->context_domain)
+		pfree((char *) edata->context_domain);
+	if (edata->message_id)
+		pfree((char *) edata->message_id);
+	FreeErrorData(edata);
+}
+
+/*
+ * Release what a failed statement left in the SPI execution context.
+ *
+ * SPI resets that context at the end of every call, and the engine resets it
+ * when a subtransaction aborts, but not when the whole transaction does, which
+ * is what happens to an error when no transaction block is open.  The failed
+ * call's memory, for one thing the EState and ExprContext (8 kB each) that
+ * evaluate_expr() abandons when constant folding raises, then piles up until
+ * some later SPI call succeeds, which in a loop of caught errors may never
+ * happen.  SPI has no function for this, so run an empty query: it parses to
+ * nothing and resets the context on the way out.
+ *
+ * Call it only after the error state has been flushed and the error data
+ * copied; none of the callers' data lives in the SPI execution context.
+ */
+static
+void
+reset_spi_exec_context(void)
+{
+	if (!IsAbortedTransactionBlockState())
+		(void) SPI_execute("", false, 0);
+}
+
+/*
  * Handle errors based on error code and various other constructs
  * like transactions, try/catch, xact_abort
  */
@@ -1278,7 +1312,7 @@ handle_error(PLtsql_execstate *estate,
 		HOLD_INTERRUPTS();
 		elog(DEBUG1, "TSQL TXN Stop execution error mapping failed : %d current batch status : %d read only function : %d", last_error_mapping_failed, *terminate_batch, ro_func);
 		RESUME_INTERRUPTS();
-		FreeErrorData(edata);
+		free_copied_error_data(edata);
 		PG_RE_THROW();
 	}
 
@@ -1286,7 +1320,9 @@ handle_error(PLtsql_execstate *estate,
 	EmitErrorReport();
 	FlushErrorState();
 
-	FreeErrorData(edata);
+	free_copied_error_data(edata);
+
+	reset_spi_exec_context();
 }
 
 /*
@@ -1660,6 +1696,8 @@ exec_stmt_iterative(PLtsql_execstate *estate, ExecCodes *exec_codes, ExecConfig_
 					estate->cur_error->number = exec_state_call_stack->error_data.error_number;
 					estate->cur_error->severity = exec_state_call_stack->error_data.error_severity;
 					estate->cur_error->state = exec_state_call_stack->error_data.error_state;
+
+					reset_spi_exec_context();
 
 					/* Goto error handling blocks */
 					*pc = err_handler_pc - 1;	/* same as how goto handles PC */
@@ -2108,8 +2146,16 @@ read_raiserror_params(PLtsql_execstate *estate, List *params, int paramno,
 	Oid		   *argtypes;
 	bool	   *argisnull;
 	StringInfoData buf;
+	MemoryContext oldcontext;
+	char		numbuf[64];
 
 	Assert(paramno <= 23);
+
+	/*
+	 * Everything built here only has to live until the caller has raised the
+	 * message, which copies it.  Use the eval_mcontext so that it is released
+	 * by the next exec_eval_cleanup(), even when ereport() does not return.
+	 */
 
 	/* msg_id or msg_str */
 	expr = (PLtsql_expr *) list_nth(params, 0);
@@ -2127,7 +2173,8 @@ read_raiserror_params(PLtsql_execstate *estate, List *params, int paramno,
 		if (*msg_id < 50000)
 			ereport(ERROR, (errcode(ERRCODE_INVALID_PARAMETER_VALUE),
 							errmsg("msg_id argument of RAISERROR should be no less than 50000")));
-		*msg = psprintf("No. %d in sys.messages", *msg_id);
+		snprintf(numbuf, sizeof(numbuf), "No. %d in sys.messages", *msg_id);
+		*msg = MemoryContextStrdup(get_eval_mcontext(estate), numbuf);
 	}
 	/* If not convertible to INT, try convert to string */
 	else
@@ -2151,9 +2198,9 @@ read_raiserror_params(PLtsql_execstate *estate, List *params, int paramno,
 						errmsg("state argument of RAISERROR is null")));
 
 	/* substitution arguments */
-	args = (Datum *) palloc(sizeof(Datum) * (paramno - 3));
-	argtypes = (Oid *) palloc(sizeof(Oid) * (paramno - 3));
-	argisnull = (bool *) palloc(sizeof(bool) * (paramno - 3));
+	args = (Datum *) eval_mcontext_alloc(estate, sizeof(Datum) * (paramno - 3));
+	argtypes = (Oid *) eval_mcontext_alloc(estate, sizeof(Oid) * (paramno - 3));
+	argisnull = (bool *) eval_mcontext_alloc(estate, sizeof(bool) * (paramno - 3));
 
 	for (int i = 0; i < paramno - 3; i++)
 	{
@@ -2164,9 +2211,11 @@ read_raiserror_params(PLtsql_execstate *estate, List *params, int paramno,
 		argisnull[i] = isnull;
 	}
 
+	oldcontext = MemoryContextSwitchTo(get_eval_mcontext(estate));
 	initStringInfo(&buf);
 	prepare_format_string(&buf, *msg, paramno - 3, args, argtypes, argisnull);
 	*msg = buf.data;
+	MemoryContextSwitchTo(oldcontext);
 }
 
 static int
@@ -2229,14 +2278,42 @@ read_throw_params(PLtsql_execstate *estate, List *params,
 						errmsg("state argument of THROW is null")));
 }
 
+/*
+ * Name of the procedure being executed, for ERROR_PROCEDURE().
+ *
+ * The pointer is handed from the statement that raises to
+ * exec_state_call_stack, to the callers' stack entries, to cur_error of
+ * whichever frame catches, to save_cur_error of nested TRY blocks and back
+ * again on THROW.  No memory context or owner fits all of those: freeing a
+ * copy when an inner TRY block ended left the outer CATCH block reading freed
+ * memory, and not freeing it leaked one copy per error.  So each distinct name
+ * is kept once for the session and never freed.
+ */
 static char *
 get_proc_name(PLtsql_execstate *estate)
 {
-	char	   *result = NULL;
+	static List *names = NIL;
+	const char *name;
+	char	   *result;
+	ListCell   *lc;
+	MemoryContext oldcontext;
 
-	if (estate && estate->func && estate->func->exec_codes &&
-		estate->func->exec_codes->proc_name)
-		result = pstrdup(estate->func->exec_codes->proc_name);
+	if (!estate || !estate->func || !estate->func->exec_codes ||
+		!estate->func->exec_codes->proc_name)
+		return NULL;
+	name = estate->func->exec_codes->proc_name;
+
+	foreach(lc, names)
+	{
+		if (strcmp((char *) lfirst(lc), name) == 0)
+			return (char *) lfirst(lc);
+	}
+
+	oldcontext = MemoryContextSwitchTo(TopMemoryContext);
+	result = pstrdup(name);
+	names = lappend(names, result);
+	MemoryContextSwitchTo(oldcontext);
+
 	return result;
 }
 

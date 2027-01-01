@@ -445,6 +445,7 @@ static void exec_set_fetch_status(PLtsql_execstate *estate, int status);
 static void exec_set_rowcount(uint64 rowno);
 static void exec_set_error(PLtsql_execstate *estate, int error, int pg_error, bool error_mapping_failed);
 static void pltsql_create_econtext(PLtsql_execstate *estate);
+static void pltsql_free_orphaned_econtext(PLtsql_execstate *estate);
 static void pltsql_commit_not_required_impl_txn(PLtsql_execstate *estate);
 void		pltsql_destroy_econtext(PLtsql_execstate *estate);
 void		pltsql_estate_cleanup(void);
@@ -468,7 +469,7 @@ static void pltsql_update_identity_insert_sequence(PLtsql_expr *expr);
 static void pltsql_clean_table_variables(PLtsql_execstate *estate, PLtsql_function *func);
 
 static void pltsql_init_exec_error_data(PLtsqlErrorData *error_data);
-static void pltsql_copy_exec_error_data(PLtsqlErrorData *src, PLtsqlErrorData *dst, MemoryContext dstCxt);
+static void pltsql_copy_exec_error_data(PLtsqlErrorData *src, PLtsqlErrorData *dst);
 PLtsql_estate_err *pltsql_clone_estate_err(PLtsql_estate_err *err);
 
 extern void pltsql_init_anonymous_cursors(PLtsql_execstate *estate);
@@ -2003,6 +2004,8 @@ exec_stmt_block(PLtsql_execstate *estate, PLtsql_stmt_block *block)
 			 * the outer econtext then ExprContext shutdown callbacks will be
 			 * called at the wrong times.
 			 */
+			/* old_eval_econtext is restored later, so it must not be freed */
+			estate->eval_econtext = NULL;
 			pltsql_create_econtext(estate);
 
 			estate->err_text = NULL;
@@ -9726,6 +9729,50 @@ exec_set_error(PLtsql_execstate *estate, int error, int pg_error, bool error_map
 }
 
 /*
+ * Free estate->eval_econtext if a transaction abort has orphaned it.
+ *
+ * On abort pltsql_xact_cb() only forgets simple_econtext_stack.  That is right
+ * for the shared EState, which lives in TopTransactionContext, but a DO block
+ * or batch has a private EState that survives the transaction, and with it
+ * every ExprContext (8 kB each) that was on the stack.  In a loop that catches
+ * an error each time they pile up until the batch ends, and since
+ * es_exprcontexts is a List that is prepended to, the loop also turns
+ * quadratic.
+ *
+ * The test is exact.  An ExprContext that is still in the private EState's
+ * list but not on the stack can only be one the abort dropped: commit and
+ * subtransaction end call FreeExprContext(), which unlinks it, and the only
+ * other ExprContext in a private EState (the INSERT ... EXECUTE rsinfo one)
+ * is created before, and outlives, every eval_econtext.
+ *
+ * Only this frame's current context is freed.  An outer frame keeps using its
+ * own until it gets here itself.  Callers that save eval_econtext in order to
+ * restore it later must clear estate->eval_econtext before creating a new one.
+ */
+static void
+pltsql_free_orphaned_econtext(PLtsql_execstate *estate)
+{
+	SimpleEcontextStackEntry *entry;
+
+	if (estate->eval_econtext == NULL ||
+		estate->use_shared_simple_eval_state ||
+		estate->simple_eval_estate == NULL ||
+		!list_member_ptr(estate->simple_eval_estate->es_exprcontexts,
+						 estate->eval_econtext))
+		return;
+
+	for (entry = simple_econtext_stack; entry != NULL; entry = entry->next)
+	{
+		if (entry->stack_econtext == estate->eval_econtext)
+			return;
+	}
+
+	/* isCommit = false: the abort has already released what callbacks would */
+	FreeExprContext(estate->eval_econtext, false);
+	estate->eval_econtext = NULL;
+}
+
+/*
  * pltsql_create_econtext --- create an eval_econtext for the current function
  *
  * We may need to create a new shared_simple_eval_estate too, if there's not
@@ -9757,6 +9804,8 @@ pltsql_create_econtext(PLtsql_execstate *estate)
 		}
 		estate->simple_eval_estate = shared_simple_eval_estate;
 	}
+
+	pltsql_free_orphaned_econtext(estate);
 
 	/*
 	 * Create a child econtext for the current function.
@@ -9887,8 +9936,7 @@ pltsql_estate_cleanup(void)
 	top_es_entry = exec_state_call_stack->next;
 	if (top_es_entry != NULL)
 		pltsql_copy_exec_error_data(&(exec_state_call_stack->error_data),
-									&(top_es_entry->error_data),
-									top_es_entry->estate->stmt_mcontext_parent);
+									&(top_es_entry->error_data));
 	pfree(exec_state_call_stack);
 	exec_state_call_stack = top_es_entry;
 }
@@ -10450,19 +10498,13 @@ pltsql_init_exec_error_data(PLtsqlErrorData *error_data)
 }
 
 static void
-pltsql_copy_exec_error_data(PLtsqlErrorData *src, PLtsqlErrorData *dst, MemoryContext dstCtx)
+pltsql_copy_exec_error_data(PLtsqlErrorData *src, PLtsqlErrorData *dst)
 {
 	dst->xact_abort_on = src->xact_abort_on;
 	dst->rethrow_error = src->rethrow_error;
 	dst->trigger_error = src->trigger_error;
-	dst->error_procedure = NULL;
-	if (src->error_procedure != NULL)
-	{
-		MemoryContext oldContext = MemoryContextSwitchTo(dstCtx);
-
-		dst->error_procedure = pstrdup(src->error_procedure);
-		MemoryContextSwitchTo(oldContext);
-	}
+	/* interned by get_proc_name(), so the pointer can simply be copied */
+	dst->error_procedure = src->error_procedure;
 	dst->error_estate = src->error_estate;
 	dst->error_number = src->error_number;
 	dst->error_severity = src->error_severity;

@@ -1,0 +1,712 @@
+
+-- psql
+-- Errors caught by TRY/CATCH must not accumulate memory until the batch ends.
+-- Each caught error used to leave an 8 kB ExprContext (when no transaction was
+-- open, which also made the loop quadratic), a copy of the error's source
+-- strings, and for a failed EXEC of a procedure a CachedPlan. The checks count
+-- the contexts and read the size of SPI Proc in the same batch after the loop;
+-- a healthy batch holds a handful of each, the old code one per iteration.
+GRANT pg_read_all_stats TO master_dbo;
+GO
+
+-- tsql
+CREATE TABLE babel_errmem_t(id INT PRIMARY KEY, v INT CONSTRAINT babel_errmem_ck CHECK (v > 0));
+INSERT INTO babel_errmem_t VALUES (1, 1);
+GO
+~~ROW COUNT: 1~~
+
+
+CREATE PROCEDURE babel_errmem_raise AS RAISERROR('raised in procedure', 16, 3);
+GO
+
+CREATE PROCEDURE babel_errmem_report AS
+    SELECT ERROR_NUMBER(), ERROR_SEVERITY(), ERROR_STATE(), ERROR_LINE(), ERROR_PROCEDURE(), ERROR_MESSAGE();
+GO
+
+CREATE VIEW babel_errmem_check AS
+SELECT CASE WHEN sum(CASE WHEN name = 'ExprContext' THEN 1 ELSE 0 END) < 100
+             AND sum(CASE WHEN name = 'CachedPlan' AND ident LIKE 'EXEC babel[_]errmem%' THEN 1 ELSE 0 END) < 10
+             AND max(CASE WHEN name = 'SPI Proc' THEN total_bytes ELSE 0 END) < 1048576
+        THEN 'ok' ELSE 'leak' END AS result
+FROM pg_catalog.pg_backend_memory_contexts;
+GO
+
+
+
+-- RAISERROR
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRY RAISERROR('x %d %s', 16, 1, @i, 'abc') END TRY BEGIN CATCH  END CATCH
+END
+SELECT result FROM babel_errmem_check;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- RAISERROR, open transaction
+SET NOCOUNT ON;
+BEGIN TRAN;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRY RAISERROR('x %d %s', 16, 1, @i, 'abc') END TRY BEGIN CATCH  END CATCH
+END
+SELECT result FROM babel_errmem_check;
+IF @@TRANCOUNT > 0 ROLLBACK;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- RAISERROR, XACT_ABORT ON, transaction per iteration
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRAN; BEGIN TRY RAISERROR('x %d %s', 16, 1, @i, 'abc') END TRY BEGIN CATCH  END CATCH IF @@TRANCOUNT > 0 ROLLBACK
+END
+SELECT result FROM babel_errmem_check;
+SET XACT_ABORT OFF;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+
+
+-- division by zero
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRY SELECT @z = 1/0 END TRY BEGIN CATCH  END CATCH
+END
+SELECT result FROM babel_errmem_check;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- division by zero, open transaction
+SET NOCOUNT ON;
+BEGIN TRAN;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRY SELECT @z = 1/0 END TRY BEGIN CATCH  END CATCH
+END
+SELECT result FROM babel_errmem_check;
+IF @@TRANCOUNT > 0 ROLLBACK;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- division by zero, XACT_ABORT ON, transaction per iteration
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRAN; BEGIN TRY SELECT @z = 1/0 END TRY BEGIN CATCH  END CATCH IF @@TRANCOUNT > 0 ROLLBACK
+END
+SELECT result FROM babel_errmem_check;
+SET XACT_ABORT OFF;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+
+
+-- primary key
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRY INSERT INTO babel_errmem_t VALUES (1, 1) END TRY BEGIN CATCH  END CATCH
+END
+SELECT result FROM babel_errmem_check;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- primary key, open transaction
+SET NOCOUNT ON;
+BEGIN TRAN;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRY INSERT INTO babel_errmem_t VALUES (1, 1) END TRY BEGIN CATCH  END CATCH
+END
+SELECT result FROM babel_errmem_check;
+IF @@TRANCOUNT > 0 ROLLBACK;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- primary key, XACT_ABORT ON, transaction per iteration
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRAN; BEGIN TRY INSERT INTO babel_errmem_t VALUES (1, 1) END TRY BEGIN CATCH  END CATCH IF @@TRANCOUNT > 0 ROLLBACK
+END
+SELECT result FROM babel_errmem_check;
+SET XACT_ABORT OFF;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+
+
+-- check constraint
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRY INSERT INTO babel_errmem_t VALUES (2, -1) END TRY BEGIN CATCH  END CATCH
+END
+SELECT result FROM babel_errmem_check;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- check constraint, open transaction
+SET NOCOUNT ON;
+BEGIN TRAN;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRY INSERT INTO babel_errmem_t VALUES (2, -1) END TRY BEGIN CATCH  END CATCH
+END
+SELECT result FROM babel_errmem_check;
+IF @@TRANCOUNT > 0 ROLLBACK;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- check constraint, XACT_ABORT ON, transaction per iteration
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRAN; BEGIN TRY INSERT INTO babel_errmem_t VALUES (2, -1) END TRY BEGIN CATCH  END CATCH IF @@TRANCOUNT > 0 ROLLBACK
+END
+SELECT result FROM babel_errmem_check;
+SET XACT_ABORT OFF;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+
+
+-- called procedure
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRY EXEC babel_errmem_raise END TRY BEGIN CATCH DECLARE @m NVARCHAR(400) = CONCAT(ERROR_MESSAGE(), ERROR_NUMBER(), ERROR_PROCEDURE(), ERROR_LINE()) END CATCH
+END
+SELECT result FROM babel_errmem_check;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- called procedure, open transaction
+SET NOCOUNT ON;
+BEGIN TRAN;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRY EXEC babel_errmem_raise END TRY BEGIN CATCH DECLARE @m NVARCHAR(400) = CONCAT(ERROR_MESSAGE(), ERROR_NUMBER(), ERROR_PROCEDURE(), ERROR_LINE()) END CATCH
+END
+SELECT result FROM babel_errmem_check;
+IF @@TRANCOUNT > 0 ROLLBACK;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- called procedure, XACT_ABORT ON, transaction per iteration
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRAN; BEGIN TRY EXEC babel_errmem_raise END TRY BEGIN CATCH DECLARE @m NVARCHAR(400) = CONCAT(ERROR_MESSAGE(), ERROR_NUMBER(), ERROR_PROCEDURE(), ERROR_LINE()) END CATCH IF @@TRANCOUNT > 0 ROLLBACK
+END
+SELECT result FROM babel_errmem_check;
+SET XACT_ABORT OFF;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+
+
+-- nested and rethrow
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRY BEGIN TRY SELECT @z = 1/0 END TRY BEGIN CATCH THROW END CATCH END TRY BEGIN CATCH  END CATCH
+END
+SELECT result FROM babel_errmem_check;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- nested and rethrow, open transaction
+SET NOCOUNT ON;
+BEGIN TRAN;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRY BEGIN TRY SELECT @z = 1/0 END TRY BEGIN CATCH THROW END CATCH END TRY BEGIN CATCH  END CATCH
+END
+SELECT result FROM babel_errmem_check;
+IF @@TRANCOUNT > 0 ROLLBACK;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- nested and rethrow, XACT_ABORT ON, transaction per iteration
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRAN; BEGIN TRY BEGIN TRY SELECT @z = 1/0 END TRY BEGIN CATCH THROW END CATCH END TRY BEGIN CATCH  END CATCH IF @@TRANCOUNT > 0 ROLLBACK
+END
+SELECT result FROM babel_errmem_check;
+SET XACT_ABORT OFF;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+
+
+-- error inside CATCH
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRY RAISERROR('a', 16, 1) END TRY BEGIN CATCH BEGIN TRY SELECT @z = 1/0 END TRY BEGIN CATCH  END CATCH END CATCH
+END
+SELECT result FROM babel_errmem_check;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- error inside CATCH, open transaction
+SET NOCOUNT ON;
+BEGIN TRAN;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRY RAISERROR('a', 16, 1) END TRY BEGIN CATCH BEGIN TRY SELECT @z = 1/0 END TRY BEGIN CATCH  END CATCH END CATCH
+END
+SELECT result FROM babel_errmem_check;
+IF @@TRANCOUNT > 0 ROLLBACK;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- error inside CATCH, XACT_ABORT ON, transaction per iteration
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+DECLARE @i INT = 0, @z INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRAN; BEGIN TRY RAISERROR('a', 16, 1) END TRY BEGIN CATCH BEGIN TRY SELECT @z = 1/0 END TRY BEGIN CATCH  END CATCH END CATCH IF @@TRANCOUNT > 0 ROLLBACK
+END
+SELECT result FROM babel_errmem_check;
+SET XACT_ABORT OFF;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- Memory a failed statement left in the SPI execution context was only
+-- released by the next SPI call that succeeded, so it has to be looked at from
+-- inside the loop. The count is taken by a SET with a subquery whose plan the
+-- first iteration prepares, so that nothing resets the context before the last
+-- one looks.
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @z INT, @n INT;
+WHILE @i < 1000
+BEGIN
+    SET @i += 1;
+    BEGIN TRY SELECT @z = 1/0 END TRY BEGIN CATCH END CATCH
+    BEGIN TRY INSERT INTO babel_errmem_t VALUES (1, 1) END TRY BEGIN CATCH END CATCH
+    IF @i IN (1, 1000)
+    BEGIN
+        SET @n = (SELECT count(*) FROM pg_catalog.pg_backend_memory_contexts WHERE name = 'ExecutorState');
+        SELECT CASE WHEN @n < 20 THEN 'ok' ELSE 'leak' END;
+    END
+END
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- a transaction rolled back by every iteration, without an error
+SET NOCOUNT ON;
+DECLARE @i INT = 0;
+WHILE @i < 5000
+BEGIN
+    SET @i += 1;
+    BEGIN TRAN;
+    ROLLBACK;
+END
+SELECT result FROM babel_errmem_check;
+GO
+~~START~~
+varchar
+ok
+~~END~~
+
+
+-- the values seen by CATCH, and by a procedure called from CATCH, stay right
+-- from the first iteration to the last
+SET NOCOUNT ON;
+DECLARE @i INT = 0;
+WHILE @i < 200
+BEGIN
+    SET @i += 1;
+    BEGIN TRY
+        EXEC babel_errmem_raise;
+    END TRY
+    BEGIN CATCH
+        IF @i % 100 = 0 EXEC babel_errmem_report;
+    END CATCH
+END
+GO
+~~START~~
+int#!#int#!#int#!#int#!#nvarchar#!#nvarchar
+50000#!#16#!#3#!#1#!#babel_errmem_raise#!#raised in procedure
+~~END~~
+
+~~START~~
+int#!#int#!#int#!#int#!#nvarchar#!#nvarchar
+50000#!#16#!#3#!#1#!#babel_errmem_raise#!#raised in procedure
+~~END~~
+
+
+-- ERROR_*() of an outer CATCH block survives a nested TRY/CATCH, which used to
+-- free the procedure name the outer block was still using
+CREATE PROCEDURE babel_errmem_nested AS
+BEGIN TRY
+    RAISERROR('outer', 16, 1);
+END TRY
+BEGIN CATCH
+    EXEC babel_errmem_report;
+    BEGIN TRY RAISERROR('inner', 16, 2); END TRY
+    BEGIN CATCH EXEC babel_errmem_report; END CATCH
+    EXEC babel_errmem_report;
+    BEGIN TRY EXEC babel_errmem_raise; END TRY
+    BEGIN CATCH EXEC babel_errmem_report; END CATCH
+    SELECT ERROR_PROCEDURE(), ERROR_MESSAGE();
+END CATCH
+GO
+
+SET NOCOUNT ON;
+EXEC babel_errmem_nested;
+EXEC babel_errmem_nested;
+GO
+~~START~~
+int#!#int#!#int#!#int#!#nvarchar#!#nvarchar
+50000#!#16#!#1#!#5#!#babel_errmem_nested#!#outer
+~~END~~
+
+~~START~~
+int#!#int#!#int#!#int#!#nvarchar#!#nvarchar
+50000#!#16#!#2#!#9#!#babel_errmem_nested#!#inner
+~~END~~
+
+~~START~~
+int#!#int#!#int#!#int#!#nvarchar#!#nvarchar
+50000#!#16#!#1#!#5#!#babel_errmem_nested#!#outer
+~~END~~
+
+~~START~~
+int#!#int#!#int#!#int#!#nvarchar#!#nvarchar
+50000#!#16#!#3#!#1#!#babel_errmem_raise#!#raised in procedure
+~~END~~
+
+~~START~~
+nvarchar#!#nvarchar
+babel_errmem_nested#!#outer
+~~END~~
+
+~~START~~
+int#!#int#!#int#!#int#!#nvarchar#!#nvarchar
+50000#!#16#!#1#!#5#!#babel_errmem_nested#!#outer
+~~END~~
+
+~~START~~
+int#!#int#!#int#!#int#!#nvarchar#!#nvarchar
+50000#!#16#!#2#!#9#!#babel_errmem_nested#!#inner
+~~END~~
+
+~~START~~
+int#!#int#!#int#!#int#!#nvarchar#!#nvarchar
+50000#!#16#!#1#!#5#!#babel_errmem_nested#!#outer
+~~END~~
+
+~~START~~
+int#!#int#!#int#!#int#!#nvarchar#!#nvarchar
+50000#!#16#!#3#!#1#!#babel_errmem_raise#!#raised in procedure
+~~END~~
+
+~~START~~
+nvarchar#!#nvarchar
+babel_errmem_nested#!#outer
+~~END~~
+
+
+-- rethrow keeps the values of the original error, through two levels and
+-- across procedures
+CREATE PROCEDURE babel_errmem_rethrow AS
+BEGIN TRY
+    EXEC babel_errmem_raise;
+END TRY
+BEGIN CATCH
+    THROW;
+END CATCH
+GO
+
+SET NOCOUNT ON;
+DECLARE @i INT = 0;
+WHILE @i < 3
+BEGIN
+    SET @i += 1;
+    BEGIN TRY
+        BEGIN TRY EXEC babel_errmem_rethrow; END TRY
+        BEGIN CATCH EXEC babel_errmem_report; THROW; END CATCH
+    END TRY
+    BEGIN CATCH
+        EXEC babel_errmem_report;
+    END CATCH
+END
+SELECT ERROR_NUMBER(), ERROR_PROCEDURE(), ERROR_MESSAGE();
+GO
+~~START~~
+int#!#int#!#int#!#int#!#nvarchar#!#nvarchar
+50000#!#16#!#3#!#1#!#babel_errmem_rethrow#!#raised in procedure
+~~END~~
+
+~~START~~
+int#!#int#!#int#!#int#!#nvarchar#!#nvarchar
+50000#!#16#!#3#!#1#!#<NULL>#!#raised in procedure
+~~END~~
+
+~~START~~
+int#!#int#!#int#!#int#!#nvarchar#!#nvarchar
+50000#!#16#!#3#!#1#!#babel_errmem_rethrow#!#raised in procedure
+~~END~~
+
+~~START~~
+int#!#int#!#int#!#int#!#nvarchar#!#nvarchar
+50000#!#16#!#3#!#1#!#<NULL>#!#raised in procedure
+~~END~~
+
+~~START~~
+int#!#int#!#int#!#int#!#nvarchar#!#nvarchar
+50000#!#16#!#3#!#1#!#babel_errmem_rethrow#!#raised in procedure
+~~END~~
+
+~~START~~
+int#!#int#!#int#!#int#!#nvarchar#!#nvarchar
+50000#!#16#!#3#!#1#!#<NULL>#!#raised in procedure
+~~END~~
+
+~~START~~
+int#!#nvarchar#!#nvarchar
+<NULL>#!#<NULL>#!#<NULL>
+~~END~~
+
+
+-- transaction state after caught errors
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @z INT;
+BEGIN TRAN;
+INSERT INTO babel_errmem_t VALUES (10, 10);
+WHILE @i < 100
+BEGIN
+    SET @i += 1;
+    BEGIN TRY SELECT @z = 1/0; END TRY BEGIN CATCH END CATCH
+END
+SELECT @@TRANCOUNT, XACT_STATE(), count(*) FROM babel_errmem_t;
+ROLLBACK;
+SELECT @@TRANCOUNT, count(*) FROM babel_errmem_t;
+GO
+~~START~~
+int#!#smallint#!#int
+1#!#1#!#2
+~~END~~
+
+~~START~~
+int#!#int
+0#!#1
+~~END~~
+
+
+-- variables and OUTPUT parameters around errors that abort the transaction
+CREATE PROCEDURE babel_errmem_out @o VARCHAR(100) OUTPUT, @fail INT AS
+BEGIN
+    SET @o = CONCAT('value ', @fail);
+    IF @fail % 2 = 1
+    BEGIN
+        BEGIN TRAN;
+        ROLLBACK;
+    END
+END
+GO
+
+SET NOCOUNT ON;
+DECLARE @i INT = 0, @s VARCHAR(100), @t VARCHAR(100) = 'kept';
+WHILE @i < 6
+BEGIN
+    SET @i += 1;
+    BEGIN TRY
+        EXEC babel_errmem_out @s OUTPUT, @i;
+        RAISERROR('after %s', 16, 1, @s);
+    END TRY
+    BEGIN CATCH
+        SELECT @s, @t, ERROR_MESSAGE(), CONCAT(@t, '-', @i);
+    END CATCH
+END
+GO
+~~START~~
+varchar#!#varchar#!#nvarchar#!#varchar
+value 1#!#kept#!#after value 1#!#kept-1
+~~END~~
+
+~~START~~
+varchar#!#varchar#!#nvarchar#!#varchar
+value 2#!#kept#!#after value 2#!#kept-2
+~~END~~
+
+~~START~~
+varchar#!#varchar#!#nvarchar#!#varchar
+value 3#!#kept#!#after value 3#!#kept-3
+~~END~~
+
+~~START~~
+varchar#!#varchar#!#nvarchar#!#varchar
+value 4#!#kept#!#after value 4#!#kept-4
+~~END~~
+
+~~START~~
+varchar#!#varchar#!#nvarchar#!#varchar
+value 5#!#kept#!#after value 5#!#kept-5
+~~END~~
+
+~~START~~
+varchar#!#varchar#!#nvarchar#!#varchar
+value 6#!#kept#!#after value 6#!#kept-6
+~~END~~
+
+
+DROP PROCEDURE babel_errmem_out;
+DROP PROCEDURE babel_errmem_rethrow;
+DROP PROCEDURE babel_errmem_nested;
+DROP VIEW babel_errmem_check;
+DROP PROCEDURE babel_errmem_report;
+DROP PROCEDURE babel_errmem_raise;
+DROP TABLE babel_errmem_t;
+GO
+
+-- psql
+REVOKE pg_read_all_stats FROM master_dbo;
+GO

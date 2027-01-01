@@ -158,7 +158,21 @@ prepare_stmt_exec(PLtsql_execstate *estate, PLtsql_function *func, PLtsql_stmt_e
 	/*
 	 * Force target to be recalculated whenever the plan changes, in case the
 	 * procedure's argument list has changed.
+	 *
+	 * The row exec_stmt_exec() built for a CALL is owned by the statement.
+	 * Outside an atomic context the plan is prepared again on every
+	 * execution, so free the old row or a loop keeps one per call.  A
+	 * recursive caller reads stmt->target again after its own call returns and
+	 * finds the replacement, built from the same statement.
 	 */
+	if (stmt->is_call && stmt->target)
+	{
+		PLtsql_row *row = (PLtsql_row *) stmt->target;
+
+		Assert(row->dtype == PLTSQL_DTYPE_ROW);
+		pfree(row->varnos);
+		pfree(row);
+	}
 	stmt->target = NULL;
 
 	return expr->plan;
