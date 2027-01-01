@@ -78,6 +78,9 @@
 #define TDS_PRELOGIN			0x12
 #define TDS_ATTENTION			0x06
 
+/* not on the wire: a request that the client ended with the IGNORE bit */
+#define TDS_ABANDONED			0xFF
+
 /* various flags in TDS request packet header */
 #define TDS_PACKET_HEADER_STATUS_EOM				0x01	/* end of message */
 #define TDS_PACKET_HEADER_STATUS_IGNORE				0x02	/* ignore event */

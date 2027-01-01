@@ -469,8 +469,9 @@ GetTDSRequest(bool *resetProtocol)
 			status &= ~TDS_PACKET_HEADER_STATUS_RESETCONSKIPTRAN;
 		}
 
-		/* An attention request can also have message.len = 0. */
-		if (message.len == 0 && messageType != TDS_ATTENTION)
+		/* An attention and an abandoned request have message.len = 0. */
+		if (message.len == 0 && messageType != TDS_ATTENTION &&
+			messageType != TDS_ABANDONED)
 		{
 			TDS_DEBUG(TDS_DEBUG1, "zero byte client message on TDS socket");
 			pfree(message.data);
@@ -513,6 +514,12 @@ GetTDSRequest(bool *resetProtocol)
 					/* Return an empty request with the attention type. */
 					request = palloc0(sizeof(TDSRequest));
 					request->reqType = TDS_REQUEST_ATTN;
+				}
+				break;
+			case TDS_ABANDONED:
+				{
+					request = palloc0(sizeof(TDSRequest));
+					request->reqType = TDS_REQUEST_ABANDONED;
 				}
 				break;
 			default:
@@ -563,10 +570,12 @@ ProcessTDSRequest(TDSRequest request)
 		/*
 		 * From here until the request finishes, a client attention or a lost
 		 * client cancels the running statement. Bulk load reads further
-		 * packets while it executes, so it cannot be armed.
+		 * packets while it executes, so it is armed later, when it has read
+		 * the last one.
 		 */
 		if (request->reqType != TDS_REQUEST_BULK_LOAD &&
-			request->reqType != TDS_REQUEST_ATTN)
+			request->reqType != TDS_REQUEST_ATTN &&
+			request->reqType != TDS_REQUEST_ABANDONED)
 			TdsAttentionArm();
 
 		switch (request->reqType)
@@ -589,6 +598,12 @@ ProcessTDSRequest(TDSRequest request)
 			case TDS_REQUEST_ATTN:
 				{
 					TdsSendDone(TDS_TOKEN_DONE, TDS_DONE_ATTN, 0xfd, 0);
+				}
+				break;
+			case TDS_REQUEST_ABANDONED:
+				{
+					/* it did not run; answer as if it had been cancelled */
+					TdsSendDone(TDS_TOKEN_DONE, TDS_DONE_ERROR, TDS_CMD_UNKNOWN, 0);
 				}
 				break;
 			case TDS_REQUEST_BULK_LOAD:

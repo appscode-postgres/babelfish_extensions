@@ -32,7 +32,8 @@ typedef enum TDSRequestType
 	TDS_REQUEST_SP_NUMBER = 2,	/* numbered SP like sp_execute */
 	TDS_REQUEST_TXN_MGMT = 3,	/* transaction management request */
 	TDS_REQUEST_BULK_LOAD = 4,	/* bulk load request */
-	TDS_REQUEST_ATTN			/* attention request */
+	TDS_REQUEST_ATTN,			/* attention request */
+	TDS_REQUEST_ABANDONED		/* request the client ended with IGNORE */
 } TDSRequestType;
 
 /* Simple SQL batch */

@@ -968,7 +968,14 @@ CleanupBCPDuringError(bool internal_sp_started,
 	if (ret < 0)
 		TdsErrorContext->err_text = "EOF on TDS socket while fetching For Bulk Load Request";
 
-	if (internal_sp_started && before_lxid == MyProc->vxid.lxid && before_subtxn_id == GetCurrentSubTransactionId())
+	/*
+	 * A cancel by the client ends the transaction if XACT_ABORT is ON, as it
+	 * does for any other statement.
+	 */
+	if (internal_sp_started && TdsAttentionReceived() &&
+		strcmp(GetConfigOption("babelfishpg_tsql.xact_abort", false, false), "on") == 0)
+		pltsql_plugin_handler_ptr->pltsql_rollback_txn_callback();
+	else if (internal_sp_started && before_lxid == MyProc->vxid.lxid && before_subtxn_id == GetCurrentSubTransactionId())
 	{
 		if (TDS_DEBUG_ENABLED(TDS_DEBUG2))
 			elog(LOG, "TSQL TXN PG semantics : Rollback internal savepoint");
@@ -1081,6 +1088,13 @@ ProcessBCPRequest(TDSRequest request)
 
 		PG_TRY();
 		{
+			/*
+			 * All packets are read, so what the client sends from now on can
+			 * only be an attention: the insert may wait long, for a lock.
+			 */
+			if (TdsGetRecvPacketEomStatus())
+				TdsAttentionArm();
+
 			retValue += pltsql_plugin_handler_ptr->bulk_load_callback(req->rowCount ? req->colCount : 0,
 																		req->rowCount, values, nulls);
 

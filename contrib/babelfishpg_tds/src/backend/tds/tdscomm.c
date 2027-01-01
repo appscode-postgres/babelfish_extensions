@@ -49,6 +49,12 @@ static int	TdsSendStart;		/* Next index to send a byte in TdsSendBuffer */
 static uint8_t TdsSendMessageType;	/* Current TDS message in progress */
 
 static bool TdsDoProcessHeader; /* Header is processed or not. */
+
+/*
+ * The header of an attention was read where more of a request was expected;
+ * TdsReadNextRequest() has to hand it out as the next request.
+ */
+static bool TdsAttentionUnanswered = false;
 static char *TdsRecvBuffer;
 static int	TdsRecvStart;		/* Next index to read a byte from
 								 * TdsRecvBuffer */
@@ -650,14 +656,27 @@ TdsCommReset(void)
 {
 	MemoryContext oldContext;
 
-	TdsRecvMessageType = TdsSendMessageType = 0;
-	TdsRecvPacketStatus = 0;
-	TdsRecvStart = TdsRecvEnd = TdsLeftInPacket = 0;
+	TdsSendMessageType = 0;
 	TdsSendStart = 0;
 	TdsSendCur = TDS_PACKET_HEADER_SIZE;
 
+	/*
+	 * What the client has sent is not part of the session that a connection
+	 * reset ends. The read that fetched the request with the reset bit may
+	 * already have brought more, usually the attention that cancels this very
+	 * request. Dropping it would leave the client waiting for an
+	 * acknowledgement that never comes, so the receive side is set up only
+	 * once and its buffer does not live in TdsMemoryContext, which is reset.
+	 */
+	if (TdsRecvBuffer == NULL)
+	{
+		TdsRecvMessageType = 0;
+		TdsRecvPacketStatus = 0;
+		TdsRecvStart = TdsRecvEnd = TdsLeftInPacket = 0;
+		TdsRecvBuffer = MemoryContextAlloc(TopMemoryContext, TdsBufferSize);
+	}
+
 	oldContext = MemoryContextSwitchTo(TdsMemoryContext);
-	TdsRecvBuffer = palloc(TdsBufferSize);
 	TdsSendBuffer = palloc(TdsBufferSize);
 	MemoryContextSwitchTo(oldContext);
 }
@@ -680,6 +699,7 @@ TdsCommShutdown(void)
 
 	pfree(TdsSendBuffer);
 	pfree(TdsRecvBuffer);
+	TdsRecvBuffer = NULL;
 	if (TdsMemoryContext != NULL)
 	{
 		MemoryContextDelete(TdsMemoryContext);
@@ -1046,6 +1066,19 @@ TdsSocketFlush(void)
 	return InternalFlush(true);
 }
 
+/*
+ * The client gave up in the middle of a bulk load: end it like any request
+ * cancelled by an attention, see the PG_CATCH block of ProcessTDSRequest().
+ */
+static void
+TdsBcpAbandoned(void)
+{
+	TdsAttentionSeen = true;
+	ereport(ERROR,
+			(errcode(ERRCODE_QUERY_CANCELED),
+			 errmsg("canceling bulk load due to user request")));
+}
+
 int
 TdsReadNextPendingBcpRequest(StringInfo message)
 {
@@ -1057,8 +1090,14 @@ TdsReadNextPendingBcpRequest(StringInfo message)
 	/*
 	 * The driver could send an attention packet even in the middle of a
 	 * large TDS request. In that case we should abort the entire request which
-	 * has been read.
+	 * has been read. The attention is acknowledged as the next request.
 	 */
+	if (TdsRecvMessageType == TDS_ATTENTION)
+	{
+		TdsAttentionUnanswered = true;
+		TdsDoProcessHeader = true;	/* it has no body, so it is consumed */
+		TdsBcpAbandoned();
+	}
 	if (TdsRecvMessageType != TDS_BULK_LOAD)
 		ereport(FATAL,
 				(errcode(ERRCODE_PROTOCOL_VIOLATION),
@@ -1070,6 +1109,10 @@ TdsReadNextPendingBcpRequest(StringInfo message)
 	if (TdsGetbytes(message->data + message->len, readBytes))
 		return EOF;
 	message->len += readBytes;
+
+	/* the client ended the message and wants it to be forgotten */
+	if (TdsRecvPacketStatus & TDS_PACKET_HEADER_STATUS_IGNORE)
+		TdsBcpAbandoned();
 
 	/* if this is the last packet, then notify the caller. */
 	if (TdsRecvPacketStatus & TDS_PACKET_HEADER_STATUS_EOM)
@@ -1086,8 +1129,18 @@ TdsDiscardAllPendingBcpRequest()
 	{
 		if (TdsReadNextBuffer() == EOF)
 			return EOF;
-		Assert(TdsRecvMessageType == TDS_BULK_LOAD);
 
+		/* instead of the rest, the client may have sent an attention */
+		if (TdsRecvMessageType == TDS_ATTENTION)
+		{
+			TdsAttentionUnanswered = true;
+			TdsDoProcessHeader = true;
+			return 1;
+		}
+		if (TdsRecvMessageType != TDS_BULK_LOAD)
+			ereport(FATAL,
+					(errcode(ERRCODE_PROTOCOL_VIOLATION),
+					 errmsg("Unexpected out of band packet while discarding a Bulk Load Request.")));
 
 		readBytes = TdsLeftInPacket;
 		if (TdsDiscardbytes(readBytes))
@@ -1106,6 +1159,14 @@ TdsDiscardAllPendingBcpRequest()
  * Put message into input sting info and
  * status out parameter - returns the status from first packet header
  * message type in out parameter
+ *
+ * A client may give up before it has sent the whole request. Nothing of such a
+ * request may run. Either an attention takes the place of the next packet:
+ * then the attention is returned. Or the last packet has the IGNORE bit: then
+ * the type is TDS_ABANDONED, and the client still gets a response (the JDBC
+ * driver waits for it). In both cases the message is empty, and the status is
+ * that of the first packet, as a reset asked for there must still be done.
+ *
  * Return 0 for success and EOF for trouble
  * --------------------------------
  */
@@ -1114,6 +1175,14 @@ TdsReadNextRequest(StringInfo message, uint8_t *status, uint8_t *messageType)
 {
 	int			readBytes = 0;
 	bool		isFirst = true;
+
+	if (TdsAttentionUnanswered)
+	{
+		TdsAttentionUnanswered = false;
+		*messageType = TDS_ATTENTION;
+		*status = TDS_PACKET_HEADER_STATUS_EOM;
+		return 0;
+	}
 
 	while (1)
 	{
@@ -1131,19 +1200,46 @@ TdsReadNextRequest(StringInfo message, uint8_t *status, uint8_t *messageType)
 			*status = TdsRecvPacketStatus;
 			isFirst = false;
 		}
+		else if (TdsRecvMessageType == TDS_ATTENTION)
+		{
+			/* an attention has no body, so its packet is consumed already */
+			TdsDoProcessHeader = true;
+			resetStringInfo(message);
+			*messageType = TDS_ATTENTION;
+			return 0;
+		}
+		else if (TdsRecvMessageType != *messageType)
+			ereport(FATAL,
+					(errcode(ERRCODE_PROTOCOL_VIOLATION),
+					 errmsg("TDS packet of type 0x%02x in the middle of a request of type 0x%02x",
+							TdsRecvMessageType, *messageType)));
 		readBytes = TdsLeftInPacket;
 		enlargeStringInfo(message, readBytes);
 		if (TdsGetbytes(message->data + message->len, readBytes))
 			return EOF;
 		message->len += readBytes;
 
-		/* if this is the last packet, break the loop */
-		if (TdsRecvPacketStatus & TDS_PACKET_HEADER_STATUS_EOM)
+		/*
+		 * The packet is consumed. TdsConsumedBytes() has noted that already,
+		 * but not for a packet without data, such as an attention: if more
+		 * bytes followed it in the buffer, its header was taken for the next
+		 * request again and again, and a client got acknowledgements without
+		 * end.
+		 */
+		TdsDoProcessHeader = true;
+
+		if ((TdsRecvPacketStatus & TDS_PACKET_HEADER_STATUS_IGNORE) &&
+			(TdsRecvMessageType == TDS_QUERY || TdsRecvMessageType == TDS_RPC ||
+			 TdsRecvMessageType == TDS_TXN || TdsRecvMessageType == TDS_BULK_LOAD))
 		{
-			if (TdsLeftInPacket == 0 && TdsRecvStart == TdsRecvEnd)
-				TdsDoProcessHeader = true;
+			resetStringInfo(message);
+			*messageType = TDS_ABANDONED;
 			return 0;
 		}
+
+		/* if this is the last packet, break the loop */
+		if (TdsRecvPacketStatus & TDS_PACKET_HEADER_STATUS_EOM)
+			return 0;
 
 		/*
 		 * If this is a Bulk Load Request then read only the first packet of
@@ -1151,10 +1247,7 @@ TdsReadNextRequest(StringInfo message, uint8_t *status, uint8_t *messageType)
 		 * required during the processing phase.
 		 */
 		if (TdsRecvMessageType == TDS_BULK_LOAD)
-		{
-			TdsDoProcessHeader = true;
 			return 0;
-		}
 	}
 	return 0;
 }
