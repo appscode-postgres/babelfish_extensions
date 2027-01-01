@@ -134,17 +134,34 @@ BEGIN
 END ;
 $$;
 
+/* the two columns that babelfish_helpdb leaves empty */
+CREATE OR REPLACE FUNCTION sys.babelfish_helpdb_size(IN database_id INT) RETURNS sys.nvarchar(13)
+AS $$
+SELECT CAST(pg_catalog.lpad(CAST(CAST(CAST(sys.babelfish_file_pages(database_id, 1, 1) AS FLOAT8) / CAST(128 AS FLOAT8) AS NUMERIC(15, 2)) AS TEXT) || ' MB', 13) AS sys.nvarchar(13));
+$$ LANGUAGE SQL STABLE STRICT;
+GRANT EXECUTE ON FUNCTION sys.babelfish_helpdb_size(INT) TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.babelfish_helpdb_status(IN database_id INT) RETURNS sys.nvarchar(600)
+AS $$
+SELECT CAST('Status=' || d.state_desc || ', Updateability=' || CASE WHEN d.is_in_standby = 1 THEN 'READ_ONLY' ELSE 'READ_WRITE' END ||
+  ', UserAccess=' || d.user_access_desc || ', Recovery=' || d.recovery_model_desc || ', Collation=' || d.collation_name ||
+  CASE WHEN d.is_auto_create_stats_on = 1 THEN ', IsAutoCreateStatistics' ELSE '' END ||
+  CASE WHEN d.is_auto_update_stats_on = 1 THEN ', IsAutoUpdateStatistics' ELSE '' END AS sys.nvarchar(600))
+FROM sys.databases d WHERE d.database_id = $1;
+$$ LANGUAGE SQL STABLE STRICT;
+GRANT EXECUTE ON FUNCTION sys.babelfish_helpdb_status(INT) TO PUBLIC;
+
 CREATE OR REPLACE PROCEDURE sys.sp_helpdb()
 LANGUAGE 'pltsql'
 AS $$
 BEGIN
   SELECT
   CAST(name AS sys.nvarchar(128)),
-  CAST(db_size AS sys.nvarchar(13)),
+  sys.babelfish_helpdb_size(dbid) AS db_size,
   CAST(owner AS sys.nvarchar(128)),
   CAST(dbid AS sys.int),
   CAST(created AS sys.nvarchar(11)),
-  CAST(status AS sys.nvarchar(600)),
+  sys.babelfish_helpdb_status(dbid) AS status,
   CAST(compatibility_level AS sys.tinyint)
   FROM sys.babelfish_helpdb();
 
@@ -158,23 +175,24 @@ AS $$
 BEGIN
   SELECT
   CAST(name AS sys.nvarchar(128)),
-  CAST(db_size AS sys.nvarchar(13)),
+  sys.babelfish_helpdb_size(dbid) AS db_size,
   CAST(owner AS sys.nvarchar(128)),
   CAST(dbid AS sys.int),
   CAST(created AS sys.nvarchar(11)),
-  CAST(status AS sys.nvarchar(600)),
+  sys.babelfish_helpdb_status(dbid) AS status,
   CAST(compatibility_level AS sys.tinyint)
   FROM sys.babelfish_helpdb(@dbname);
 
   SELECT
-  CAST(NULL AS sys.nchar(128)) AS name,
-  CAST(NULL AS smallint) AS fileid,
-  CAST(NULL AS sys.nchar(260)) AS filename,
-  CAST(NULL AS sys.nvarchar(128)) AS filegroup,
-  CAST(NULL AS sys.nvarchar(18)) AS size,
-  CAST(NULL AS sys.nvarchar(18)) AS maxsize,
-  CAST(NULL AS sys.nvarchar(18)) AS growth,
-  CAST(NULL AS sys.varchar(9)) AS usage;
+  CAST(f.name AS sys.nchar(128)) AS name,
+  CAST(f.file_id AS smallint) AS fileid,
+  CAST(f.physical_name AS sys.nchar(260)) AS filename,
+  CAST(CASE WHEN f.file_id = 1 THEN 'PRIMARY' END AS sys.nvarchar(128)) AS filegroup,
+  CAST(CAST(CAST(f.size AS bigint) * 8 AS sys.varchar(15)) + ' KB' AS sys.nvarchar(18)) AS size,
+  CAST('Unlimited' AS sys.nvarchar(18)) AS maxsize,
+  CAST('65536 KB' AS sys.nvarchar(18)) AS growth,
+  CAST(CASE WHEN f.file_id = 1 THEN 'data only' ELSE 'log only' END AS sys.varchar(9)) AS usage
+  FROM sys.babelfish_files f WHERE f.database_id = DB_ID(@dbname) ORDER BY f.file_id;
 
   RETURN 0;
 END;
@@ -4178,3 +4196,78 @@ BEGIN
 END;
 $$;
 GRANT EXECUTE ON PROCEDURE sys.sp_spaceused(sys.nvarchar, sys.varchar, sys.varchar, sys.bit, sys.bit) TO PUBLIC;
+
+/* Server state: procedures */
+
+CREATE OR REPLACE PROCEDURE sys.sp_helpfile(IN "@filename" sys.sysname DEFAULT NULL)
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+  IF @filename IS NOT NULL AND sys.file_idex(@filename) IS NULL
+  BEGIN
+    DECLARE @error int;
+    SET @error = sys.babelfish_server_state_error(15325, CAST(@filename AS text));
+    RETURN 1;
+  END
+
+  /* with a name there is no column fileid */
+  IF @filename IS NULL
+    SELECT
+      CAST(f.name AS sys.nvarchar(128)) AS name,
+      CAST(f.file_id AS smallint) AS fileid,
+      CAST(f.physical_name AS sys.nchar(260)) AS filename,
+      CAST(CASE WHEN f.file_id = 1 THEN 'PRIMARY' END AS sys.nvarchar(128)) AS filegroup,
+      CAST(CAST(CAST(f.size AS bigint) * 8 AS sys.varchar(15)) + ' KB' AS sys.nvarchar(18)) AS size,
+      CAST('Unlimited' AS sys.nvarchar(18)) AS maxsize,
+      CAST('65536 KB' AS sys.nvarchar(18)) AS growth,
+      CAST(CASE WHEN f.file_id = 1 THEN 'data only' ELSE 'log only' END AS sys.varchar(9)) AS usage
+    FROM sys.babelfish_files f WHERE f.database_id = DB_ID() ORDER BY f.file_id;
+  ELSE
+    SELECT
+      CAST(f.name AS sys.nvarchar(128)) AS name,
+      CAST(f.physical_name AS sys.nchar(260)) AS filename,
+      CAST(CASE WHEN f.file_id = 1 THEN 'PRIMARY' END AS sys.nvarchar(128)) AS filegroup,
+      CAST(CAST(CAST(f.size AS bigint) * 8 AS sys.varchar(15)) + ' KB' AS sys.nvarchar(18)) AS size,
+      CAST('Unlimited' AS sys.nvarchar(18)) AS maxsize,
+      CAST('65536 KB' AS sys.nvarchar(18)) AS growth,
+      CAST(CASE WHEN f.file_id = 1 THEN 'data only' ELSE 'log only' END AS sys.varchar(9)) AS usage
+    FROM sys.babelfish_files f WHERE f.database_id = DB_ID() AND f.file_id = sys.file_idex(@filename);
+  RETURN 0;
+END;
+$$;
+GRANT EXECUTE ON PROCEDURE sys.sp_helpfile(sys.sysname) TO PUBLIC;
+
+/* DBCC SQLPERF(LOGSPACE), see tsqlIface.cpp */
+CREATE OR REPLACE PROCEDURE sys.sp_babelfish_logspace()
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+  IF sys.babelfish_has_server_state() = CAST(0 AS sys.bit)
+  BEGIN
+    DECLARE @error int;
+    SET @error = sys.babelfish_server_state_error(297, '');
+    RETURN 1;
+  END
+  SELECT
+    CAST(d.name AS sys.nvarchar(128)) AS "Database Name",
+    CAST(sys.babelfish_file_pages(1, 2, 1) / 128.0 AS real) AS "Log Size (MB)",
+    CAST(100.0 * sys.babelfish_file_pages(1, 2, 2) / sys.babelfish_file_pages(1, 2, 1) AS real) AS "Log Space Used (%)",
+    CAST(0 AS int) AS "Status"
+  FROM sys.databases d ORDER BY d.database_id;
+  RETURN 0;
+END;
+$$;
+GRANT EXECUTE ON PROCEDURE sys.sp_babelfish_logspace() TO PUBLIC;
+
+CREATE OR REPLACE PROCEDURE sys.sp_babelfish_logspace_with_message()
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+  EXEC sys.sp_babelfish_logspace;
+  PRINT 'DBCC execution completed. If DBCC printed error messages, contact your system administrator.';
+  RETURN 0;
+END;
+$$;
+GRANT EXECUTE ON PROCEDURE sys.sp_babelfish_logspace_with_message() TO PUBLIC;
+
+/* End of server state: procedures */
