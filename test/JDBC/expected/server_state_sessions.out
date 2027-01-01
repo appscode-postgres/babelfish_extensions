@@ -1,0 +1,54 @@
+-- tsql
+CREATE LOGIN sss_login WITH PASSWORD = '12345678'
+GO
+SELECT session_id - @@SPID, database_id, user_objects_alloc_page_count, internal_objects_alloc_page_count FROM sys.dm_db_session_space_usage WHERE session_id = @@SPID
+GO
+~~START~~
+int#!#int#!#bigint#!#bigint
+0#!#2#!#0#!#0
+~~END~~
+
+CREATE TABLE #sss (v char(4000))
+INSERT #sss SELECT TOP 2000 'x' FROM sys.all_columns
+GO
+~~ROW COUNT: 2000~~
+
+-- 2000 rows of 4000 bytes are compressed, but not to nothing
+SELECT CASE WHEN user_objects_alloc_page_count - user_objects_dealloc_page_count > 10 THEN 1 ELSE 0 END FROM sys.dm_db_session_space_usage WHERE session_id = @@SPID
+SELECT session_id - @@SPID, database_id, is_remote_task FROM sys.dm_db_task_space_usage WHERE session_id = @@SPID
+GO
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+int#!#int#!#bit
+0#!#2#!#0
+~~END~~
+
+-- tsql user=sss_login password=12345678
+SELECT COUNT(*) AS sessions, SUM(session_id - @@SPID) AS others FROM sys.dm_db_session_space_usage
+SELECT COUNT(*) AS sessions, SUM(session_id - @@SPID) AS others FROM sys.dm_db_task_space_usage
+GO
+~~START~~
+int#!#int
+1#!#0
+~~END~~
+
+~~START~~
+int#!#int
+1#!#0
+~~END~~
+
+-- psql
+SELECT bool_and(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE usename = 'sss_login'
+GO
+~~START~~
+bool
+t
+~~END~~
+
+-- tsql
+DROP LOGIN sss_login
+GO

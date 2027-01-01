@@ -7070,6 +7070,53 @@ WHERE NOT sys.babelfish_require_server_state();
 $$ LANGUAGE SQL VOLATILE;
 GRANT EXECUTE ON FUNCTION sys.dm_db_missing_index_columns(INT) TO PUBLIC;
 
+/* The sessions that the login may see: all, or only its own */
+CREATE OR REPLACE FUNCTION sys.babelfish_visible_sessions(OUT session_id INT, OUT is_active BOOLEAN) RETURNS SETOF RECORD
+AS $$
+SELECT d.procid, a.state = 'active'
+FROM sys.tsql_stat_get_activity('sessions') d
+INNER JOIN pg_catalog.pg_stat_activity a ON a.pid = d.procid
+WHERE d.procid = pg_catalog.pg_backend_pid() OR sys.babelfish_has_server_state()
+$$ LANGUAGE SQL VOLATILE;
+GRANT EXECUTE ON FUNCTION sys.babelfish_visible_sessions() TO PUBLIC;
+
+/*
+ * The pages that a session has in tempdb now.  What it has given back is not known, and
+ * is missing in both numbers, so their difference is right.
+ */
+CREATE OR REPLACE VIEW sys.dm_db_session_space_usage AS
+SELECT
+  CAST(s.session_id AS INT) AS session_id,
+  CAST(2 AS INT) AS database_id,
+  CAST(COALESCE(p.user_pages, 0) AS BIGINT) AS user_objects_alloc_page_count,
+  CAST(0 AS BIGINT) AS user_objects_dealloc_page_count,
+  CAST(COALESCE(p.internal_pages, 0) AS BIGINT) AS internal_objects_alloc_page_count,
+  CAST(0 AS BIGINT) AS internal_objects_dealloc_page_count,
+  CAST(0 AS BIGINT) AS user_objects_deferred_dealloc_page_count
+FROM sys.babelfish_visible_sessions() s
+LEFT JOIN sys.babelfish_session_space() p ON p.session_id = s.session_id;
+GRANT SELECT ON sys.dm_db_session_space_usage TO PUBLIC;
+
+/*
+ * Sorts and hashes belong to the statement that is running, temporary tables to the session.
+ */
+CREATE OR REPLACE VIEW sys.dm_db_task_space_usage AS
+SELECT
+  CAST(NULL AS sys.varbinary(8)) AS task_address,
+  CAST(0 AS sys.bit) AS is_remote_task,
+  CAST(s.session_id AS INT) AS session_id,
+  CAST(0 AS INT) AS request_id,
+  CAST(0 AS INT) AS exec_context_id,
+  CAST(2 AS INT) AS database_id,
+  CAST(0 AS BIGINT) AS user_objects_alloc_page_count,
+  CAST(0 AS BIGINT) AS user_objects_dealloc_page_count,
+  CAST(COALESCE(p.internal_pages, 0) AS BIGINT) AS internal_objects_alloc_page_count,
+  CAST(0 AS BIGINT) AS internal_objects_dealloc_page_count
+FROM sys.babelfish_visible_sessions() s
+LEFT JOIN sys.babelfish_session_space() p ON p.session_id = s.session_id
+WHERE s.is_active;
+GRANT SELECT ON sys.dm_db_task_space_usage TO PUBLIC;
+
 CALL sys.babelfish_drop_deprecated_object('view', 'sys', 'database_files_deprecated_in_6_1_0');
 CALL sys.babelfish_drop_deprecated_object('view', 'sys', 'master_files_deprecated_in_6_1_0');
 CALL sys.babelfish_drop_deprecated_object('view', 'sys', 'dm_os_sys_info_deprecated_in_6_1_0');
@@ -7208,6 +7255,51 @@ BEGIN
 END;
 $$;
 GRANT EXECUTE ON PROCEDURE sys.sp_babelfish_logspace_with_message() TO PUBLIC;
+
+CREATE OR REPLACE PROCEDURE sys.sp_server_info("@attribute_id" INT = NULL)
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+  SELECT CAST(v.attribute_id AS int) AS "attribute_id", CAST(v.attribute_name AS sys.varchar(60)) AS "attribute_name", CAST(v.attribute_value AS sys.varchar(255)) AS "attribute_value"
+  FROM (VALUES
+    (1, 'DBMS_NAME', 'Microsoft SQL Server'),
+    (2, 'DBMS_VER', CONCAT('Microsoft SQL Server ', CASE CAST(SERVERPROPERTY('ProductMajorVersion') AS sys.varchar(10))
+      WHEN '17' THEN '2025' WHEN '16' THEN '2022' WHEN '15' THEN '2019' WHEN '14' THEN '2017' WHEN '13' THEN '2016' WHEN '12' THEN '2014' ELSE '' END,
+      ' - ', CAST(SERVERPROPERTY('ProductVersion') AS sys.varchar(60)))),
+    (10, 'OWNER_TERM', 'owner'),
+    (11, 'TABLE_TERM', 'table'),
+    (12, 'MAX_OWNER_NAME_LENGTH', '128'),
+    (13, 'TABLE_LENGTH', '128'),
+    (14, 'MAX_QUAL_LENGTH', '128'),
+    (15, 'COLUMN_LENGTH', '128'),
+    (16, 'IDENTIFIER_CASE', 'MIXED'),
+    (17, 'TX_ISOLATION', '2'),
+    (18, 'COLLATION_SEQ', 'charset=iso_1 sort_order=nocase_iso charset_num=1 sort_order_num=52'),
+    (19, 'SAVEPOINT_SUPPORT', 'Y'),
+    (20, 'MULTI_RESULT_SETS', 'Y'),
+    (22, 'ACCESSIBLE_TABLES', 'Y'),
+    (100, 'USERID_LENGTH', '128'),
+    (101, 'QUALIFIER_TERM', 'database'),
+    (102, 'NAMED_TRANSACTIONS', 'Y'),
+    (103, 'SPROC_AS_LANGUAGE', 'Y'),
+    (104, 'ACCESSIBLE_SPROC', 'Y'),
+    (105, 'MAX_INDEX_COLS', '16'),
+    (106, 'RENAME_TABLE', 'Y'),
+    (107, 'RENAME_COLUMN', 'Y'),
+    (108, 'DROP_COLUMN', 'Y'),
+    (109, 'INCREASE_COLUMN_LENGTH', 'Y'),
+    (110, 'DDL_IN_TRANSACTION', 'Y'),
+    (111, 'DESCENDING_INDEXES', 'Y'),
+    (112, 'SP_RENAME', 'Y'),
+    (113, 'REMOTE_SPROC', 'Y'),
+    (500, 'SYS_SPROC_VERSION', CAST(SERVERPROPERTY('ProductVersion') AS sys.varchar(60)))
+  ) AS v(attribute_id, attribute_name, attribute_value)
+  WHERE @attribute_id IS NULL OR v.attribute_id = @attribute_id
+  ORDER BY v.attribute_id;
+  RETURN 0;
+END;
+$$;
+GRANT EXECUTE ON PROCEDURE sys.sp_server_info(INT) TO PUBLIC;
 
 /* End of server state: functions, views and procedures */
 
