@@ -26,3 +26,7 @@ CTE MERGE HOLDLOCK, A updated v: B: rows|2;
    t: 1|111|1 2|20|1 3|30|2 9|900|1   p: 1|10 2|20 3|30 
 CTE UPDATE OUTPUT, A updated v: B: 11|111;rows|1;
    t: 1|111|1 2|20|1 3|30|2   p: 1|10 2|20 3|30 
+composable MERGE into a CTE, A updated v: B: rows|1;
+   t: 1|111|1 2|20|1 3|30|2 9|900|1   p: 1|10 2|20 3|30 9|900 
+UPDATE of a CTE, OUTPUT INTO, A updated v: B: rows|1;
+   t: 1|111|1 2|20|1 3|30|2   p: 1|10 2|20 3|30 101|111 

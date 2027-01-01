@@ -9285,6 +9285,15 @@ process_execsql_composable_dml(TSqlParser::Insert_statementContext *ictx, PLtsql
 	if (oc->INTO())
 		throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "A nested INSERT, UPDATE, DELETE, or MERGE statement cannot have an OUTPUT INTO clause.", getLineAndPos(oc));
 
+	if (ictx->with_expression() && (dml->update_statement() || dml->delete_statement()))
+	{
+		auto ddl = dml->update_statement() ? dml->update_statement()->ddl_object() : dml->delete_statement()->delete_statement_from()->ddl_object();
+
+		if (merge_cte_is_target(ictx->with_expression(), ddl))
+			throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+										  "UPDATE or DELETE of a common table expression as the nested statement of INSERT ... SELECT FROM (...) is not supported in Babelfish. Use OUTPUT INTO, or a MERGE into the common table expression.", getLineAndPos(dml));
+	}
+
 	if (dml->merge_statement())
 		process_execsql_merge(dml->merge_statement(), stmt, baseCtx, true);
 
