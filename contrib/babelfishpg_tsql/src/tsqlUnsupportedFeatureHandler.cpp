@@ -780,10 +780,23 @@ antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitAlter_table(TSqlParser::Al
 		}
 	}
 
-	if (ctx->ADD() && ctx->WITH())
-		handle(INSTR_UNSUPPORTED_TSQL_ALTER_TABLE_CONSTRAINT_NO_CHECK_ADD, "ALTER TABLE WITH [NO]CHECK ADD", &st_escape_hatch_nocheck_add_constraint, getLineAndPos(ctx->ADD()));
+	/*
+	 * WITH [NO]CHECK ADD and [WITH CHECK] CHECK CONSTRAINT are translated
+	 * (NOT VALID, VALIDATE CONSTRAINT, see post_process_alter_table). Only
+	 * NOCHECK CONSTRAINT, which would have to disable a constraint, is not.
+	 */
+	bool		verb_is_nocheck = false;
 
-	if (ctx->CONSTRAINT())
+	if (ctx->CONSTRAINT() && !ctx->NOCHECK().empty())
+	{
+		/* the verb is the last of the CHECK and NOCHECK tokens */
+		size_t		last_nocheck = ctx->NOCHECK().back()->getSymbol()->getStartIndex();
+		size_t		last_check = ctx->CHECK().empty() ? 0 : ctx->CHECK().back()->getSymbol()->getStartIndex();
+
+		verb_is_nocheck = ctx->CHECK().empty() || last_nocheck > last_check;
+	}
+
+	if (verb_is_nocheck)
 		handle(INSTR_UNSUPPORTED_TSQL_ALTER_TABLE_CONSTRAINT_NO_CHECK, "ALTER TABLE [NO]CHECK", &st_escape_hatch_nocheck_existing_constraint, getLineAndPos(ctx->CONSTRAINT()));
 
 	// unsupported generally
