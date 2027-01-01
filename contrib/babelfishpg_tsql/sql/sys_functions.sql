@@ -5337,3 +5337,37 @@ RETURNS table (
 AS 'babelfishpg_tsql', 'openxml_simple'
 LANGUAGE C IMMUTABLE;
 
+-- WAITFOR DELAY | TIME: see makeWaitForStmt in tsqlIface.cpp. The sleep is
+-- done in slices so that a cancel (attention) or a timeout ends it.
+CREATE OR REPLACE FUNCTION sys.bbf_waitfor_bad_time(val text) RETURNS void
+AS 'babelfishpg_tsql', 'bbf_waitfor_bad_time' LANGUAGE C;
+GRANT EXECUTE ON FUNCTION sys.bbf_waitfor_bad_time(text) TO PUBLIC;
+
+CREATE OR REPLACE PROCEDURE sys.bbf_waitfor(kind text, val text)
+AS $$
+DECLARE
+	secs float8;
+	t time;
+	remaining float8;
+BEGIN
+	BEGIN
+		t := btrim(val)::time;
+	EXCEPTION WHEN OTHERS THEN
+		PERFORM sys.bbf_waitfor_bad_time(val);
+	END;
+	IF upper(kind) = 'DELAY' THEN
+		secs := extract(epoch FROM t);
+	ELSE
+		secs := extract(epoch FROM (t - localtime));
+		IF secs < 0 THEN
+			secs := secs + 86400;
+		END IF;
+	END IF;
+	remaining := secs;
+	WHILE remaining > 0 LOOP
+		PERFORM pg_sleep(least(remaining, 0.5));
+		remaining := remaining - 0.5;
+	END LOOP;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON PROCEDURE sys.bbf_waitfor(text, text) TO PUBLIC;

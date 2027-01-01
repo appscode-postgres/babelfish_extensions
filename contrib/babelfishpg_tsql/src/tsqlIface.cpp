@@ -140,6 +140,8 @@ void replaceTokenStringFromQuery(PLtsql_expr* expr, TerminalNode* tokenNode, con
 void replaceCtxStringFromQuery(PLtsql_expr* expr, ParserRuleContext *ctx, const char *repl, ParserRuleContext *baseCtx);
 void removeTokenStringFromQuery(PLtsql_expr* expr, TerminalNode* tokenNode, ParserRuleContext *baseCtx);
 void removeCtxStringFromQuery(PLtsql_expr* expr, ParserRuleContext *ctx, ParserRuleContext *baseCtx);
+static void merge_replace(size_t start, size_t stop, antlr4::Token *anyTok, const std::string &repl);
+static void merge_insert_at(size_t pos, const std::string &text, ParserRuleContext *ctx);
 void extractQueryHintsFromOptionClause(TSqlParser::Option_clauseContext *octx);
 void extractTableHints(TSqlParser::With_table_hintsContext *tctx, std::string table_name);
 std::string extractTableName(TSqlParser::Ddl_objectContext *ctx, TSqlParser::Table_source_itemContext *tctx);
@@ -2544,6 +2546,27 @@ public:
 		clear_rewritten_query_fragment();
 	}
 	
+	void exitWaitfor_statement(TSqlParser::Waitfor_statementContext *ctx) override
+	{
+		/* rewritten into CALL sys.bbf_waitfor(..), see makeWaitForStmt */
+		PLtsql_stmt_execsql *stmt = (PLtsql_stmt_execsql *) getPLtsql_fragment(ctx);
+
+		if (!stmt)
+			return;
+
+		std::string kind = ctx->DELAY() ? "DELAY" : "TIME";
+
+		merge_replace(ctx->WAITFOR()->getSymbol()->getStartIndex(),
+					  (ctx->DELAY() ? ctx->DELAY() : ctx->TIME())->getSymbol()->getStopIndex(),
+					  ctx->WAITFOR()->getSymbol(), "CALL sys.bbf_waitfor('" + kind + "', ");
+		merge_insert_at(ctx->expression()->getStop()->getStopIndex() + 1, ")", ctx);
+
+		PLtsql_expr_query_mutator mutator(stmt->sqlstmt, ctx);
+		add_rewritten_query_fragment_to_mutator(&mutator);
+		mutator.run();
+		clear_rewritten_query_fragment();
+	}
+
 	void exitAnother_statement(TSqlParser::Another_statementContext *ctx) override
 	{	
 		// currently, declare_cursor only need rewriting because it contains select statement
@@ -5677,10 +5700,19 @@ makeTryCatchStmt(TSqlParser::Try_catch_statementContext *ctx)
 	return result;
 }
 
+/*
+ * WAITFOR DELAY 'hh:mm:ss[.mmm]' | WAITFOR TIME '..' becomes
+ *   CALL sys.bbf_waitfor('DELAY' | 'TIME', <expression>)
+ * which sleeps in slices that a cancel or a timeout can interrupt.
+ */
 void *
 makeWaitForStmt(TSqlParser::Waitfor_statementContext *ctx)
 {
-	return nullptr;
+	PLtsql_stmt *stmt = makeExecSql(ctx);
+
+	/* the text is rewritten in exitWaitfor_statement */
+	attachPLtsql_fragment(ctx, stmt);
+	return stmt;
 }
 
 void *

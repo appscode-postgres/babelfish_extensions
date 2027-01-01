@@ -3378,3 +3378,20 @@ bbf_crypt_gen_random(PG_FUNCTION_ARGS)
 				 errmsg("could not generate random bytes")));
 	PG_RETURN_BYTEA_P(result);
 }
+
+/*
+ * Error 148 of SQL Server: the string of WAITFOR DELAY | TIME is not a time.
+ * Raised from C so that the format string, which is what error_mapping.txt is
+ * keyed on, is the constant one.
+ */
+PG_FUNCTION_INFO_V1(bbf_waitfor_bad_time);
+Datum
+bbf_waitfor_bad_time(PG_FUNCTION_ARGS)
+{
+	text	   *val = PG_GETARG_TEXT_PP(0);
+
+	ereport(ERROR,
+			(errcode(ERRCODE_INVALID_DATETIME_FORMAT),
+			 errmsg("Incorrect time syntax in time string '%s' used with WAITFOR.", text_to_cstring(val))));
+	PG_RETURN_VOID();
+}
