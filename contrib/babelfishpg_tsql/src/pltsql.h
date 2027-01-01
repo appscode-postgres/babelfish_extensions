@@ -1210,6 +1210,8 @@ typedef struct PLtsql_stmt_execsql
 	bool		is_merge_holdlock;	/* MERGE with a HOLDLOCK or SERIALIZABLE
 									 * hint on the target: a concurrent
 									 * unique violation is retried (pl_exec.c) */
+	PLtsql_expr *lock_expr;		/* MERGE, UPDATE and DELETE of a CTE, MERGE
+								 * TOP: SELECT ... FOR UPDATE run first, or NULL */
 } PLtsql_stmt_execsql;
 
 /*

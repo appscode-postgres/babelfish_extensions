@@ -70,6 +70,7 @@ static int	exec_stmt_deallocate(PLtsql_execstate *estate, PLtsql_stmt_deallocate
 static int	exec_stmt_decl_cursor(PLtsql_execstate *estate, PLtsql_stmt_decl_cursor *stmt);
 static int	exec_run_dml_with_output(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt,
 									 Portal portal, PLtsql_expr *expr, CmdType cmd, ParamListInfo paramLI);
+static void exec_lock_rows_first(PLtsql_execstate *estate, PLtsql_expr *lock_expr);
 static int	exec_merge_holdlock(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt,
 								PLtsql_expr *expr, CmdType cmd, ParamListInfo paramLI,
 								bool is_returning, long tcount);
@@ -864,6 +865,34 @@ exec_run_dml_with_output(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt
  * number of tries is limited as well, for a key that keeps changing.
  */
 #define MERGE_HOLDLOCK_MAX_TRIES 10
+
+/*
+ * Lock the rows that a MERGE, or an UPDATE or DELETE of a common table
+ * expression, is going to change, with a statement of its own: SELECT ... FOR
+ * UPDATE. A statement that waits for a row that another session changed goes
+ * on with the new version of the row after that session committed, but the
+ * rest of the statement keeps the snapshot it started with. The translation
+ * of these statements joins the table with the CTE on the ctid, which is that
+ * of the old version; the row is then not found (a MERGE inserts a second row,
+ * an UPDATE reads the old value of the column). The statement that runs after
+ * this one gets a snapshot that is taken when the locks are held, and sees the
+ * committed row. Under REPEATABLE READ and SERIALIZABLE the lock fails with the
+ * serialization error that the statement would have raised.
+ */
+static void
+exec_lock_rows_first(PLtsql_execstate *estate, PLtsql_expr *lock_expr)
+{
+	ParamListInfo paramLI;
+	int			rc;
+
+	if (lock_expr->plan == NULL)
+		exec_prepare_plan(estate, lock_expr, CURSOR_OPT_PARALLEL_OK, true);
+	paramLI = setup_param_list(estate, lock_expr);
+	rc = SPI_execute_plan_with_paramlist(lock_expr->plan, paramLI, false, 0);
+	if (rc != SPI_OK_SELECT)
+		elog(ERROR, "could not lock the rows of a statement: %s", SPI_result_code_string(rc));
+	SPI_freetuptable(SPI_tuptable);
+}
 
 static int
 exec_merge_holdlock(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt,
