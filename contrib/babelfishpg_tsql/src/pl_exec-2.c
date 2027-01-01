@@ -1193,6 +1193,7 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 	SPIExecuteOptions options;
 	char 	*save_db_name = get_cur_db_name();
 	volatile SPIPlanPtr temp_plan = NULL;	/* plan to drop when the call ends */
+	volatile SPIPlanPtr callers_plan = NULL;	/* plan to put back then */
 	volatile ResourceOwner plan_owner = NULL;
 
 	/* whether procedure was created WITH RECOMPILE */
@@ -1253,8 +1254,19 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 			}
 		}
 
+		/*
+		 * Under INSERT ... EXECUTE the destination of this call is written
+		 * into the plan, so the plan must not be one that a caller is
+		 * running, nor stay for a later call.
+		 */
+		if (plan != NULL && estate->insert_exec)
+		{
+			callers_plan = plan;
+			expr->plan = plan = NULL;
+		}
+
 		if (plan == NULL)
-			plan = prepare_stmt_exec(estate, estate->func, stmt, estate->atomic);
+			plan = prepare_stmt_exec(estate, estate->func, stmt, estate->atomic && !estate->insert_exec);
 
 		/*
 		 * A plan that is only used for this call must still have its
@@ -1273,8 +1285,14 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 		{
 			SPI_keepplan(plan);
 			temp_plan = plan;
-			plan_owner = ResourceOwnerCreate(NULL, "PL/tsql EXEC plan");
 		}
+
+		/*
+		 * A procedure that calls itself finds the plan that its caller has
+		 * saved.  That call commits as well, so it needs an owner of its own.
+		 */
+		if (plan->saved && (temp_plan || !estate->atomic))
+			plan_owner = ResourceOwnerCreate(NULL, "PL/tsql EXEC plan");
 
 		/*
 		 * If we will deal with scalar function, we need to know the correct
@@ -1686,8 +1704,6 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 			if (expr->plan == temp_plan)
 				expr->plan = NULL;
 			SPI_freeplan(temp_plan);
-			ReleaseAllPlanCacheRefsInOwner(plan_owner);
-			ResourceOwnerDelete(plan_owner);
 		}
 		else if (expr->plan && !expr->plan->saved)
 		{
@@ -1695,6 +1711,13 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 
 			expr->plan = NULL;
 			SPI_freeplan(plan);
+		}
+		if (callers_plan)
+			expr->plan = callers_plan;
+		if (plan_owner)
+		{
+			ReleaseAllPlanCacheRefsInOwner(plan_owner);
+			ResourceOwnerDelete(plan_owner);
 		}
 	}
 	PG_END_TRY();
