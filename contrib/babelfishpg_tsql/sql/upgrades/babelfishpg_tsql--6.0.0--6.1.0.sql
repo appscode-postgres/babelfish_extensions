@@ -1514,6 +1514,8 @@ BEGIN
 		t := btrim(val)::time;
 	EXCEPTION WHEN OTHERS THEN
 		PERFORM sys.bbf_waitfor_bad_time(val);
+		RAISE EXCEPTION 'Waitfor delay and waitfor time cannot be a date/time value or a string that is not a time: %', val
+			USING ERRCODE = '22007';
 	END;
 	IF upper(kind) = 'DELAY' THEN
 		secs := extract(epoch FROM t);
