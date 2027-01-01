@@ -2,6 +2,7 @@
 
 #include "collation.h"
 #include "fmgr.h"
+#include "lib/stringinfo.h"
 #include "guc.h"
 #include "utils/hsearch.h"
 #include "utils/lsyscache.h"
@@ -1898,6 +1899,52 @@ pltsql_replace_non_determinstic(text *src_text, text *from_text, text *to_text, 
 #endif
 	}
 	return false;
+}
+
+/*
+ * The catalog keeps collation names in lower case.  SQL Server reports them as
+ * Latin1_General_CS_AS, and clients test for the exact spelling (Liquibase looks
+ * for "_CI_" to decide whether a database is case sensitive, Gitea for
+ * Latin1_General_CS_AS).  Must stay in step with
+ * sys.babelfish_collation_display_name() in collation.sql.
+ */
+char *
+bbf_collation_display_name(const char *name)
+{
+	StringInfoData buf;
+	const char *p = name;
+	static const char *const upper_tokens[] = {"bbf", "sql", "ci", "cs", "ai", "as", "bin", "bin2", "sc", "ws", "ks", "kss", "wss", "utf8", "prc", "xjis", "vi"};
+
+	initStringInfo(&buf);
+	while (*p)
+	{
+		const char *q = p;
+		int			len;
+		bool		upper = false;
+
+		while (*q && *q != '_')
+			q++;
+		len = q - p;
+		if (len > 2 && pg_strncasecmp(p, "cp", 2) == 0)
+		{
+			upper = true;
+			for (int i = 2; i < len; i++)
+				if (p[i] < '0' || p[i] > '9')
+					upper = false;
+		}
+		for (int i = 0; !upper && i < lengthof(upper_tokens); i++)
+			if ((int) strlen(upper_tokens[i]) == len && pg_strncasecmp(p, upper_tokens[i], len) == 0)
+				upper = true;
+		for (int i = 0; i < len; i++)
+			appendStringInfoChar(&buf, upper || i == 0 ? pg_toupper((unsigned char) p[i]) : pg_tolower((unsigned char) p[i]));
+		if (*q == '_')
+		{
+			appendStringInfoChar(&buf, '_');
+			q++;
+		}
+		p = q;
+	}
+	return buf.data;
 }
 
 /* Find the collation corresponding to a specific database */

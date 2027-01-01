@@ -2041,12 +2041,10 @@ create or replace function sys.babelfish_collation_display_name(IN collname pg_c
 returns pg_catalog.text
 AS
 $$
-    select case when collname like 'bbf\_%' then collname else
-        (select pg_catalog.string_agg(
-            case when t ~ '^(sql|ci|cs|ai|as|bin|bin2|sc|ws|ks|kss|wss|utf8|cp[0-9]+|prc|xjis|vi)$'
+    select (select pg_catalog.string_agg(
+            case when t ~ '^(bbf|sql|ci|cs|ai|as|bin|bin2|sc|ws|ks|kss|wss|utf8|cp[0-9]+|prc|xjis|vi)$'
                  then pg_catalog.upper(t) else pg_catalog.initcap(t) end, '_' order by ord)
          from pg_catalog.regexp_split_to_table(collname, '_') with ordinality as x(t, ord))
-    end
 $$
 LANGUAGE SQL IMMUTABLE STRICT PARALLEL SAFE;
 
