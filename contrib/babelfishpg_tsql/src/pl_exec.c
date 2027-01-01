@@ -4878,6 +4878,9 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 	Portal		portal = NULL;
 	ListCell   *lc;
 	bool		is_returning = false;
+	volatile int guc_nest = 0;
+	BbfLockedSet *locked_saved = bbf_locked_set;
+	int			pin_level = BbfPinLevel();
 
 	/*
 	 * Temporarily disable FMTONLY as it is causing issues with Import-Export.
@@ -5070,7 +5073,15 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 		 * exec_run_dml_with_output(). We can clean up it later.
 		 */
 		if (stmt->lock_expr != NULL && !pltsql_fmtonly)
+		{
+			if (stmt->lock_det)
+			{
+				/* a row set that the order of the rows decides: scans start at the beginning while the statement runs */
+				guc_nest = NewGUCNestLevel();
+				(void) set_config_option("synchronize_seqscans", "off", PGC_USERSET, PGC_S_SESSION, GUC_ACTION_SAVE, true, 0, false);
+			}
 			exec_lock_rows_first(estate, stmt);
+		}
 
 		if (stmt->is_merge_holdlock)
 			rc = exec_merge_holdlock(estate, (PLtsql_stmt_push_result *) stmt, expr, cmd, paramLI,
@@ -5094,6 +5105,25 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 		else
 			rc = SPI_execute_plan_with_paramlist(expr->plan, paramLI,
 												 estate->readonly_func, tcount);
+
+		/*
+		 * A statement limited to the locked rows that changed fewer: the row
+		 * set it evaluated is not the one that was locked. It must not pass for a complete one.
+		 */
+		if (stmt->lock_check_count && bbf_locked_set != NULL && bbf_locked_set != locked_saved &&
+			(rc == SPI_OK_UPDATE || rc == SPI_OK_DELETE || rc == SPI_OK_UPDATE_RETURNING || rc == SPI_OK_DELETE_RETURNING) &&
+			(int) SPI_processed != bbf_locked_set->n)
+			ereport(ERROR,
+					(errcode(ERRCODE_T_R_SERIALIZATION_FAILURE),
+					 errmsg("could not serialize access due to concurrent update")));
+
+		/* the statement has run: what it set for itself goes before the commit below */
+		BbfUnpinSnapshot(pin_level);
+		if (guc_nest > 0)
+		{
+			AtEOXact_GUC(false, guc_nest);
+			guc_nest = 0;
+		}
 
 		/*
 		 * Check for error, and set FOUND if appropriate (for historical
@@ -5338,7 +5368,10 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 	}
 	PG_FINALLY();
 	{
-		BbfUnpinSnapshot();
+		BbfUnpinSnapshot(pin_level);
+		if (guc_nest > 0)
+			AtEOXact_GUC(false, guc_nest);
+		bbf_free_locked_set(locked_saved);
 		original_query_string = NULL;
 		is_schemabinding_view = true;
 

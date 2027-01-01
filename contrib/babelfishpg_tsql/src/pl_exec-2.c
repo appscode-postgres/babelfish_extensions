@@ -71,6 +71,7 @@ static int	exec_stmt_decl_cursor(PLtsql_execstate *estate, PLtsql_stmt_decl_curs
 static int	exec_run_dml_with_output(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt,
 									 Portal portal, PLtsql_expr *expr, CmdType cmd, ParamListInfo paramLI);
 static void exec_lock_rows_first(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt);
+static void bbf_free_locked_set(BbfLockedSet *saved);
 static int	exec_merge_holdlock(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt,
 								PLtsql_expr *expr, CmdType cmd, ParamListInfo paramLI,
 								bool is_returning, long tcount);
@@ -885,33 +886,47 @@ bbf_tid_cmp(const void *a, const void *b)
 	return ItemPointerCompare((ItemPointer) a, (ItemPointer) b);
 }
 
+/* back to the set of the statement around this one */
+static void
+bbf_free_locked_set(BbfLockedSet *saved)
+{
+	BbfLockedSet *set = bbf_locked_set;
+
+	bbf_locked_set = saved;
+	if (set != NULL && set != saved)
+	{
+		pfree(set->tids);
+		pfree(set);
+	}
+}
+
 /* run a query that returns the ctid of rows; the ctids, sorted, in *tids (palloc'd) */
 static int
 exec_lock_query(PLtsql_execstate *estate, PLtsql_expr *expr, ItemPointerData **tids)
 {
 	ParamListInfo paramLI;
 	int			rc;
-	int			n;
-	int			i;
+	int			n = 0;
+	uint64		i;
 
 	if (expr->plan == NULL)
-		exec_prepare_plan(estate, expr, CURSOR_OPT_PARALLEL_OK, true);
+		exec_prepare_plan(estate, expr, 0, true);
 	paramLI = setup_param_list(estate, expr);
 	rc = SPI_execute_plan_with_paramlist(expr->plan, paramLI, false, 0);
 	if (rc != SPI_OK_SELECT)
 		elog(ERROR, "could not lock the rows of a statement: %s", SPI_result_code_string(rc));
-	n = (int) SPI_processed;
 	if (tids != NULL)
 	{
-		*tids = (ItemPointerData *) palloc((n > 0 ? n : 1) * sizeof(ItemPointerData));
-		for (i = 0; i < n; i++)
+		*tids = (ItemPointerData *) palloc((SPI_processed > 0 ? SPI_processed : 1) * sizeof(ItemPointerData));
+		for (i = 0; i < SPI_processed; i++)
 		{
 			bool		isnull;
 			Datum		d = SPI_getbinval(SPI_tuptable->vals[i], SPI_tuptable->tupdesc, 1, &isnull);
 
+			/* the table is on the inner side of an outer join: no row to change */
 			if (isnull)
-				elog(ERROR, "a row without a ctid in the lock step");
-			(*tids)[i] = *DatumGetItemPointer(d);
+				continue;
+			(*tids)[n++] = *DatumGetItemPointer(d);
 		}
 		qsort(*tids, n, sizeof(ItemPointerData), bbf_tid_cmp);
 	}
@@ -926,23 +941,41 @@ exec_lock_query(PLtsql_execstate *estate, PLtsql_expr *expr, ItemPointerData **t
  * query and the lock query run with it, and the lock query returns a row only
  * when it could lock the version that the snapshot sees (a row that another
  * session changed while this one waited is followed by the lock to its new
- * version, which fails the test on its ctid and is left out). If the counts
- * differ, the rows have changed: the locks taken stay, a new snapshot is
- * taken, and the two queries run again, until the snapshot shows no row in
- * the statement that was not locked at its current version. No session can
- * change a row of the statement in between: this one holds its lock.
+ * version, which fails the test on its ctid). If the ctids differ, the rows
+ * have changed: a new snapshot is taken, and the two queries run again, until
+ * the snapshot shows no row in the statement that was not locked at its
+ * current version. No session can change a row of the statement in between:
+ * this one holds its lock.
+ *
+ * In set mode (lock_set_expr) the rows are chosen once, by the count query.
+ * The lock query locks exactly those ctids, in ascending order, and the
+ * statement is limited to them, so it does not matter that TOP without ORDER
+ * BY, or NEWID, would choose other rows the next time.
  */
 static void
 exec_lock_rows_first(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt)
 {
+	MemoryContext oldcontext = CurrentMemoryContext;
+	ResourceOwner oldowner = CurrentResourceOwner;
+	bool		set_mode = (stmt->lock_set_expr != NULL);
+	BbfLockedSet *saved = bbf_locked_set;
+	int			pin_level = BbfPinLevel();
 	int			tries;
 
-	if (stmt->count_expr == NULL || stmt->lock_volatile || IsolationUsesXactSnapshot())
+	if (stmt->count_expr == NULL || stmt->lock_volatile || (IsolationUsesXactSnapshot() && !set_mode))
 	{
 		(void) exec_lock_query(estate, stmt->lock_expr, NULL);
 		return;
 	}
 
+	/*
+	 * Each round runs in a subtransaction of its own: when the rows turn out
+	 * to have changed, the round is rolled back and its locks go with it.
+	 * Locks kept from rounds that were given up would be taken in another
+	 * order than the next round takes them in, and two sessions that wait for
+	 * one another's rows would be a deadlock of the statement's own making.
+	 * The locks of the round that succeeds stay with the transaction.
+	 */
 	for (tries = 0;; tries++)
 	{
 		ItemPointerData *want = NULL;
@@ -952,16 +985,40 @@ exec_lock_rows_first(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt)
 		bool		same;
 
 		CHECK_FOR_INTERRUPTS();
-		BbfPinSnapshot();
+		if (!IsolationUsesXactSnapshot())
+			BbfPinSnapshot();
+		BeginInternalSubTransaction(NULL);
+		MemoryContextSwitchTo(oldcontext);
 		PG_TRY();
 		{
 			nwant = exec_lock_query(estate, stmt->count_expr, &want);
-			ngot = exec_lock_query(estate, stmt->lock_expr, &got);
+			if (set_mode)
+			{
+				BbfLockedSet *set;
+
+				/* this set is the one the lock step locks and the statement changes */
+				set = (BbfLockedSet *) MemoryContextAllocZero(TopMemoryContext, sizeof(BbfLockedSet));
+				set->n = nwant;
+				set->tids = (ItemPointerData *) MemoryContextAlloc(TopMemoryContext, (nwant > 0 ? nwant : 1) * sizeof(ItemPointerData));
+				if (nwant > 0)
+					memcpy(set->tids, want, nwant * sizeof(ItemPointerData));
+				bbf_locked_set = set;
+			}
+			ngot = exec_lock_query(estate, set_mode ? stmt->lock_set_expr : stmt->lock_expr, &got);
 		}
 		PG_CATCH();
 		{
-			BbfUnpinSnapshot();
-			PG_RE_THROW();
+			ErrorData  *edata;
+
+			MemoryContextSwitchTo(oldcontext);
+			edata = CopyErrorData();
+			FlushErrorState();
+			RollbackAndReleaseCurrentSubTransaction();
+			MemoryContextSwitchTo(oldcontext);
+			CurrentResourceOwner = oldowner;
+			bbf_free_locked_set(saved);
+			BbfUnpinSnapshot(pin_level);
+			ReThrowError(edata);
 		}
 		PG_END_TRY();
 
@@ -970,9 +1027,18 @@ exec_lock_rows_first(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt)
 		pfree(want);
 		pfree(got);
 		if (same)
-			return;				/* the statement runs with this snapshot */
-		BbfUnpinSnapshot();
-		if (tries >= 10000)
+		{
+			ReleaseCurrentSubTransaction();
+			MemoryContextSwitchTo(oldcontext);
+			CurrentResourceOwner = oldowner;
+			return;				/* the statement runs with this snapshot (and this set) */
+		}
+		RollbackAndReleaseCurrentSubTransaction();
+		MemoryContextSwitchTo(oldcontext);
+		CurrentResourceOwner = oldowner;
+		bbf_free_locked_set(saved);
+		BbfUnpinSnapshot(pin_level);
+		if (IsolationUsesXactSnapshot() || tries >= 1000)
 			ereport(ERROR,
 					(errcode(ERRCODE_T_R_SERIALIZATION_FAILURE),
 					 errmsg("could not serialize access due to concurrent update")));

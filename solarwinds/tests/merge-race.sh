@@ -34,4 +34,13 @@ one "CTE MERGE HOLDLOCK, A updated v" "UPDATE dbo.t SET v=v+1 WHERE id=1" "WITH 
 one "CTE UPDATE OUTPUT, A updated v" "UPDATE dbo.t SET v=v+1 WHERE id=1" "WITH c AS (SELECT id,v FROM dbo.t WHERE grp=1) UPDATE c SET v=v+100 OUTPUT deleted.v, inserted.v WHERE id=1;"
 one "composable MERGE into a CTE, A updated v" "UPDATE dbo.t SET v=v+1 WHERE id=1" "INSERT INTO dbo.p(id,v) SELECT x.id, x.v FROM (WITH c AS (SELECT id,v,grp FROM dbo.t WHERE grp=1) MERGE c USING (VALUES(1,100),(9,900)) s(id,v) ON c.id=s.id WHEN MATCHED THEN UPDATE SET v=c.v+s.v WHEN NOT MATCHED THEN INSERT(id,v,grp) VALUES(s.id,s.v,1) OUTPUT inserted.id, inserted.v) AS x(id,v) WHERE x.id>1;"
 one "UPDATE of a CTE, OUTPUT INTO, A updated v" "UPDATE dbo.t SET v=v+1 WHERE id=1" "DECLARE @o TABLE(id int, v int); WITH c AS (SELECT id,v FROM dbo.t WHERE grp=1) UPDATE c SET v=v+100 OUTPUT inserted.id, inserted.v INTO @o WHERE id=1; INSERT dbo.p SELECT id+100, v FROM @o;"
+# a foreign key is checked with what is committed when the check runs: session A adds a child row while B waits for the parent
+fk() { # name, B's statement
+$S -Q "SET NOCOUNT ON; DROP TABLE IF EXISTS dbo.chi; DROP TABLE IF EXISTS dbo.par; CREATE TABLE dbo.par(id int PRIMARY KEY, v int); CREATE TABLE dbo.chi(id int, pid int REFERENCES dbo.par(id)); INSERT dbo.par VALUES(1,0),(2,0)"
+$S -Q "SET NOCOUNT ON; BEGIN TRAN; INSERT dbo.chi VALUES(1,1); DECLARE @i int=0, @e datetime2=DATEADD(ms,2500,SYSDATETIME()); WHILE SYSDATETIME()<@e SET @i=@i+1; COMMIT" & sleep 1
+echo "$1: B: $($S -t 20 -Q "SET NOCOUNT ON; BEGIN TRY $2 SELECT 'rows', @@ROWCOUNT END TRY BEGIN CATCH SELECT 'error', ERROR_NUMBER() END CATCH" 2>&1 | grep -v '^$' | cut -c1-150 | tr '\n' ';')"; wait
+echo "   parents|children without a parent: $($S -Q "SET NOCOUNT ON; SELECT (SELECT COUNT(*) FROM dbo.par), (SELECT COUNT(*) FROM dbo.chi c WHERE NOT EXISTS (SELECT 1 FROM dbo.par p WHERE p.id=c.pid))" | grep -v '^$')"; }
+fk "CTE DELETE of a parent, A added a child" "WITH c AS (SELECT id FROM dbo.par WHERE id=1) DELETE c;"
+fk "CTE DELETE TOP of a parent, A added a child" "WITH c AS (SELECT TOP (1) id FROM dbo.par ORDER BY id) DELETE c;"
+fk "MERGE into a CTE deletes a parent, A added a child" "WITH c AS (SELECT id FROM dbo.par) MERGE c USING (VALUES(1)) s(id) ON c.id=s.id WHEN MATCHED THEN DELETE;"
 $S -Q "DROP DATABASE mrace" >/dev/null

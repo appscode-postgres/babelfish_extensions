@@ -5292,6 +5292,15 @@ CREATE OR REPLACE FUNCTION sys.pltsql_assign_var(dno INT, val ANYELEMENT)
 RETURNS ANYELEMENT
 AS 'babelfishpg_tsql', 'pltsql_assign_var' LANGUAGE C PARALLEL UNSAFE;
 
+/* The ctids that the lock step of the statement locked: see bbf_locked_tids in pltsql_utils.c */
+CREATE OR REPLACE FUNCTION sys.bbf_locked_tids()
+RETURNS tid[]
+AS 'babelfishpg_tsql', 'bbf_locked_tids' LANGUAGE C STABLE PARALLEL UNSAFE;
+
+CREATE OR REPLACE FUNCTION sys.bbf_tid_locked(tid)
+RETURNS bool
+AS 'babelfishpg_tsql', 'bbf_tid_locked' LANGUAGE C VOLATILE STRICT PARALLEL UNSAFE;
+
 /* Guards of the UPDATE, DELETE and MERGE of a common table expression: see bbf_tid_current in pltsql_utils.c */
 CREATE OR REPLACE FUNCTION sys.bbf_tid_current(tid, tid)
 RETURNS boolean

@@ -6,6 +6,7 @@
 #include "catalog/pg_namespace.h"
 #include "catalog/pg_proc.h"
 #include "catalog/pg_type.h"
+#include "utils/array.h"
 #include "catalog/pg_trigger.h"
 #include "catalog/pg_constraint.h"
 #include "funcapi.h"
@@ -3400,6 +3401,49 @@ bbf_waitfor_bad_time(PG_FUNCTION_ARGS)
  */
 PG_FUNCTION_INFO_V1(bbf_tid_current);
 PG_FUNCTION_INFO_V1(bbf_merge_source_only);
+PG_FUNCTION_INFO_V1(bbf_locked_tids);
+PG_FUNCTION_INFO_V1(bbf_tid_locked);
+
+BbfLockedSet *bbf_locked_set = NULL;
+
+/*
+ * The rows that the lock step locked for the statement that runs now, as an
+ * array of ctids (NULL outside of such a statement). The statement is limited
+ * to them, so that a row set that a scan order decides (TOP without ORDER BY)
+ * is the one that was locked.
+ */
+Datum
+bbf_locked_tids(PG_FUNCTION_ARGS)
+{
+	ArrayType  *arr;
+	Datum	   *elems;
+	int			i;
+
+	if (bbf_locked_set == NULL)
+		PG_RETURN_NULL();
+	elems = (Datum *) palloc((bbf_locked_set->n > 0 ? bbf_locked_set->n : 1) * sizeof(Datum));
+	for (i = 0; i < bbf_locked_set->n; i++)
+		elems[i] = PointerGetDatum(&bbf_locked_set->tids[i]);
+	arr = construct_array(elems, bbf_locked_set->n, TIDOID, sizeof(ItemPointerData), false, TYPALIGN_SHORT);
+	PG_RETURN_ARRAYTYPE_P(arr);
+}
+
+static int
+bbf_locked_tid_cmp(const void *a, const void *b)
+{
+	return ItemPointerCompare((ItemPointer) a, (ItemPointer) b);
+}
+
+/* Is the row one of those? For a condition that is tested for each row: the set is sorted. */
+Datum
+bbf_tid_locked(PG_FUNCTION_ARGS)
+{
+	ItemPointer tid = (ItemPointer) PG_GETARG_POINTER(0);
+
+	if (bbf_locked_set == NULL)
+		elog(ERROR, "no rows were locked for the statement");
+	PG_RETURN_BOOL(bsearch(tid, bbf_locked_set->tids, bbf_locked_set->n, sizeof(ItemPointerData), bbf_locked_tid_cmp) != NULL);
+}
 
 Datum
 bbf_tid_current(PG_FUNCTION_ARGS)
