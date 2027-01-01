@@ -1340,6 +1340,7 @@ tsql_UpdateStmt: opt_with_clause UPDATE opt_top_clause relation_expr_opt_alias
 				{
 					UpdateStmt *n = makeNode(UpdateStmt);
 					SelectLimit *top_stmt = (SelectLimit *)$3;
+					tsql_mark_table_hints($4, $5);
 					n->withClause = $1;
 					n->limitCount = top_stmt->limitCount;
 					tsql_check_top_percent_support(top_stmt, "UPDATE", @3, yyscanner);
@@ -1359,6 +1360,7 @@ tsql_UpdateStmt: opt_with_clause UPDATE opt_top_clause relation_expr_opt_alias
 				where_or_current_clause
 					{
 						UpdateStmt *n = makeNode(UpdateStmt);
+						tsql_mark_table_hints($4, $5);
 						n->relation = $4;
 						n->targetList = $7;
 						/*
@@ -1385,6 +1387,7 @@ tsql_UpdateStmt: opt_with_clause UPDATE opt_top_clause relation_expr_opt_alias
 				from_clause
 				where_or_current_clause
 					{
+						tsql_mark_table_hints($4, $5);
 						$$ = tsql_update_output_into_cte_transformation($1, $3, $4, $7, ((ReturningClause *) $8)->exprs, $10, 
 																	$11, $12, $13, yyscanner);
 					}
@@ -1396,6 +1399,7 @@ tsql_UpdateStmt: opt_with_clause UPDATE opt_top_clause relation_expr_opt_alias
 				from_clause
 				where_or_current_clause
 					{
+						tsql_mark_table_hints($4, $5);
 						$$ = tsql_update_output_into_cte_transformation($1, $3, $4, $7, ((ReturningClause *) $8)->exprs, $10, 
 																	NIL, $11, $12, yyscanner);
 					}
@@ -1728,21 +1732,25 @@ tsql_pivot_expr: TSQL_PIVOT '(' func_name '(' columnref ')' FOR columnref IN_P '
 
 table_ref:	relation_expr tsql_table_hint_expr
 				{
+					tsql_mark_table_hints($1, $2);
 					$$ = (Node *) $1;
 				}
 			| relation_expr alias_clause tsql_table_hint_expr
 				{
+					tsql_mark_table_hints($1, $3);
 					$1->alias = $2;
 					$$ = (Node *) $1;
 				}
 			| relation_expr tsql_table_hint_expr alias_clause
 				{
+					tsql_mark_table_hints($1, $2);
 					$1->alias = $3;
 					$$ = (Node *) $1;
 				}
 			| relation_expr opt_alias_clause tablesample_clause tsql_table_hint_expr
 				{
 					RangeTableSample *n = (RangeTableSample *) $3;
+					tsql_mark_table_hints($1, $4);
 					$1->alias = $2;
 					/* relation_expr goes inside the RangeTableSample node */
 					n->relation = (Node *) $1;
@@ -3813,6 +3821,7 @@ tsql_DeleteStmt: opt_with_clause DELETE_P opt_top_clause opt_from relation_expr_
 				{
 					DeleteStmt *n = makeNode(DeleteStmt);
 					SelectLimit *top_stmt = (SelectLimit *)$3;
+					tsql_mark_table_hints($5, $6);
 					n->limitCount = top_stmt->limitCount;
 					tsql_check_top_percent_support(top_stmt, "DELETE", @3, yyscanner);
 					n->relation = $5;
@@ -3828,6 +3837,7 @@ tsql_DeleteStmt: opt_with_clause DELETE_P opt_top_clause opt_from relation_expr_
 				{
 					DeleteStmt *n = makeNode(DeleteStmt);
 					SelectLimit *top_stmt = (SelectLimit *)$3;
+					tsql_mark_table_hints($5, $6);
 					n->relation = $5;
 					n->limitCount = top_stmt->limitCount;
 					tsql_check_top_percent_support(top_stmt, "DELETE", @3, yyscanner);
@@ -3842,12 +3852,14 @@ tsql_DeleteStmt: opt_with_clause DELETE_P opt_top_clause opt_from relation_expr_
 			tsql_opt_table_hint_expr tsql_output_clause INTO insert_target tsql_output_into_target_columns from_clause
 			where_or_current_clause
 				{
+					tsql_mark_table_hints($5, $6);
 					$$ = tsql_delete_output_into_cte_transformation($1, $3, $5, ((ReturningClause *) $7)->exprs, $9, $10, $11, $12, yyscanner);
 				}
 			/* Without OUTPUT target column list */
 			| opt_with_clause DELETE_P opt_top_clause opt_from relation_expr_opt_alias
 			tsql_opt_table_hint_expr tsql_output_clause INTO insert_target from_clause where_or_current_clause
 				{
+					tsql_mark_table_hints($5, $6);
 					$$ = tsql_delete_output_into_cte_transformation($1, $3, $5, ((ReturningClause *) $7)->exprs, $9, NIL, $10, $11, yyscanner);
 				}
 			;
@@ -3968,7 +3980,7 @@ tsql_opt_table_hint_expr:
 tsql_table_hint_expr:
 			WITH_paren '(' tsql_table_hint_list ')'          { $$ = $3; }
 			| WITH_paren TSQL_HINT_START_BRACKET tsql_table_hint_list ')'       { $$ = $3; }
-			| TSQL_HINT_START_BRACKET tsql_table_hint_kw_no_with ')' { $$ = list_make1($2); }
+			| TSQL_HINT_START_BRACKET tsql_table_hint_kw_no_with ')' { $$ = list_make1(makeString($2)); }
 		;
 
 tsql_table_hint_list:
@@ -3987,8 +3999,9 @@ tsql_table_hint_list:
 		;
 
 /*
- * NOTE: T-SQL Table hint is ignored now.
- * To be simple, just using plain string and list here instead of pretty hint strcuture.
+ * The T-SQL parser (tsqlIface.cpp) checks the hints, drops those that have no
+ * effect here and passes the others on as one identifier, WITH (bbf_h<bits>):
+ * see tsql_mark_table_hints. Anything else in the list is ignored.
  */
 tsql_table_hint:
 			IDENT
@@ -3997,7 +4010,7 @@ tsql_table_hint:
 				}
 			| tsql_table_hint_kw_no_with
 				{
-					$$ = (Node* ) $1;
+					$$ = (Node* ) makeString($1);
 				}
 			| INDEX '(' columnList ')'
 				{

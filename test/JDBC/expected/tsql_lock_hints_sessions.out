@@ -1,0 +1,300 @@
+-- tsql
+-- Locking hints, two sessions: the first one holds a lock, the second one meets it.
+CREATE LOGIN lhs_login WITH PASSWORD = '12345678'
+GO
+CREATE DATABASE lhs_db
+GO
+USE lhs_db
+GO
+CREATE USER lhs_login FOR LOGIN lhs_login
+GO
+CREATE TABLE lhs_q (id int PRIMARY KEY, st int NOT NULL, v varchar(20))
+INSERT lhs_q VALUES (1, 0, 'a'), (2, 0, 'b'), (3, 0, 'c')
+CREATE TABLE lhs_ro (id int PRIMARY KEY)
+INSERT lhs_ro VALUES (1), (2)
+GRANT SELECT, INSERT, UPDATE, DELETE ON lhs_q TO lhs_login
+GRANT SELECT ON lhs_ro TO lhs_login
+GO
+~~ROW COUNT: 3~~
+
+~~ROW COUNT: 2~~
+
+BEGIN TRAN
+SELECT TOP (1) id FROM lhs_q WITH (UPDLOCK, READPAST, ROWLOCK) WHERE st = 0 ORDER BY id
+GO
+~~START~~
+int
+1
+~~END~~
+
+
+-- tsql user=lhs_login password=12345678 database=lhs_db
+SET LOCK_TIMEOUT 200
+GO
+-- the row is passed over by all that want to lock it, and is there for readers
+BEGIN TRAN
+SELECT TOP (1) id FROM lhs_q WITH (UPDLOCK, READPAST) WHERE st = 0 ORDER BY id
+SELECT COUNT(*) FROM lhs_q WITH (UPDLOCK, READPAST)
+SELECT COUNT(*) FROM lhs_q WITH (READPAST)
+SELECT COUNT(*) FROM lhs_q
+ROLLBACK
+GO
+~~START~~
+int
+2
+~~END~~
+
+~~START~~
+int
+2
+~~END~~
+
+~~START~~
+int
+3
+~~END~~
+
+~~START~~
+int
+3
+~~END~~
+
+BEGIN TRAN
+DELETE TOP (1) FROM lhs_q WITH (READPAST) OUTPUT deleted.id
+ROLLBACK
+GO
+~~START~~
+int
+2
+~~END~~
+
+BEGIN TRAN
+UPDATE lhs_q WITH (READPAST) SET st = 1
+SELECT @@ROWCOUNT
+ROLLBACK
+GO
+~~ROW COUNT: 2~~
+
+~~START~~
+int
+2
+~~END~~
+
+BEGIN TRAN
+;WITH c AS (SELECT TOP (1) * FROM lhs_q WITH (UPDLOCK, READPAST) WHERE st = 0 ORDER BY id) UPDATE c SET st = 2 OUTPUT inserted.id
+;WITH c AS (SELECT TOP (1) * FROM lhs_q WITH (UPDLOCK, READPAST) WHERE st = 0 ORDER BY id) DELETE c OUTPUT deleted.id
+ROLLBACK
+GO
+~~START~~
+int
+2
+~~END~~
+
+~~START~~
+int
+3
+~~END~~
+
+-- error 1222, which leaves the transaction alone
+SELECT id FROM lhs_q WITH (UPDLOCK) WHERE id = 1
+GO
+~~START~~
+int
+~~ERROR (Code: 1222)~~
+
+~~ERROR (Message: canceling statement due to lock timeout)~~
+
+BEGIN TRAN
+BEGIN TRY
+    UPDATE lhs_q WITH (NOWAIT) SET st = 3 WHERE id = 1
+END TRY
+BEGIN CATCH
+    SELECT ERROR_NUMBER(), @@TRANCOUNT, XACT_STATE()
+END CATCH
+ROLLBACK
+GO
+~~START~~
+int#!#int#!#smallint
+1222#!#1#!#1
+~~END~~
+
+SET LOCK_TIMEOUT -1
+GO
+SELECT id FROM lhs_q WITH (UPDLOCK, NOWAIT) WHERE id = 1
+GO
+~~START~~
+int
+~~ERROR (Code: 1222)~~
+
+~~ERROR (Message: could not obtain lock on row in relation "lhs_q")~~
+
+SELECT id FROM lhs_q WITH (TABLOCKX, NOWAIT)
+GO
+~~ERROR (Code: 1222)~~
+
+~~ERROR (Message: could not obtain lock on relation "lhs_q")~~
+
+-- SELECT is all that a lock needs
+BEGIN TRAN
+SELECT id FROM lhs_ro WITH (XLOCK) WHERE id = 1
+GO
+~~START~~
+int
+1
+~~END~~
+
+
+-- tsql
+ROLLBACK
+GO
+USE lhs_db
+GO
+SELECT id FROM lhs_ro WITH (READPAST) ORDER BY id
+SELECT id FROM lhs_ro WITH (UPDLOCK, READPAST) ORDER BY id
+GO
+~~START~~
+int
+2
+~~END~~
+
+~~START~~
+int
+2
+~~END~~
+
+
+-- HOLDLOCK: a key that is not there yet
+BEGIN TRAN
+SELECT id FROM lhs_q WITH (UPDLOCK, HOLDLOCK) WHERE id = 10
+GO
+~~START~~
+int
+~~END~~
+
+
+-- tsql user=lhs_login password=12345678 database=lhs_db
+ROLLBACK
+GO
+SET LOCK_TIMEOUT 200
+GO
+SELECT id FROM lhs_q WITH (UPDLOCK, HOLDLOCK) WHERE id = 11
+SELECT id FROM lhs_q WITH (UPDLOCK, HOLDLOCK) WHERE id = 1
+SELECT id FROM lhs_q WITH (UPDLOCK, HOLDLOCK) WHERE id = 10
+GO
+~~START~~
+int
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+~~ERROR (Code: 1222)~~
+
+~~ERROR (Message: canceling statement due to lock timeout)~~
+
+UPDATE lhs_q WITH (SERIALIZABLE) SET st = 1 WHERE id = 10
+GO
+~~ERROR (Code: 1222)~~
+
+~~ERROR (Message: canceling statement due to lock timeout)~~
+
+
+-- tsql
+COMMIT
+GO
+-- the whole table
+BEGIN TRAN
+SELECT id FROM lhs_q WITH (TABLOCK, HOLDLOCK) WHERE id = 1
+GO
+~~START~~
+int
+1
+~~END~~
+
+
+-- tsql user=lhs_login password=12345678 database=lhs_db
+SELECT id FROM lhs_q WHERE id = 1
+SELECT id FROM lhs_q WITH (TABLOCK, HOLDLOCK) WHERE id = 1
+SELECT id FROM lhs_q WITH (UPDLOCK) WHERE id = 1
+GO
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+~~ERROR (Code: 1222)~~
+
+~~ERROR (Message: canceling statement due to lock timeout)~~
+
+INSERT lhs_q VALUES (4, 0, 'd')
+GO
+~~ERROR (Code: 1222)~~
+
+~~ERROR (Message: canceling statement due to lock timeout)~~
+
+
+-- tsql
+ROLLBACK
+GO
+BEGIN TRAN
+UPDATE lhs_q WITH (TABLOCK) SET st = st WHERE id = 1
+GO
+~~ROW COUNT: 1~~
+
+
+-- tsql user=lhs_login password=12345678 database=lhs_db
+UPDATE lhs_q SET st = st WHERE id = 2
+GO
+~~ERROR (Code: 1222)~~
+
+~~ERROR (Message: canceling statement due to lock timeout)~~
+
+SELECT id FROM lhs_q WITH (UPDLOCK, READPAST) WHERE id = 2
+GO
+~~ERROR (Code: 1222)~~
+
+~~ERROR (Message: canceling statement due to lock timeout)~~
+
+
+-- tsql
+ROLLBACK
+GO
+-- TABLOCK on a SELECT alone keeps no lock
+BEGIN TRAN
+SELECT id FROM lhs_q WITH (TABLOCK) WHERE id = 1
+GO
+~~START~~
+int
+1
+~~END~~
+
+
+-- tsql user=lhs_login password=12345678 database=lhs_db
+UPDATE lhs_q SET st = st
+SELECT @@ROWCOUNT
+GO
+~~ROW COUNT: 3~~
+
+~~START~~
+int
+3
+~~END~~
+
+-- terminate-tsql-conn user=lhs_login password=12345678 database=lhs_db
+
+-- tsql
+ROLLBACK
+GO
+USE master
+GO
+DROP DATABASE lhs_db
+GO
+DROP LOGIN lhs_login
+GO

@@ -84,6 +84,7 @@ static Node *tsql_update_delete_stmt_with_join(Node *n, List *from_clause, Node 
 											   core_yyscan_t yyscanner);
 static Node *tsql_attach_composable_ctes(Node *insert);
 static List *tsql_composable_ctes = NIL;
+static void tsql_mark_table_hints(RangeVar *relation, List *hints);
 static void tsql_update_delete_stmt_from_clause_alias(RangeVar *relation, List *from_clause);
 static Node *tsql_insert_output_into_cte_transformation(WithClause *opt_with_clause, Node *opt_top_clause, RangeVar *insert_target,
 														List *insert_column_list, List *tsql_output_clause, RangeVar *output_target, List *tsql_output_into_target_columns,

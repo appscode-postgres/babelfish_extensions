@@ -286,6 +286,13 @@ P0001#!#%s#!#Conversion failed when converting date and/or time from character s
 42601#!#A MERGE statement must be terminated by a semi-colon (;).#!##!#10713
 22023#!#Percent values must be between 0 and 100.#!##!#1031
 22023#!#A TOP or FETCH clause contains an invalid value.#!##!#1014
+55P03#!#canceling statement due to lock timeout#!##!#1222
+55P03#!#could not obtain lock on row in relation "%s"#!##!#1222
+55P03#!#could not obtain lock on relation "%s"#!##!#1222
+0A000#!#You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.#!##!#650
+42601#!#Conflicting locking hints specified.#!##!#1047
+42601#!#The NOLOCK and READUNCOMMITTED lock hints are not allowed for target tables of INSERT, UPDATE, DELETE or MERGE statements.#!##!#1065
+42601#!#The READPAST lock hint is only allowed on target tables of UPDATE and DELETE and on tables specified in an explicit FROM clause.#!##!#4102
 42601#!#A nested INSERT, UPDATE, DELETE, or MERGE statement is not allowed in a SELECT statement that is not the immediate source of rows for an INSERT statement.#!##!#10729
 0A000#!#The target table of the INSERT statement cannot have any enabled triggers if the statement contains a nested INSERT, UPDATE, DELETE, or MERGE statement.#!##!#355
 42601#!#A nested INSERT, UPDATE, DELETE, or MERGE statement is not allowed on either side of a JOIN or APPLY operator.#!##!#10727

@@ -1,0 +1,481 @@
+-- Locking hints, one session: which hints go together, and that they change the result of no statement.
+CREATE TABLE lh_q (id int PRIMARY KEY, st int NOT NULL, v varchar(20))
+INSERT lh_q VALUES (1, 0, 'a'), (2, 0, 'b'), (3, 1, 'c'), (4, 0, 'd')
+CREATE TABLE lh_h (id int, st int)
+INSERT lh_h SELECT id, st FROM lh_q
+GO
+~~ROW COUNT: 4~~
+
+~~ROW COUNT: 4~~
+
+
+-- error 1047
+SELECT id FROM lh_q WITH (NOLOCK, UPDLOCK)
+GO
+~~ERROR (Code: 1047)~~
+
+~~ERROR (Message: Conflicting locking hints specified.)~~
+
+SELECT id FROM lh_q WITH (READCOMMITTED, HOLDLOCK)
+GO
+~~ERROR (Code: 1047)~~
+
+~~ERROR (Message: Conflicting locking hints specified.)~~
+
+SELECT id FROM lh_q WITH (ROWLOCK, TABLOCK)
+GO
+~~ERROR (Code: 1047)~~
+
+~~ERROR (Message: Conflicting locking hints specified.)~~
+
+SELECT id FROM lh_q WITH (UPDLOCK, XLOCK)
+GO
+~~ERROR (Code: 1047)~~
+
+~~ERROR (Message: Conflicting locking hints specified.)~~
+
+CREATE PROCEDURE lh_p0 AS SELECT id FROM lh_q WITH (NOLOCK, XLOCK)
+GO
+~~ERROR (Code: 1047)~~
+
+~~ERROR (Message: Conflicting locking hints specified.)~~
+
+-- error 650
+SELECT id FROM lh_q WITH (READPAST, HOLDLOCK)
+GO
+~~ERROR (Code: 650)~~
+
+~~ERROR (Message: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.)~~
+
+SELECT id FROM lh_q WITH (READPAST, NOLOCK)
+GO
+~~ERROR (Code: 650)~~
+
+~~ERROR (Message: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.)~~
+
+SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED
+GO
+SELECT id FROM lh_q WITH (UPDLOCK, READPAST) WHERE id = 1
+GO
+~~ERROR (Code: 650)~~
+
+~~ERROR (Message: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.)~~
+
+SELECT id FROM lh_q WITH (READPAST, READCOMMITTED) WHERE id = 1
+DELETE TOP (1) FROM lh_h WITH (READPAST) WHERE id = 77
+GO
+~~START~~
+int
+1
+~~END~~
+
+SET TRANSACTION ISOLATION LEVEL READ COMMITTED
+GO
+-- error 1065 and 4102
+UPDATE lh_q WITH (NOLOCK) SET st = 1
+GO
+~~ERROR (Code: 1065)~~
+
+~~ERROR (Message: The NOLOCK and READUNCOMMITTED lock hints are not allowed for target tables of INSERT, UPDATE, DELETE or MERGE statements.)~~
+
+DELETE lh_q WITH (READUNCOMMITTED)
+GO
+~~ERROR (Code: 1065)~~
+
+~~ERROR (Message: The NOLOCK and READUNCOMMITTED lock hints are not allowed for target tables of INSERT, UPDATE, DELETE or MERGE statements.)~~
+
+MERGE lh_q WITH (NOLOCK) AS t USING (SELECT 1 id) s ON t.id = s.id WHEN MATCHED THEN DELETE;
+GO
+~~ERROR (Code: 1065)~~
+
+~~ERROR (Message: The NOLOCK and READUNCOMMITTED lock hints are not allowed for target tables of INSERT, UPDATE, DELETE or MERGE statements.)~~
+
+INSERT lh_q WITH (READPAST) VALUES (9, 9, 'x')
+GO
+~~ERROR (Code: 4102)~~
+
+~~ERROR (Message: The READPAST lock hint is only allowed on target tables of UPDATE and DELETE and on tables specified in an explicit FROM clause.)~~
+
+
+-- allowed
+SELECT id FROM lh_q WITH (UPDLOCK, TABLOCK) WHERE id = 1
+SELECT id FROM lh_q WITH (UPDLOCK, UPDLOCK, ROWLOCK, NOWAIT) WHERE id = 1
+SELECT id FROM lh_q WITH (READPAST, REPEATABLEREAD) WHERE id = 1
+SELECT id FROM lh_q WITH (READPAST, TABLOCKX) WHERE id = 1
+SELECT id FROM lh_q (UPDLOCK) WHERE id = 1
+SELECT x.id FROM lh_q AS x WITH (XLOCK, ROWLOCK, HOLDLOCK) WHERE x.id = 1
+GO
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+
+-- what cannot be locked in PostgreSQL
+SELECT DISTINCT st FROM lh_q WITH (UPDLOCK) ORDER BY st
+SELECT st, COUNT(*) FROM lh_q WITH (UPDLOCK, READPAST) GROUP BY st ORDER BY st
+SELECT COUNT(*), MAX(id) FROM lh_q WITH (UPDLOCK, HOLDLOCK) WHERE st = 0
+SELECT id, ROW_NUMBER() OVER (ORDER BY id DESC) FROM lh_q WITH (XLOCK, READPAST) ORDER BY id
+SELECT id FROM lh_q WITH (UPDLOCK) UNION SELECT id + 10 FROM lh_h WITH (UPDLOCK) ORDER BY id
+SELECT a.id, b.id FROM lh_q a WITH (UPDLOCK) LEFT JOIN lh_h b WITH (UPDLOCK) ON b.id = a.id + 1 ORDER BY a.id
+SELECT * FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY id DESC) rn FROM lh_q WITH (UPDLOCK, READPAST) WHERE st = 0) x WHERE rn <= 2 ORDER BY rn
+SELECT * FROM (SELECT id, st FROM lh_q WITH (UPDLOCK, READPAST)) s PIVOT (COUNT(id) FOR st IN ([0], [1])) p
+SELECT TOP 50 PERCENT id FROM lh_q WITH (UPDLOCK, READPAST) ORDER BY id
+GO
+~~START~~
+int
+0
+1
+~~END~~
+
+~~START~~
+int#!#int
+0#!#3
+1#!#1
+~~END~~
+
+~~START~~
+int#!#int
+3#!#4
+~~END~~
+
+~~START~~
+int#!#bigint
+1#!#4
+2#!#3
+3#!#2
+4#!#1
+~~END~~
+
+~~START~~
+int
+1
+2
+3
+4
+11
+12
+13
+14
+~~END~~
+
+~~START~~
+int#!#int
+1#!#2
+2#!#3
+3#!#4
+4#!#<NULL>
+~~END~~
+
+~~START~~
+int#!#bigint
+4#!#1
+2#!#2
+~~END~~
+
+~~START~~
+int#!#int
+3#!#1
+~~END~~
+
+~~START~~
+int
+1
+2
+~~END~~
+
+DECLARE c CURSOR LOCAL SCROLL STATIC FOR SELECT id FROM lh_q WITH (UPDLOCK) ORDER BY id
+DECLARE @i int
+OPEN c
+FETCH LAST FROM c INTO @i
+SELECT @i
+CLOSE c
+DEALLOCATE c
+GO
+~~START~~
+int
+4
+~~END~~
+
+
+-- variables
+DECLARE @id int, @s varchar(50) = ''
+SELECT TOP (1) @id = id FROM lh_q WITH (UPDLOCK, READPAST, ROWLOCK) WHERE st = 0 ORDER BY id DESC
+SELECT @id, @@ROWCOUNT
+SELECT @s = @s + v FROM lh_q WITH (UPDLOCK) ORDER BY id
+SELECT @s, @@ROWCOUNT
+SELECT @id = id FROM lh_q WITH (UPDLOCK) WHERE id = 99
+SELECT @id, @@ROWCOUNT
+GO
+~~START~~
+int#!#int
+4#!#1
+~~END~~
+
+~~START~~
+varchar#!#int
+abcd#!#4
+~~END~~
+
+~~START~~
+int#!#int
+4#!#0
+~~END~~
+
+
+-- modules keep their text and their hints
+CREATE VIEW lh_v AS SELECT id, st, v FROM lh_q WITH (UPDLOCK, READPAST) WHERE st = 0
+GO
+CREATE PROCEDURE lh_p @st int AS
+BEGIN
+    DECLARE @id int
+    SELECT TOP (1) @id = id FROM lh_q WITH (UPDLOCK, READPAST) WHERE st = @st ORDER BY id
+    UPDATE lh_q SET st = 9 WHERE id = @id
+    SELECT @id
+END
+GO
+CREATE FUNCTION lh_f (@st int) RETURNS TABLE AS RETURN (SELECT id FROM lh_q WITH (UPDLOCK) WHERE st = @st)
+GO
+CREATE FUNCTION lh_fs (@st int) RETURNS int AS BEGIN RETURN (SELECT MAX(id) FROM lh_q WITH (UPDLOCK, READPAST) WHERE st = @st) END
+GO
+SELECT definition FROM sys.sql_modules WHERE object_id = OBJECT_ID('lh_p')
+SELECT id FROM lh_v ORDER BY id
+SELECT id FROM lh_v WITH (XLOCK) ORDER BY id
+SELECT id FROM lh_f(0) ORDER BY id
+SELECT dbo.lh_fs(0)
+BEGIN TRAN
+EXEC lh_p 0
+EXEC lh_p 0
+ROLLBACK
+GO
+~~START~~
+nvarchar
+CREATE PROCEDURE lh_p @st int AS<newline>BEGIN<newline>    DECLARE @id int<newline>    SELECT TOP (1) @id = id FROM lh_q WITH (UPDLOCK, READPAST) WHERE st = @st ORDER BY id<newline>    UPDATE lh_q SET st = 9 WHERE id = @id<newline>    SELECT @id<newline>END<newline>
+~~END~~
+
+~~START~~
+int
+1
+2
+4
+~~END~~
+
+~~START~~
+int
+1
+2
+4
+~~END~~
+
+~~START~~
+int
+1
+2
+4
+~~END~~
+
+~~START~~
+int
+4
+~~END~~
+
+~~ROW COUNT: 1~~
+
+~~START~~
+int
+1
+~~END~~
+
+~~ROW COUNT: 1~~
+
+~~START~~
+int
+2
+~~END~~
+
+
+-- a queue
+BEGIN TRAN
+UPDATE TOP (1) lh_q WITH (UPDLOCK, READPAST, ROWLOCK) SET st = 5 OUTPUT inserted.id, deleted.st WHERE id = 1
+SELECT @@ROWCOUNT
+DELETE TOP (1) FROM lh_q WITH (ROWLOCK, READPAST) OUTPUT deleted.* WHERE id = 2
+SELECT @@ROWCOUNT
+;WITH c AS (SELECT TOP (1) * FROM lh_q WITH (UPDLOCK, READPAST) WHERE st < 2 ORDER BY id) UPDATE c SET st = 6 OUTPUT inserted.id
+SELECT @@ROWCOUNT
+;WITH c AS (SELECT TOP (1) * FROM lh_q WITH (ROWLOCK, READPAST) ORDER BY id DESC) DELETE c OUTPUT deleted.id
+SELECT @@ROWCOUNT
+;WITH c AS (SELECT *, ROW_NUMBER() OVER (ORDER BY id DESC) rn FROM lh_q WITH (UPDLOCK, READPAST)) UPDATE c SET st = 7 OUTPUT inserted.id WHERE rn = 1
+DECLARE @o TABLE (id int)
+UPDATE lh_q WITH (READPAST) SET st = 8 OUTPUT inserted.id INTO @o
+SELECT * FROM @o ORDER BY id
+DELETE lh_q WHERE id IN (SELECT TOP (1) id FROM lh_q WITH (UPDLOCK, READPAST) ORDER BY id)
+SELECT * FROM lh_q ORDER BY id
+ROLLBACK
+GO
+~~START~~
+int#!#int
+1#!#0
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+int#!#int#!#varchar
+2#!#0#!#b
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+int
+3
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+int
+4
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+int
+3
+~~END~~
+
+~~ROW COUNT: 2~~
+
+~~START~~
+int
+1
+3
+~~END~~
+
+~~ROW COUNT: 1~~
+
+~~START~~
+int#!#int#!#varchar
+3#!#8#!#c
+~~END~~
+
+
+-- insert or update
+BEGIN TRAN
+IF NOT EXISTS (SELECT 1 FROM lh_q WITH (UPDLOCK, HOLDLOCK) WHERE id = 10) INSERT lh_q VALUES (10, 0, 'x')
+UPDATE lh_q WITH (UPDLOCK, SERIALIZABLE) SET v = 'y' WHERE id = 11
+IF @@ROWCOUNT = 0 INSERT lh_q VALUES (11, 0, 'y')
+INSERT lh_q SELECT 12, 0, 'z' WHERE NOT EXISTS (SELECT * FROM lh_q WITH (XLOCK, HOLDLOCK) WHERE id = 12)
+UPDATE lh_q WITH (TABLOCK) SET v = 'w' WHERE id = 12
+SELECT id, v FROM lh_q WHERE id > 9 ORDER BY id
+ROLLBACK
+GO
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~ROW COUNT: 1~~
+
+~~START~~
+int#!#varchar
+10#!#x
+11#!#y
+12#!#w
+~~END~~
+
+
+-- a hint on an index is gone from a procedure, the others stay
+CREATE PROCEDURE lh_px AS
+    SELECT COUNT(*) FROM lh_q WITH (INDEX(lh_no_index), READPAST, NOWAIT)
+GO
+CREATE PROCEDURE lh_py AS
+    SELECT COUNT(*) FROM lh_q q WITH (READPAST, INDEX = lh_no_index)
+    UPDATE lh_q WITH (INDEX(lh_no_index)) SET id = id WHERE 1 = 0
+GO
+CREATE PROCEDURE lh_pz AS
+    SELECT COUNT(*) FROM lh_q WITH (UPDLOCK, INDEX(lh_no_index), NOLOCK)
+GO
+~~ERROR (Code: 1047)~~
+
+~~ERROR (Message: Conflicting locking hints specified.)~~
+
+EXEC lh_px
+EXEC lh_py
+GO
+~~START~~
+int
+4
+~~END~~
+
+~~START~~
+int
+4
+~~END~~
+
+EXEC lh_pz
+GO
+~~ERROR (Code: 2812)~~
+
+~~ERROR (Message: procedure lh_pz() does not exist)~~
+
+DROP PROCEDURE lh_px, lh_py
+DROP PROCEDURE IF EXISTS lh_pz
+GO
+
+-- not for direct use
+SELECT sys.bbf_row_free(OBJECT_ID('lh_q'), NULL)
+GO
+~~START~~
+bit
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: bbf_row_free cannot be called directly)~~
+
+
+DROP FUNCTION lh_f
+DROP FUNCTION lh_fs
+DROP PROCEDURE lh_p
+DROP VIEW lh_v
+DROP TABLE lh_q
+DROP TABLE lh_h
+GO

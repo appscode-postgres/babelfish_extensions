@@ -2588,3 +2588,24 @@ tsql_attach_composable_ctes(Node *insert)
 	}
 	return insert;
 }
+
+/*
+ * Keep the table hints of a table in its RangeVar until the statement is
+ * analyzed, where table_hints.c turns them into a condition of the WHERE
+ * clause. relpersistence is the one field of a RangeVar that is copied with it
+ * and says nothing about a table that is only referenced: the values used here
+ * have the top bit set, and no real one has.
+ */
+static void
+tsql_mark_table_hints(RangeVar *relation, List *hints)
+{
+	ListCell   *lc;
+
+	foreach(lc, hints)
+	{
+		Node	   *n = (Node *) lfirst(lc);
+
+		if (IsA(n, String) && strncmp(strVal(n), "bbf_h", 5) == 0)
+			relation->relpersistence = (char) (0x80 | (atoi(strVal(n) + 5) & 0x7f));
+	}
+}

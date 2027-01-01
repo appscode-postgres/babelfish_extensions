@@ -92,6 +92,7 @@
 #include "backend_parser/scanner.h"
 #include "hooks.h"
 #include "pltsql.h"
+#include "table_hints.h"
 #include "update_set.h"
 #include "pltsql_permissions.h"
 #include "pl_explain.h"
@@ -1505,6 +1506,9 @@ pltsql_ExecutorStart(QueryDesc *queryDesc, int eflags)
 
 		replace_params_in_plan_tree(queryDesc->plannedstmt->planTree, &context);
 	}
+
+	/* table hints: the locks to take before the snapshot of the statement */
+	bbf_hints_executor_start(queryDesc, ef);
 
 	if (prev_ExecutorStart)
 		prev_ExecutorStart(queryDesc, ef);
@@ -5322,6 +5326,7 @@ pltsql_planner_hook(Query *parse, const char *query_string, int cursorOptions, P
 {
 	PlannedStmt *plan;
 	PLtsql_execstate *estate = NULL;
+	List	   *hint_items = bbf_hints_plan(parse, query_string, cursorOptions, boundParams);
 
 	if (IS_TDS_CLIENT() && !InSecurityRestrictedOperation())
 		update_rte_perms_info_walker((Node *) parse, NULL);
@@ -5336,6 +5341,7 @@ pltsql_planner_hook(Query *parse, const char *query_string, int cursorOptions, P
 		plan = prev_planner_hook(parse, query_string, cursorOptions, boundParams);
 	else
 		plan = standard_planner(parse, query_string, cursorOptions, boundParams);
+	bbf_hints_finish(plan, hint_items);
 	if (pltsql_explain_analyze)
 	{
 		INSTR_TIME_SET_CURRENT(estate->planning_end);
@@ -5592,6 +5598,7 @@ pltsql_set_target_table_alternative(ParseState *pstate, Node *stmt, CmdType comm
 					break;
 
 				target = pltsql_get_target_table(relation, delete_stmt->usingClause);
+				bbf_hints_dml(relation, target, delete_stmt->usingClause, &delete_stmt->whereClause);
 
 				break;
 			}
@@ -5607,6 +5614,7 @@ pltsql_set_target_table_alternative(ParseState *pstate, Node *stmt, CmdType comm
 					break;
 
 				target = pltsql_get_target_table(relation, update_stmt->fromClause);
+				bbf_hints_dml(relation, target, update_stmt->fromClause, &update_stmt->whereClause);
 
 				/*
 				 * Special handling when target table contains a rowversion
@@ -5793,6 +5801,10 @@ transform_pivot_clause(ParseState *pstate, SelectStmt *stmt)
 	new_pivot_aliaslist = NIL;
 	src_sql_groupbylist = NIL;
 	src_sql_sortbylist = NIL;
+
+	/* the query becomes the argument of a function that only reads */
+	bbf_hints_read_only((Node *) stmt->srcSql);
+	bbf_hints_read_only((Node *) stmt->withClause);
 
 	with_clause = copyObject(stmt->withClause);
 	pivot_src_sql =  makeNode(SelectStmt);
@@ -6021,6 +6033,7 @@ static void
 transform_tsql_select_statement(ParseState *pstate, SelectStmt *stmt)
 {
 	transform_percent_clause(pstate, stmt);
+	bbf_hints_select(stmt);
 	transform_unpivot_clause(pstate, stmt);
 }
 
@@ -6087,7 +6100,10 @@ transform_percent_clause(ParseState *pstate, SelectStmt *stmt)
     totalCountSelectStmt->limitCount = NULL;
     totalCountSelectStmt->limitOffset = NULL;
     totalCountSelectStmt->sortClause = NIL;
-    
+
+	/* the count reads the rows, and does not lock them */
+	bbf_hints_readpast_only(totalCountSelectStmt);
+
     /* 
     * Since group by with (count(*) in targetList) doesn't return single record 
     * Hence We will rewrite the totalCountSelectStmt query as - 

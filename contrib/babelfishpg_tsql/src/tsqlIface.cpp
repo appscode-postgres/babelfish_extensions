@@ -38,6 +38,7 @@ extern "C" {
 #if 0
 #include "tsqlNodes.h"
 #else
+#include "table_hints.h"
 #include "pltsql.h"
 #include "pltsql-2.h"
 #include "pl_explain.h"
@@ -172,7 +173,21 @@ static bool post_process_alter_table(TSqlParser::Alter_tableContext *ctx, PLtsql
 static bool post_process_create_index(TSqlParser::Create_indexContext *ctx, PLtsql_stmt_execsql *stmt, TSqlParser::Ddl_statementContext *baseCtx);
 static bool post_process_create_database(TSqlParser::Create_databaseContext *ctx, PLtsql_stmt_execsql *stmt, TSqlParser::Ddl_statementContext *baseCtx);
 static bool post_process_create_type(TSqlParser::Create_typeContext *ctx, PLtsql_stmt_execsql *stmt, TSqlParser::Ddl_statementContext *baseCtx);
-static void post_process_table_source(TSqlParser::Table_source_itemContext *ctx, PLtsql_expr *expr, ParserRuleContext *baseCtx, List *column_name = NULL, bool is_freetext_predicate = false);
+static void post_process_table_source(TSqlParser::Table_source_itemContext *ctx, PLtsql_expr *expr, ParserRuleContext *baseCtx, List *column_name = NULL, bool is_freetext_predicate = false, bool keep_hints = true);
+
+/* what the table is that a table hint is given for */
+typedef enum
+{
+	HINTS_SOURCE,				/* a table that is read */
+	HINTS_CHANGED,				/* the target of an UPDATE or DELETE */
+	HINTS_INSERT,				/* the target of an INSERT */
+	HINTS_MERGE					/* the target of a MERGE */
+} HintsOf;
+static bool hints_in_module_body = false;
+static int table_hint_bits(TSqlParser::With_table_hintsContext *w, HintsOf of);
+static void pass_table_hints(TSqlParser::With_table_hintsContext *w, int bits);
+static void set_table_lock(ParserRuleContext *dml, PLtsql_stmt_execsql *stmt);
+static std::vector<TSqlParser::With_table_hintsContext *> hints_of_item(TSqlParser::Table_source_itemContext *item);
 static TSqlParser::Table_source_itemContext *target_item(TSqlParser::Ddl_objectContext *ddl, TSqlParser::Table_sourcesContext *from);
 static bool merge_cte_is_target(TSqlParser::With_expressionContext *we, TSqlParser::Ddl_objectContext *ddl);
 static std::string merge_id_text(TSqlParser::IdContext *id);
@@ -1475,7 +1490,14 @@ public:
 	PLtsql_expr_query_mutator *mutator;
 	bool in_create_or_alter_view = false;
 public:
-	tsqlSelectStatementMutator() = default;
+	tsqlSelectStatementMutator() { hints_in_module_body = false; }
+	~tsqlSelectStatementMutator() { hints_in_module_body = false; }
+
+	/* the body of a procedure, function or trigger comes back to this parser as it is stored: see pass_table_hints */
+	void enterCreate_or_alter_procedure(TSqlParser::Create_or_alter_procedureContext *ctx) override { hints_in_module_body = true; }
+	void enterCreate_or_alter_function(TSqlParser::Create_or_alter_functionContext *ctx) override { hints_in_module_body = true; }
+	void enterCreate_or_alter_trigger(TSqlParser::Create_or_alter_triggerContext *ctx) override { hints_in_module_body = true; }
+
 	/* Corner case check. If a view is created on a temporary table, we should throw an exception.
 	 * Here we are setting up flags for later check.
 	 */ 
@@ -2032,6 +2054,15 @@ public:
 		}
 
 		process_execsql_remove_unsupported_tokens(ctx, statementMutator.get());
+
+		if (ctx->insert_statement())
+			set_table_lock(ctx->insert_statement(), stmt);
+		else if (ctx->update_statement())
+			set_table_lock(ctx->update_statement(), stmt);
+		else if (ctx->delete_statement())
+			set_table_lock(ctx->delete_statement(), stmt);
+		else if (ctx->merge_statement())
+			set_table_lock(ctx->merge_statement(), stmt);
 
 		cte_target_is_tabvar = false;
 		if (ctx->merge_statement())
@@ -7912,6 +7943,7 @@ struct MergeCteLeaf
 	std::string qual;			/* how to qualify a column of it in text written here */
 	std::string name_text;		/* its name, without the qualifiers, in SQL text */
 	TSqlParser::Full_object_nameContext *obj;	/* null for a table variable */
+	TSqlParser::Table_source_itemContext *item;	/* the table in the FROM clause */
 	bool		is_cte;
 };
 
@@ -8061,6 +8093,7 @@ merge_cte_leaves(TSqlParser::Table_source_itemContext *item, MergeCteModel &m, s
 	auto fo = item->full_object_name();
 
 	leaf.obj = fo;
+	leaf.item = item;
 	if (fo)
 	{
 		leaf.name_lc = merge_id_lc(fo->object_name);
@@ -8808,7 +8841,7 @@ merge_cte_limit_kind(MergeCteTarget &ct)
  * rendered: the limit belongs to the statement only.
  */
 static void
-merge_cte_limit_base(MergeCteTarget &ct, ParserRuleContext *baseCtx)
+merge_cte_limit_base(MergeCteTarget &ct, ParserRuleContext *baseCtx, bool direct = false)
 {
 	for (size_t i = 0; i < ct.base.path.size(); i++)
 	{
@@ -8818,7 +8851,19 @@ merge_cte_limit_base(MergeCteTarget &ct, ParserRuleContext *baseCtx)
 
 		if (i + 1 == ct.base.path.size())
 			cond = m->leaves[ct.base.path[i].second].qual + ".ctid = ANY (sys.bbf_locked_tids())";
-		if (qs->where)
+		/*
+		 * READPAST in a CTE that joins: the other tables are read again, and
+		 * the WHERE clause is still needed to choose the rows of them. TOP (n)
+		 * PERCENT has done its work, and is not to be taken of the rest.
+		 */
+		if (direct && qs->top && qs->top->top_percent())
+			merge_replace(qs->top->getStart()->getStartIndex(), qs->top->getStop()->getStopIndex(), qs->top->getStart(), " ");
+		if (direct && qs->where && m->leaves.size() > 1)
+		{
+			merge_replace_tok(qs->WHERE(), "WHERE (");
+			merge_insert_at(qs->where->getStop()->getStopIndex() + 1, ")" + (cond.empty() ? cond : " AND " + cond), baseCtx);
+		}
+		else if (qs->where)
 		{
 			merge_replace_tok(qs->WHERE(), "WHERE ((");
 			merge_insert_at(qs->where->getStop()->getStopIndex() + 1, ") OR 1=1)" + (cond.empty() ? cond : " AND " + cond), baseCtx);
@@ -9053,6 +9098,37 @@ process_execsql_cte_dml(ParserRuleContext *dml, PLtsql_stmt_execsql *stmt, Parse
 	std::string tref = "bbf_b";
 	std::string join = tref + ".ctid = " + ct->tq + ".bbf_ctid AND sys.bbf_tid_current(" + tref + ".ctid, " + ct->tq + ".bbf_ctid)";
 	MergeLimit	limit = merge_cte_limit_kind(*ct);
+
+	/* the hints of the table that is changed, which can be on each step of the way to it */
+	int			hint_bits = 0;
+
+	if (upd ? upd->with_table_hints() : del->with_table_hints())
+		hint_bits = table_hint_bits(upd ? upd->with_table_hints() : del->with_table_hints(), HINTS_CHANGED);
+	if (hints)
+		merge_replace(hints->getStart()->getStartIndex(), hints->getStop()->getStopIndex(), hints->getStart(), " ");
+	for (auto &hop : ct->base.path)
+		for (auto h : hints_of_item(hop.first->leaves[hop.second].item))
+		{
+			if (h->sample_clause())
+				continue;
+			hint_bits |= table_hint_bits(h, HINTS_SOURCE);
+			for (auto t : h->table_hint())
+				if (t->NOWAIT())
+					hint_bits |= BBF_HINT_NOWAIT;
+			pass_table_hints(h, 0);
+		}
+
+	/* READPAST and NOWAIT: the query that chooses the rows locks them */
+	bool		direct = !is_private && (hint_bits & (BBF_HINT_READPAST | BBF_HINT_NOWAIT)) != 0;
+	bool		has_rank = false;
+
+	if (direct)
+	{
+		for (auto &hop : ct->base.path)
+			if (hop.first->has_rank)
+				has_rank = true;
+		limit = has_rank ? MERGE_LIMIT_RANK : MERGE_LIMIT_BASE;
+	}
 	bool		is_volatile = false;	/* something the limit cannot make up for */
 	bool		order = merge_has_order_dependence(we) || merge_has_order_dependence(where);
 
@@ -9068,7 +9144,12 @@ process_execsql_cte_dml(ParserRuleContext *dml, PLtsql_stmt_execsql *stmt, Parse
 		stmt->lock_det = order;
 	}
 	stmt->lock_volatile = is_volatile;
-	stmt->lock_check_count = !is_volatile && !is_private;
+	if (direct)
+	{
+		is_volatile = false;
+		stmt->lock_volatile = false;
+	}
+	stmt->lock_check_count = !is_volatile && !is_private && !direct;
 
 	/* the WHERE clause has chosen the rows, see MergeLimit */
 	bool		where_done = !is_volatile && limit != MERGE_LIMIT_CHECK;
@@ -9088,6 +9169,21 @@ process_execsql_cte_dml(ParserRuleContext *dml, PLtsql_stmt_execsql *stmt, Parse
 
 	if (is_private)
 		return;
+
+	if (direct)
+	{
+		auto		saved = rewritten_query_fragment;
+		int			bits = (hint_bits & (BBF_HINT_READPAST | BBF_HINT_NOWAIT | BBF_HINT_HOLDLOCK)) | (upd ? BBF_HINT_UPDLOCK : BBF_HINT_XLOCK);
+
+		merge_insert_at(leaf.item->getStop()->getStopIndex() + 1, " WITH (bbf_h" + std::to_string(bits) + ") ", baseCtx);
+		stmt->lock_expr = makeTsqlExpr(merge_render_sql(we) + " SELECT bbf_ctid FROM " + ct->tq + (where ? " WHERE " + merge_render_sql(where) : std::string()), false);
+		stmt->count_expr = stmt->lock_expr;
+		stmt->lock_direct = true;
+		rewritten_query_fragment = saved;
+		if (limit == MERGE_LIMIT_BASE)
+			merge_cte_limit_base(*ct, baseCtx, true);
+		return;
+	}
 
 	/* the rows are locked first: see merge_cte_finish */
 	merge_set_lock(stmt, merge_render_sql(we), base,
@@ -9197,6 +9293,7 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 
 			if (wh->sample_clause())
 				throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "A TABLESAMPLE clause is not allowed on the target of a MERGE.", getLineAndPos(wh));
+			(void) table_hint_bits(wh, HINTS_MERGE);
 			for (auto h : wh->table_hint())
 				if (h->HOLDLOCK() || h->SERIALIZABLE())
 					stmt->is_merge_holdlock = true;
@@ -9215,7 +9312,7 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 		if (items.size() > 1)
 			throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "Incorrect syntax near ','. A MERGE statement takes exactly one table source in USING.", getLineAndPos(items[1]));
 		for (auto tctx : items)
-			post_process_table_source(tctx, sqlstmt, baseCtx);
+			post_process_table_source(tctx, sqlstmt, baseCtx, NULL, false, false);
 	}
 
 	/* before it is rewritten */
@@ -9648,6 +9745,126 @@ static bool check_freetext_predicate(TSqlParser::Search_conditionContext *ctx, L
    	 return false;
 }
 
+/*
+ * The hints of a table, as a set of BBF_HINT_...; those that change nothing in
+ * Babelfish (NOLOCK, ROWLOCK, INDEX ...) are not in it.
+ *
+ * TABLOCK alone is a shared lock that is gone when the statement ends, and a
+ * reader waits for nobody here, so that NOWAIT without UPDLOCK has nothing to
+ * do either.
+ */
+static int
+table_hint_bits(TSqlParser::With_table_hintsContext *w, HintsOf of)
+{
+	bool		readuncommitted = false, holdlock = false, readcommitted = false, repeatableread = false;
+	bool		rowlock = false, paglock = false, tablock = false, tablockx = false;
+	bool		updlock = false, xlock = false, readpast = false, nowait = false;
+	int			bits = 0;
+
+	if (!w || w->sample_clause())
+		return 0;
+	for (auto h : w->table_hint())
+	{
+		if (h->NOLOCK() || h->READUNCOMMITTED()) readuncommitted = true;
+		else if (h->HOLDLOCK() || h->SERIALIZABLE()) holdlock = true;
+		else if (h->READCOMMITTED() || h->READCOMMITTEDLOCK()) readcommitted = true;
+		else if (h->REPEATABLEREAD()) repeatableread = true;
+		else if (h->ROWLOCK()) rowlock = true;
+		else if (h->PAGLOCK()) paglock = true;
+		else if (h->TABLOCK()) tablock = true;
+		else if (h->TABLOCKX()) tablockx = true;
+		else if (h->UPDLOCK()) updlock = true;
+		else if (h->XLOCK()) xlock = true;
+		else if (h->READPAST()) readpast = true;
+		else if (h->NOWAIT()) nowait = true;
+	}
+
+	if (readuncommitted && of != HINTS_SOURCE)
+		throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "The NOLOCK and READUNCOMMITTED lock hints are not allowed for target tables of INSERT, UPDATE, DELETE or MERGE statements.", getLineAndPos(w));
+	if (readpast && of == HINTS_INSERT)
+		throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "The READPAST lock hint is only allowed on target tables of UPDATE and DELETE and on tables specified in an explicit FROM clause.", getLineAndPos(w));
+	if (readuncommitted + holdlock + readcommitted + repeatableread > 1 ||
+		rowlock + paglock + tablock + tablockx > 1 ||
+		(updlock && xlock) ||
+		(readuncommitted && (updlock || xlock || rowlock || paglock || tablock || tablockx)))
+		throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "Conflicting locking hints specified.", getLineAndPos(w));
+	if (readpast && (readuncommitted || holdlock))
+		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.", getLineAndPos(w));
+
+	if (readpast)
+	{
+		bits |= BBF_HINT_READPAST;
+		if (readcommitted || repeatableread)
+			bits |= BBF_HINT_HOLDLOCK;	/* the isolation level of the session does not matter */
+	}
+	if (of == HINTS_SOURCE)
+	{
+		if (tablockx || (tablock && (updlock || xlock)))
+			bits |= BBF_HINT_TABLOCKX;
+		else if (tablock && holdlock)
+			bits |= BBF_HINT_TABLOCK;
+		else if (updlock || xlock)
+		{
+			bits |= updlock ? BBF_HINT_UPDLOCK : BBF_HINT_XLOCK;
+			if (holdlock)
+				bits |= BBF_HINT_HOLDLOCK;
+		}
+		if (nowait && (bits & ~(BBF_HINT_READPAST | BBF_HINT_HOLDLOCK)))
+			bits |= BBF_HINT_NOWAIT;
+	}
+	else
+	{
+		if (tablock || tablockx)
+			bits |= BBF_HINT_TABLOCKX;
+		if (holdlock)
+			bits |= BBF_HINT_HOLDLOCK;
+		if (nowait)
+			bits |= BBF_HINT_NOWAIT;
+	}
+	return bits;
+}
+
+/*
+ * Replace the hints by those that the backend parser has to know: see
+ * table_hints.c. Not in the body of a procedure that is being created. The
+ * hints are still needed there when the body is compiled, except for those on
+ * an index: they are in the comment for pg_hint_plan already, and would get
+ * into it once more.
+ */
+static void
+pass_table_hints(TSqlParser::With_table_hintsContext *w, int bits)
+{
+	if (hints_in_module_body)
+	{
+		std::string others;
+		bool		has_index = false;
+
+		for (auto h : w->table_hint())
+			if (h->INDEX())
+				has_index = true;
+			else
+				others += (others.empty() ? "" : ", ") + ::getFullText(h);
+		if (has_index)
+			merge_replace(w->getStart()->getStartIndex(), w->getStop()->getStopIndex(), w->getStart(),
+						  others.empty() ? std::string(" ") : " WITH (" + others + ") ");
+		return;
+	}
+	merge_replace(w->getStart()->getStartIndex(), w->getStop()->getStopIndex(), w->getStart(),
+				  bits ? " WITH (bbf_h" + std::to_string(bits) + ") " : std::string(" "));
+}
+
+/* all hints of a table in a FROM clause: they can be written in two places */
+static std::vector<TSqlParser::With_table_hintsContext *>
+hints_of_item(TSqlParser::Table_source_itemContext *item)
+{
+	std::vector<TSqlParser::With_table_hintsContext *> all = item->with_table_hints();
+
+	for (auto a : item->as_table_alias())
+		if (a->table_alias() && a->table_alias()->with_table_hints())
+			all.push_back(a->table_alias()->with_table_hints());
+	return all;
+}
+
 /* the table of a FROM clause that an UPDATE or DELETE names as its target, or null */
 static TSqlParser::Table_source_itemContext *
 find_target_item(std::vector<TSqlParser::Table_source_itemContext *> items, const std::string &name_lc, bool by_alias)
@@ -9691,10 +9908,86 @@ target_item(TSqlParser::Ddl_objectContext *ddl, TSqlParser::Table_sourcesContext
 	return item ? item : find_target_item(from->table_source_item(), name, false);
 }
 
-static void post_process_table_source(TSqlParser::Table_source_itemContext *ctx, PLtsql_expr *expr, ParserRuleContext *baseCtx, List *column_name, bool is_freetext_predicate)
+/*
+ * TABLOCK and TABLOCKX on the table that a statement changes: an exclusive lock
+ * on the table, as in SQL Server. It is taken by a statement of its own, before
+ * this one is even parsed: two sessions that both had the lock that goes with
+ * an UPDATE would wait for each other.
+ */
+static void
+set_table_lock(ParserRuleContext *dml, PLtsql_stmt_execsql *stmt)
+{
+	auto ins = dynamic_cast<TSqlParser::Insert_statementContext *>(dml);
+	auto upd = dynamic_cast<TSqlParser::Update_statementContext *>(dml);
+	auto del = dynamic_cast<TSqlParser::Delete_statementContext *>(dml);
+	auto mrg = dynamic_cast<TSqlParser::Merge_statementContext *>(dml);
+	TSqlParser::Ddl_objectContext *ddl = nullptr;
+	TSqlParser::Table_sourcesContext *from = nullptr;
+	TSqlParser::With_expressionContext *we = nullptr;
+	int			bits = 0;
+
+	if (ins)
+	{
+		ddl = ins->ddl_object();
+		we = ins->with_expression();
+		bits = table_hint_bits(ins->with_table_hints(), HINTS_INSERT);
+	}
+	else if (upd)
+	{
+		ddl = upd->ddl_object();
+		from = upd->table_sources();
+		we = upd->with_expression();
+		bits = table_hint_bits(upd->with_table_hints(), HINTS_CHANGED);
+	}
+	else if (del)
+	{
+		auto f = del->delete_statement_from();
+
+		ddl = f->ddl_object();
+		from = del->table_sources();
+		we = del->with_expression();
+		bits = table_hint_bits(del->with_table_hints(), HINTS_CHANGED);
+	}
+	else if (mrg)
+	{
+		ddl = mrg->ddl_object();
+		we = mrg->with_expression();
+		bits = table_hint_bits(mrg->with_table_hints(), HINTS_MERGE);
+	}
+	if (!ddl || !ddl->full_object_name())
+		return;
+
+	auto obj = ddl->full_object_name();
+	auto item = target_item(ddl, from);
+
+	if (item)
+	{
+		for (auto h : hints_of_item(item))
+			for (auto t : h->table_hint())
+				if (t->TABLOCK() || t->TABLOCKX())
+					bits |= BBF_HINT_TABLOCKX;
+		obj = item->full_object_name();
+	}
+	if (!(bits & BBF_HINT_TABLOCKX) || !obj)
+		return;
+
+	std::string name = merge_id_lc(obj->object_name);
+
+	/* a table of the session only, or not a table */
+	if (name.empty() || name[0] == '@' || (name[0] == '#' && name.substr(0, 2) != "##"))
+		return;
+	if (we && !obj->schema)
+		for (auto cte : we->ctes)
+			if (merge_id_lc(cte->expression_name) == name)
+				return;
+	stmt->tablock_expr = makeTsqlExpr("SELECT 1 FROM " + merge_render(obj) + " WITH (bbf_h" +
+									  std::to_string(bits & (BBF_HINT_TABLOCKX | BBF_HINT_NOWAIT)) + ") WHERE 1=0", false);
+}
+
+static void post_process_table_source(TSqlParser::Table_source_itemContext *ctx, PLtsql_expr *expr, ParserRuleContext *baseCtx, List *column_name, bool is_freetext_predicate, bool keep_hints)
 {
 	for (auto cctx : ctx->table_source_item())
-		post_process_table_source(cctx, expr, baseCtx, column_name, is_freetext_predicate);
+		post_process_table_source(cctx, expr, baseCtx, column_name, is_freetext_predicate, keep_hints);
 
 	std::string table_name = extractTableName(nullptr, ctx);
 
@@ -9702,7 +9995,14 @@ static void post_process_table_source(TSqlParser::Table_source_itemContext *ctx,
 	{
 		if (!wctx->sample_clause())
 			extractTableHints(wctx, table_name);
-		removeCtxStringFromQuery(expr, wctx, baseCtx);
+		if (wctx->sample_clause())
+			removeCtxStringFromQuery(expr, wctx, baseCtx);
+		else
+		{
+			int			bits = table_hint_bits(wctx, HINTS_SOURCE);
+
+			pass_table_hints(wctx, keep_hints ? bits : 0);
+		}
 	}
 
 	for (auto actx : ctx->as_table_alias())
@@ -9717,7 +10017,14 @@ static void post_process_table_source(TSqlParser::Table_source_itemContext *ctx,
 		{
 			if (!actx->table_alias()->with_table_hints()->sample_clause())
 				extractTableHints(actx->table_alias()->with_table_hints(), alias_name);
-			removeCtxStringFromQuery(expr, actx->table_alias()->with_table_hints(), baseCtx);
+			if (actx->table_alias()->with_table_hints()->sample_clause())
+				removeCtxStringFromQuery(expr, actx->table_alias()->with_table_hints(), baseCtx);
+			else
+			{
+				int			bits = table_hint_bits(actx->table_alias()->with_table_hints(), HINTS_SOURCE);
+
+				pass_table_hints(actx->table_alias()->with_table_hints(), keep_hints ? bits : 0);
+			}
 		}
 	}
 
@@ -9772,6 +10079,7 @@ void process_execsql_remove_unsupported_tokens(TSqlParser::Dml_statementContext 
 				std::string table_name = extractTableName(ictx->ddl_object(), nullptr);
 				extractTableHints(ictx->with_table_hints(), table_name);
 			}
+			(void) table_hint_bits(ictx->with_table_hints(), HINTS_INSERT);
 			removeCtxStringFromQuery(sqlstmt, ictx->with_table_hints(), exprMutator->ctx);
 		}
 		if (ictx->option_clause()) // query hints
@@ -9793,7 +10101,10 @@ void process_execsql_remove_unsupported_tokens(TSqlParser::Dml_statementContext 
 				std::string table_name = extractTableName(uctx->ddl_object(), nullptr);
 				extractTableHints(uctx->with_table_hints(), table_name);
 			}
-			removeCtxStringFromQuery(sqlstmt, uctx->with_table_hints(), exprMutator->ctx);
+			if (uctx->with_table_hints()->sample_clause())
+				removeCtxStringFromQuery(sqlstmt, uctx->with_table_hints(), exprMutator->ctx);
+			else
+				pass_table_hints(uctx->with_table_hints(), table_hint_bits(uctx->with_table_hints(), HINTS_CHANGED) & ~BBF_HINT_TABLOCKX);
 		}
 		if (uctx->option_clause()) // query hints
 		{
@@ -9816,7 +10127,11 @@ void process_execsql_remove_unsupported_tokens(TSqlParser::Dml_statementContext 
 				std::string table_name = ::getFullText(dctx->delete_statement_from()->table_alias()->id());
 				extractTableHints(dctx->delete_statement_from()->table_alias()->with_table_hints(), table_name);
 			}
-			removeCtxStringFromQuery(sqlstmt, dctx->delete_statement_from()->table_alias()->with_table_hints(), exprMutator->ctx);
+			if (dctx->delete_statement_from()->table_alias()->with_table_hints()->sample_clause())
+				removeCtxStringFromQuery(sqlstmt, dctx->delete_statement_from()->table_alias()->with_table_hints(), exprMutator->ctx);
+			else
+				pass_table_hints(dctx->delete_statement_from()->table_alias()->with_table_hints(),
+								 table_hint_bits(dctx->delete_statement_from()->table_alias()->with_table_hints(), HINTS_CHANGED) & ~BBF_HINT_TABLOCKX);
 		}
 		if (dctx->with_table_hints()) // table hints
 		{
@@ -9825,7 +10140,10 @@ void process_execsql_remove_unsupported_tokens(TSqlParser::Dml_statementContext 
 				std::string table_name = extractTableName(dctx->delete_statement_from()->ddl_object(), nullptr);
 				extractTableHints(dctx->with_table_hints(), table_name);
 			}
-			removeCtxStringFromQuery(sqlstmt, dctx->with_table_hints(), exprMutator->ctx);
+			if (dctx->with_table_hints()->sample_clause())
+				removeCtxStringFromQuery(sqlstmt, dctx->with_table_hints(), exprMutator->ctx);
+			else
+				pass_table_hints(dctx->with_table_hints(), table_hint_bits(dctx->with_table_hints(), HINTS_CHANGED) & ~BBF_HINT_TABLOCKX);
 		}
 		if (dctx->option_clause()) // query hints
 		{

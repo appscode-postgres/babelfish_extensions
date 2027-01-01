@@ -32,6 +32,7 @@ OBJS += src/procedures.o
 OBJS += src/cursor.o
 OBJS += src/applock.o
 OBJS += src/update_set.o
+OBJS += src/table_hints.o
 OBJS += src/pltsql_coerce.o
 OBJS += runtime/functions.o
 OBJS += src/err_handler.o

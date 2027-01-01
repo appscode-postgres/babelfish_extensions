@@ -1239,6 +1239,10 @@ typedef struct PLtsql_stmt_execsql
 								 * sys.bbf_locked_tids(); the statement is limited
 								 * to them, or NULL */
 	bool		lock_check_count;	/* the statement has to change as many rows as the lock step locked */
+	bool		lock_direct;	/* READPAST or NOWAIT: count_expr locks the rows that
+								 * it returns, and skips those that are locked */
+	PLtsql_expr *tablock_expr;	/* locks the whole table, before the statement is
+								 * parsed and takes a weaker lock on it, or NULL */
 	bool		lock_det;		/* the row set depends on the order a scan returns
 								 * rows in (TOP, and the statement cannot be
 								 * limited to the locked rows): scans do not

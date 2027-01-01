@@ -265,6 +265,13 @@ P0001 ERRCODE_RAISE_EXCEPTION	"%s"	SQL_ERROR_241	16	"Conversion failed when conv
 42601 ERRCODE_SYNTAX_ERROR "A MERGE statement must be terminated by a semi-colon (;)." SQL_ERROR_10713 15
 22023 ERRCODE_INVALID_PARAMETER_VALUE "Percent values must be between 0 and 100." SQL_ERROR_1031 15
 22023 ERRCODE_INVALID_PARAMETER_VALUE "A TOP or FETCH clause contains an invalid value." SQL_ERROR_1014 15
+55P03 ERRCODE_LOCK_NOT_AVAILABLE "canceling statement due to lock timeout" SQL_ERROR_1222 16
+55P03 ERRCODE_LOCK_NOT_AVAILABLE "could not obtain lock on row in relation \"%s\"" SQL_ERROR_1222 16
+55P03 ERRCODE_LOCK_NOT_AVAILABLE "could not obtain lock on relation \"%s\"" SQL_ERROR_1222 16
+0A000 ERRCODE_FEATURE_NOT_SUPPORTED "You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels." SQL_ERROR_650 16
+42601 ERRCODE_SYNTAX_ERROR "Conflicting locking hints specified." SQL_ERROR_1047 15
+42601 ERRCODE_SYNTAX_ERROR "The NOLOCK and READUNCOMMITTED lock hints are not allowed for target tables of INSERT, UPDATE, DELETE or MERGE statements." SQL_ERROR_1065 15
+42601 ERRCODE_SYNTAX_ERROR "The READPAST lock hint is only allowed on target tables of UPDATE and DELETE and on tables specified in an explicit FROM clause." SQL_ERROR_4102 15
 42601 ERRCODE_SYNTAX_ERROR "A nested INSERT, UPDATE, DELETE, or MERGE statement is not allowed in a SELECT statement that is not the immediate source of rows for an INSERT statement." SQL_ERROR_10729 15
 0A000 ERRCODE_FEATURE_NOT_SUPPORTED "The target table of the INSERT statement cannot have any enabled triggers if the statement contains a nested INSERT, UPDATE, DELETE, or MERGE statement." SQL_ERROR_355 16
 42601 ERRCODE_SYNTAX_ERROR "A nested INSERT, UPDATE, DELETE, or MERGE statement is not allowed on either side of a JOIN or APPLY operator." SQL_ERROR_10727 15

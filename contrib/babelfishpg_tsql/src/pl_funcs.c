@@ -769,6 +769,7 @@ free_execsql(PLtsql_stmt_execsql *stmt)
 	free_expr(stmt->lock_expr);
 	free_expr(stmt->count_expr);
 	free_expr(stmt->lock_set_expr);
+	free_expr(stmt->tablock_expr);
 }
 
 static void

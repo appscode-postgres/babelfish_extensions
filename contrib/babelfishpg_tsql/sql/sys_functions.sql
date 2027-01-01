@@ -5301,6 +5301,11 @@ CREATE OR REPLACE FUNCTION sys.bbf_tid_locked(tid)
 RETURNS bool
 AS 'babelfishpg_tsql', 'bbf_tid_locked' LANGUAGE C VOLATILE STRICT PARALLEL UNSAFE;
 
+/* Table hints that lock: see table_hints.c. bbf_table_hint marks the hints of a table in a parsed query, and is gone before the query is planned. */
+CREATE OR REPLACE FUNCTION sys.bbf_table_hint(pg_catalog.text, pg_catalog.int4)
+RETURNS boolean
+AS 'babelfishpg_tsql', 'bbf_table_hint' LANGUAGE C IMMUTABLE PARALLEL SAFE;
+
 CREATE OR REPLACE FUNCTION sys.bbf_set_value(anyelement)
 RETURNS anyelement
 AS 'babelfishpg_tsql', 'bbf_set_value' LANGUAGE C STABLE;
@@ -5312,6 +5317,10 @@ AS 'babelfishpg_tsql', 'bbf_variable_now' LANGUAGE C STABLE;
 CREATE OR REPLACE FUNCTION sys.bbf_assigned(VARIADIC "any")
 RETURNS boolean
 AS 'babelfishpg_tsql', 'bbf_assigned' LANGUAGE C VOLATILE;
+
+CREATE OR REPLACE FUNCTION sys.bbf_row_free(pg_catalog.oid, pg_catalog.tid)
+RETURNS boolean
+AS 'babelfishpg_tsql', 'bbf_row_free' LANGUAGE C STABLE PARALLEL SAFE COST 100;
 
 /* Guards of the UPDATE, DELETE and MERGE of a common table expression: see bbf_tid_current in pltsql_utils.c */
 CREATE OR REPLACE FUNCTION sys.bbf_tid_current(tid, tid)
@@ -5326,10 +5335,10 @@ AS 'babelfishpg_tsql', 'bbf_merge_source_only' LANGUAGE C VOLATILE PARALLEL UNSA
 CREATE OR REPLACE FUNCTION sys.bbf_merge_top_begin(bigint)
 RETURNS bigint
 AS 'babelfishpg_tsql', 'bbf_merge_top_begin' LANGUAGE C VOLATILE PARALLEL UNSAFE;
+
 CREATE OR REPLACE FUNCTION sys.bbf_merge_top_begin_percent(pg_catalog.float8, bigint)
 RETURNS bigint
 AS 'babelfishpg_tsql', 'bbf_merge_top_begin_percent' LANGUAGE C VOLATILE PARALLEL UNSAFE;
-
 
 CREATE OR REPLACE FUNCTION sys.bbf_merge_top_take(bigint)
 RETURNS boolean

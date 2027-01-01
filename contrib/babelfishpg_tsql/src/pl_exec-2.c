@@ -73,6 +73,7 @@ static int	exec_stmt_deallocate(PLtsql_execstate *estate, PLtsql_stmt_deallocate
 static int	exec_stmt_decl_cursor(PLtsql_execstate *estate, PLtsql_stmt_decl_cursor *stmt);
 static int	exec_run_dml_with_output(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt,
 									 Portal portal, PLtsql_expr *expr, CmdType cmd, ParamListInfo paramLI);
+static int	exec_lock_query(PLtsql_execstate *estate, PLtsql_expr *expr, ItemPointerData **tids);
 static void exec_lock_rows_first(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt);
 static void bbf_free_locked_set(BbfLockedSet *saved);
 static int	exec_merge_holdlock(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt,
@@ -962,6 +963,28 @@ exec_lock_rows_first(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt)
 	BbfLockedSet *saved = bbf_locked_set;
 	int			pin_level = BbfPinLevel();
 	int			tries;
+
+	/*
+	 * READPAST and NOWAIT: the query that chooses the rows locks them as well,
+	 * in the version that is current then, and passes over those it cannot
+	 * lock (or fails). Nothing is left to compare. The statement takes a
+	 * snapshot of its own after that, and sees the rows as they are now.
+	 */
+	if (stmt->lock_direct)
+	{
+		ItemPointerData *tids = NULL;
+		BbfLockedSet *set;
+		int			n = exec_lock_query(estate, stmt->count_expr, &tids);
+
+		set = (BbfLockedSet *) MemoryContextAllocZero(TopMemoryContext, sizeof(BbfLockedSet));
+		set->tids = (ItemPointerData *) MemoryContextAlloc(TopMemoryContext, (n > 0 ? n : 1) * sizeof(ItemPointerData));
+		set->n = n;
+		if (n > 0)
+			memcpy(set->tids, tids, n * sizeof(ItemPointerData));
+		bbf_locked_set = set;
+		pfree(tids);
+		return;
+	}
 
 	if (stmt->count_expr == NULL || stmt->lock_volatile || (IsolationUsesXactSnapshot() && !set_mode))
 	{

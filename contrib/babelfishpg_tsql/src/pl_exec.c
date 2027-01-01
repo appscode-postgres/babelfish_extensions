@@ -4941,6 +4941,10 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 			expr->plan = NULL;
 		}
 
+		/* TABLOCK: two sessions that had a weaker lock first would wait for each other */
+		if (stmt->tablock_expr != NULL && !pltsql_fmtonly && !pltsql_explain_only)
+			exec_lock_query(estate, stmt->tablock_expr, NULL);
+
 		if (expr->plan == NULL)
 		{
 			/*
