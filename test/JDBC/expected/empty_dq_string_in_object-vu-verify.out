@@ -266,7 +266,7 @@ select dbo.f5_empty_dq_string()
 go
 ~~START~~
 int
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "[")~~
 
@@ -527,20 +527,20 @@ int#!#varchar
 -- double-quoted identifier of length 0: invalid in T-SQL, should raise error
 create table "" (a int)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: zero-length delimited identifier at or near """")~~
 
 select * from ""
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: zero-length delimited identifier at or near """")~~
 
 -- execute immediate
 execute("")
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '""' at line 2 and character position 8)~~
 

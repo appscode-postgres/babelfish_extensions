@@ -180,7 +180,7 @@ GO
 
 CREATE NONCLUSTERED COLUMNSTORE INDEX u ON cs_cci (nope)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 207)~~
 
 ~~ERROR (Message: column "nope" does not exist)~~
 
@@ -194,7 +194,7 @@ GO
 
 CREATE CLUSTERED COLUMNSTORE INDEX u ON cs_nosuchtable
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "cs_nosuchtable" does not exist)~~
 
@@ -338,7 +338,7 @@ GO
 
 ALTER INDEX cci ON cs_nosuchtable REBUILD
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "cs_nosuchtable" does not exist)~~
 
@@ -458,7 +458,7 @@ GO
 
 CREATE TABLE cs_inbad (a int, INDEX i NONCLUSTERED COLUMNSTORE (nope))
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 207)~~
 
 ~~ERROR (Message: column "nope" does not exist)~~
 

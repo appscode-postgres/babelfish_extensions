@@ -157,49 +157,49 @@ GO
 -- CRANT  (error message will tell if mapping is correct )
 GRANT ALL ON db1.babel1454.t2 TO PUBLIC;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "db1_babel1454.t2" does not exist)~~
 
 
 GRANT ALL ON babel1454.t2 TO PUBLIC;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "db1_babel1454.t2" does not exist)~~
 
 
 GRANT ALL ON db1.babel1454.foo TO PUBLIC;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "db1_babel1454.foo" does not exist)~~
 
 
 GRANT ALL ON babel1454.foo TO PUBLIC;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "db1_babel1454.foo" does not exist)~~
 
 
 GRANT ALL ON db1.babel1454.foo TO PUBLIC;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "db1_babel1454.foo" does not exist)~~
 
 
 GRANT ALL ON babel1454.foo TO PUBLIC;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "db1_babel1454.foo" does not exist)~~
 
 
 GRANT ALL ON dummy_schema TO PUBLIC;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "dummy_schema" does not exist)~~
 
@@ -213,14 +213,14 @@ GO
 
 GRANT ALL ON babel1454.dummy_type TO PUBLIC;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "db1_babel1454.dummy_type" does not exist)~~
 
 
 GRANT ALL ON db1.babel1454.dummy_type TO PUBLIC;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "db1_babel1454.dummy_type" does not exist)~~
 

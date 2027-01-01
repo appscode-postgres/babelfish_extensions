@@ -2061,7 +2061,7 @@ TdsSendInfo(int number, int state, int class,
 
 void
 TdsSendError(int number, int state, int class,
-			 char *message, int lineNo)
+			 char *message, const char *procName, int lineNo)
 {
 	/*
 	 * If not already in RESPONSE mode, switch the TDS protocol to RESPONSE
@@ -2079,7 +2079,7 @@ TdsSendError(int number, int state, int class,
 		TdsSendInfoOrError(TDS_TOKEN_ERROR, number, state, class,
 						   message,
 						   "BABELFISH",
-						   "",
+						   procName ? (char *) procName : "",
 						   lineNo);
 	}
 	PG_CATCH();
@@ -2168,7 +2168,7 @@ TdsSendInfoOrError(int token, int number, int state, int class,
 	TdsPutbytes(&temp8, sizeof(temp8));
 	TdsPutbytes(serverNameUtf16.data, serverNameUtf16.len);
 
-	temp8 = procNameLen;
+	temp8 = procNameUtf16.len / 2;	/* in characters, not bytes */
 	TdsPutbytes(&temp8, sizeof(temp8));
 	TdsPutbytes(procNameUtf16.data, procNameUtf16.len);
 

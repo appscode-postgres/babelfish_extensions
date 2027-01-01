@@ -98,9 +98,15 @@ numeric
 insert into t1 values (1234567890123456789);
 select * from t1;
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
+
+~~START~~
+numeric
+1
+123456789012345678
+~~END~~
 
 
 drop table t1;

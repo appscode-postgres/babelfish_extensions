@@ -99,7 +99,7 @@ INSERT INTO GEOSPATIALPOINTGEOM_dt (location) VALUES ( geometry::STGeomFromText(
 
 # Negative Test for STGeomFromText when cast is not provided
 INSERT INTO GEOSPATIALPOINTGEOM_dt (location) VALUES ( STGeomFromText('Point(47.65100 -22.34900 32.546000  54.56300)', 4326) );
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: function stgeomfromtext(unknown, integer) does not exist)~~
 
@@ -636,7 +636,7 @@ INSERT INTO GEOSPATIALPOINTGEOGR_dt (location) VALUES ( geography::STGeomFromTex
 
 # Negative Test for STGeomFromText when cast is not provided
 INSERT INTO GEOSPATIALPOINTGEOGR_dt (location) VALUES ( STGeomFromText('Point(47.65100 -22.34900 32.546000  54.56300)', 4326) );
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: function stgeomfromtext(unknown, integer) does not exist)~~
 
@@ -1233,73 +1233,73 @@ prepst#!#exec#!#GEOMETRY|-|location|-|POINT EMPTY:10000
 
 #Negative Test for STGeomFromText when SRID >= 10^6
 prepst#!#exec#!#GEOMETRY|-|location|-|Point(220.345 45.1234 NULL NULL):1000000
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 prepst#!#exec#!#GEOMETRY|-|location|-|Point(47.65100 -22.34900 100.5):1000043
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 prepst#!#exec#!#GEOMETRY|-|location|-|Point(-91.0 -35.0 NULL -10.5):1000004
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 prepst#!#exec#!#GEOMETRY|-|location|-|Point(47.65100 -22.34900 100.5 200.75):1000000
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 
 #Negative Test for STGeomFromText with SRID < 0
 prepst#!#exec#!#GEOMETRY|-|location|-|Point(220.345 45.1234 NULL NULL):-5
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 prepst#!#exec#!#GEOMETRY|-|location|-|Point(47.65100 -22.34900 100.5):-1
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 prepst#!#exec#!#GEOMETRY|-|location|-|Point(-91.0 -35.0 NULL -10.5):-6
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 prepst#!#exec#!#GEOMETRY|-|location|-|Point(47.65100 -22.34900 100.5 200.75):-2
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 
 #Negative Test for STGeomFromText when SRID is NULL
 prepst#!#exec#!#GEOMETRY|-|location|-|Point(220.345 45.1234 NULL NULL):<NULL>
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 prepst#!#exec#!#GEOMETRY|-|location|-|Point(47.65100 -22.34900 100.5):<NULL>
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 prepst#!#exec#!#GEOMETRY|-|location|-|Point(-91.0 -35.0 NULL -10.5):<NULL>
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 prepst#!#exec#!#GEOMETRY|-|location|-|Point(47.65100 -22.34900 100.5 200.75):<NULL>
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 
 #Negative Test for STGeomFromText when a coordinate is missing
 prepst#!#exec#!#GEOMETRY|-|location|-|Point(1.0 ):4326
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
@@ -1381,56 +1381,56 @@ prepst#!#exec#!#GEOGRAPHY|-|location|-|POINT EMPTY:7844
 
 #Negative Test for STGeomFromText with SRID is not valid
 prepst#!#exec#!#GEOGRAPHY|-|location|-|Point(220.345 45.1234 NULL NULL): 3542
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
 prepst#!#exec#!#GEOGRAPHY|-|location|-|Point(47.65100 -22.34900 100.5):-1
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
 prepst#!#exec#!#GEOGRAPHY|-|location|-|Point(-91.0 -35.0 NULL -10.5):10
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
 prepst#!#exec#!#GEOGRAPHY|-|location|-|Point(47.65100 -22.34900 100.5 200.75):5555
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
 prepst#!#exec#!#GEOGRAPHY|-|location|-|Point(220.345 45.1234 NULL NULL):1000000
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
 
 #Negative Test for STGeomFromText when SRID is NULL
 prepst#!#exec#!#GEOGRAPHY|-|location|-|Point(220.345 45.1234 NULL NULL):<NULL>
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
 prepst#!#exec#!#GEOGRAPHY|-|location|-|Point(47.65100 -22.34900 100.5):<NULL>
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
 prepst#!#exec#!#GEOGRAPHY|-|location|-|Point(-91.0 -35.0 NULL -10.5):<NULL>
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
 prepst#!#exec#!#GEOGRAPHY|-|location|-|Point(47.65100 -22.34900 100.5 200.75):<NULL>
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
 
 #Negative Test for STGeomFromText when a coordinate is missing
 prepst#!#exec#!#GEOGRAPHY|-|location|-|Point(1.0 ):4326
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 

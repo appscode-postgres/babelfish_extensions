@@ -1303,7 +1303,7 @@ PIVOT (
     FOR productName IN ('mac', 'iphone', 'ipad', 'charger')
 ) as p
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "'mac'")~~
 

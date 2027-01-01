@@ -138,7 +138,7 @@ datetime
 SELECT DATETIME2('9999-99-99');
 DROP PROCEDURE  wrongProcedure;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "9999-99-99")~~
 

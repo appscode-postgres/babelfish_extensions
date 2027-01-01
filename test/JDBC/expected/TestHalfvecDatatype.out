@@ -276,7 +276,7 @@ go
 
 SELECT CAST('[1,2,3]' as halfvec('a'));
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '(' at line 1 and character position 32)~~
 
@@ -297,7 +297,7 @@ go
 
 SELECT CAST('{"[1,2,3]"}' as halfvec(2)[]);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '[]' at line 1 and character position 39)~~
 
@@ -384,84 +384,84 @@ go
 
 SELECT CAST('[1,2,3]' as halfvec) < CAST('[1,2,3]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '<' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) < CAST('[1,2]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '<' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) <= CAST('[1,2,3]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '<' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) <= CAST('[1,2]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '<' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) = CAST('[1,2,3]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '=' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) = CAST('[1,2]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '=' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) != CAST('[1,2,3]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '!' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) != CAST('[1,2]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '!' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) >= CAST('[1,2,3]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '>' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) >= CAST('[1,2]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '>' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) > CAST('[1,2,3]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '>' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) > CAST('[1,2]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '>' at line 1 and character position 34)~~
 
@@ -1410,7 +1410,7 @@ go
 
 CREATE INDEX idx ON halfvec_table USING ivfflat (val halfvec_ip_ops) WITH (lists = 1) WITH (lists = 1);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'lists' at line 1 and character position 92)~~
 
@@ -1658,7 +1658,7 @@ CREATE TABLE document_embeddings (
 go
 CREATE INDEX document_embeddings_embedding_idx ON document_embeddings USING hnsw (embedding vector_l2_ops);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: operator class "vector_l2_ops" does not accept data type halfvec)~~
 
@@ -2036,7 +2036,7 @@ go
 
 SELECT CAST('[1,2,3]' as halfvec('a'));
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '(' at line 1 and character position 32)~~
 
@@ -2057,7 +2057,7 @@ go
 
 SELECT CAST('{"[1,2,3]"}' as halfvec(2)[]);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '[]' at line 1 and character position 39)~~
 
@@ -2144,84 +2144,84 @@ go
 
 SELECT CAST('[1,2,3]' as halfvec) < CAST('[1,2,3]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '<' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) < CAST('[1,2]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '<' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) <= CAST('[1,2,3]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '<' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) <= CAST('[1,2]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '<' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) = CAST('[1,2,3]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '=' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) = CAST('[1,2]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '=' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) != CAST('[1,2,3]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '!' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) != CAST('[1,2]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '!' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) >= CAST('[1,2,3]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '>' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) >= CAST('[1,2]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '>' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) > CAST('[1,2,3]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '>' at line 1 and character position 34)~~
 
 
 SELECT CAST('[1,2,3]' as halfvec) > CAST('[1,2]' as halfvec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '>' at line 1 and character position 34)~~
 
@@ -3170,7 +3170,7 @@ go
 
 CREATE INDEX idx ON halfvec_table USING ivfflat (val halfvec_ip_ops) WITH (lists = 1) WITH (lists = 1);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'lists' at line 1 and character position 92)~~
 
@@ -3418,7 +3418,7 @@ CREATE TABLE document_embeddings (
 go
 CREATE INDEX document_embeddings_embedding_idx ON document_embeddings USING hnsw (embedding vector_l2_ops);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: operator class "vector_l2_ops" does not accept data type halfvec)~~
 

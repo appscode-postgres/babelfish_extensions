@@ -2580,19 +2580,19 @@ dbo.tb_myschematest_mydb
 -- negative tests
 select count(*) from master.myschema.sysobjects
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "myschema.sysobjects" does not exist)~~
 
 select count(*) from tempdb.myschema.sysobjects
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "tempdb_myschema.sysobjects" does not exist)~~
 
 select count(*) from myschematest_mydb.myschema.sysobjects
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "myschematest_mydb_myschema.sysobjects" does not exist)~~
 
@@ -5082,19 +5082,19 @@ dbo.tb_myschematest_mydb
 -- negative tests
 select count(*) from master.myschema.sysobjects
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "master_myschema.sysobjects" does not exist)~~
 
 select count(*) from tempdb.myschema.sysobjects
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "myschema.sysobjects" does not exist)~~
 
 select count(*) from myschematest_mydb.myschema.sysobjects
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "myschematest_mydb_myschema.sysobjects" does not exist)~~
 
@@ -7702,19 +7702,19 @@ dbo.tb_myschematest_mydb
 -- negative tests
 select count(*) from master.myschema.sysobjects
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "master_myschema.sysobjects" does not exist)~~
 
 select count(*) from tempdb.myschema.sysobjects
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "tempdb_myschema.sysobjects" does not exist)~~
 
 select count(*) from myschematest_mydb.myschema.sysobjects
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "myschema.sysobjects" does not exist)~~
 

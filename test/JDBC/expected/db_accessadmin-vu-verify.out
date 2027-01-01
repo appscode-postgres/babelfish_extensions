@@ -256,7 +256,7 @@ GO
 -- NOT SUPPORTED CURRENTLY IN BABELFISH
 ALTER USER babel_5136_u1_new_name WITH PASSWORD = 'shouldfail'
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '<EOF>' at line 3 and character position 0)~~
 
@@ -376,7 +376,7 @@ GO
 
 ALTER ROLE db_accessadmin DROP MEMBER 'babel_5136_db_accessadmin_user'
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ''babel_5136_db_accessadmin_user'' at line 1 and character position 38)~~
 

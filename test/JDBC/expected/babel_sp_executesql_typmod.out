@@ -1019,13 +1019,13 @@ abc
 -- a number that does not fit is still an error
 DECLARE @a decimal(5,2); EXEC sp_executesql N'SELECT @a=123456', N'@a decimal(5,2) OUTPUT', @a OUTPUT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
 DECLARE @s varchar(3); EXEC sp_executesql N'SELECT @s', N'@s varchar(3)', 12345
 GO
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character varying(3))~~
 

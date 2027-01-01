@@ -528,7 +528,7 @@ WHERE CONTAINS((main_story,
                 tech_highlight,
                 community_event), '"coast protect*"')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "fts_char_prefix_t_cte2" does not exist)~~
 
@@ -939,7 +939,7 @@ WHERE CONTAINS((main_story,
                 tech_highlight,
                 community_event), @search_term)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "fts_char_prefix_t_cte2" does not exist)~~
 

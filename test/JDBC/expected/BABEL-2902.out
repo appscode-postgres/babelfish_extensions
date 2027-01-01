@@ -182,7 +182,7 @@ Babelfish T-SQL Batch Parsing Time: 119.253 ms
 --Invalid statements
 PRINT SELECT 1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'SELECT' at line 2 and character position 6)~~
 
@@ -397,7 +397,7 @@ USE babel_2902_testdb_1
 SELECT * FROM babel_2902_ma1 --table only exists in master db
 PRINT 10 -- shouldn't execute
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "babel_2902_ma1" does not exist)~~
 
@@ -461,7 +461,7 @@ USE babel_2902_testdb_2
 SELECT FROM WHERE
 USE babel_2902_testdb_3 --should not be reached
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'FROM' at line 5 and character position 7)~~
 
@@ -486,7 +486,7 @@ PRINT 'test'
 SELECT FROM WHERE
 USE babel_2902_testdb_3 --should not be reached
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'FROM' at line 8 and character position 7)~~
 
@@ -573,19 +573,19 @@ Babelfish T-SQL Batch Parsing Time: 11.956 ms
 -- invalid argument types --
 THROW 'a', 'test', 1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure throw(unknown, unknown, integer) does not exist)~~
 
 THROW 51000, 1, 1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure throw(integer, integer, integer) does not exist)~~
 
 THROW 51000, 1, 'test'
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure throw(integer, integer, unknown) does not exist)~~
 
@@ -804,7 +804,7 @@ Babelfish T-SQL Batch Parsing Time: 0.604 ms
 --Invalid statements
 PRINT SELECT 1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'SELECT' at line 2 and character position 6)~~
 
@@ -1019,7 +1019,7 @@ USE babel_2902_testdb_1
 SELECT * FROM babel_2902_ma1 --table only exists in master db
 PRINT 10 -- shouldn't execute
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "babel_2902_ma1" does not exist)~~
 
@@ -1083,7 +1083,7 @@ USE babel_2902_testdb_2
 SELECT FROM WHERE
 USE babel_2902_testdb_3 --should not be reached
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'FROM' at line 5 and character position 7)~~
 
@@ -1108,7 +1108,7 @@ PRINT 'test'
 SELECT FROM WHERE
 USE babel_2902_testdb_3 --should not be reached
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'FROM' at line 8 and character position 7)~~
 
@@ -1195,19 +1195,19 @@ Babelfish T-SQL Batch Parsing Time: 0.102 ms
 -- invalid argument types --
 THROW 'a', 'test', 1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure throw(unknown, unknown, integer) does not exist)~~
 
 THROW 51000, 1, 1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure throw(integer, integer, integer) does not exist)~~
 
 THROW 51000, 1, 'test'
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure throw(integer, integer, unknown) does not exist)~~
 

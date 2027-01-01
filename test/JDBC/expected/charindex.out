@@ -679,7 +679,7 @@ INSERT INTO charindex_computed_t2 (BinaryPattern, BinarySource) VALUES
 SELECT * FROM charindex_computed_t1;
 SELECT * FROM charindex_computed_t2;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "charindex_computed_t1" does not exist)~~
 

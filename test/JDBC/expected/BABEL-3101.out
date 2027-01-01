@@ -61,7 +61,7 @@ SELECT ISOWeek_3101('01-01-1790')
 GO
 ~~START~~
 tinyint
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 4121)~~
 
 ~~ERROR (Message: function dbo.isoweek("varchar") does not exist)~~
 

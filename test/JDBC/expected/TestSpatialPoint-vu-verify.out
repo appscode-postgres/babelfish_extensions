@@ -232,7 +232,7 @@ float
 
 SELECT location.Lat from SPATIALPOINTGEOM_dt ORDER BY location.STX;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: column notation .lat applied to type geometry, which is not a composite type)~~
 
@@ -2646,7 +2646,7 @@ float
 
 SELECT location.STY from SPATIALPOINTGEOG_dt ORDER BY location.Lat;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: column notation .sty applied to type geography, which is not a composite type)~~
 
@@ -2744,7 +2744,7 @@ float#!#float
 
 geoginTest 'POINT(1 200)'
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: Latitude values must be between -90 and 90 degrees)~~
 

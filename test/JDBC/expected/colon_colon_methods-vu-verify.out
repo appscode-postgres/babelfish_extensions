@@ -65,14 +65,14 @@ geometry
 
 select (geography)::STGeomFromText('POINT (1 2)', 4326)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ':' at line 1 and character position 18)~~
 
 
 select (geometry)::STGeomFromText('POINT (1 2)', 0)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ':' at line 1 and character position 17)~~
 
@@ -417,14 +417,14 @@ sql_variant
 
 select "geography"::STGeomFromText('POINT (1 2)', 4326)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ':' at line 1 and character position 18)~~
 
 
 select "geometry"::STGeomFromText('POINT (1 2)', 0)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ':' at line 1 and character position 17)~~
 
@@ -458,14 +458,14 @@ geometry#!#geography#!#nvarchar
 
 EXEC babel_5987_colon_colon_dep_proc2
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure babel_5987_colon_colon_dep_proc2() does not exist)~~
 
 
 EXEC babel_5987_colon_colon_dep_proc3
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure babel_5987_colon_colon_dep_proc3() does not exist)~~
 
@@ -496,14 +496,14 @@ POINT(1 2)
 
 SELECT babel_5987_colon_colon_dep_func_4()
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 195)~~
 
 ~~ERROR (Message: function babel_5987_colon_colon_dep_func_4() does not exist)~~
 
 
 SELECT babel_5987_colon_colon_dep_func_5()
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 195)~~
 
 ~~ERROR (Message: function babel_5987_colon_colon_dep_func_5() does not exist)~~
 
@@ -518,14 +518,14 @@ geometry#!#geography#!#nvarchar
 
 SELECT * FROM babel_5987_colon_colon_dep_view2
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "babel_5987_colon_colon_dep_view2" does not exist)~~
 
 
 SELECT * FROM babel_5987_colon_colon_dep_view3
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "babel_5987_colon_colon_dep_view3" does not exist)~~
 

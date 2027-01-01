@@ -141,11 +141,9 @@ varchar
 DECLARE @xml XML = '<root><child>Hello & World</child></root>';
 SELECT @xml.value('(//child)[1]', 'varchar(100)');
 GO
-~~START~~
-varchar
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: could not parse XML document)~~
+~~ERROR (Message: XML parsing: line 1: xmlParseEntityRef: no name)~~
 
 
 -- Test with an XML document containing CDATA sections
@@ -361,11 +359,9 @@ varchar
 DECLARE @xml XML = '<root>Hello&#0;World</root>';
 SELECT @xml.value('(/root)[1]', 'varchar(100)');
 GO
-~~START~~
-varchar
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: could not parse XML document)~~
+~~ERROR (Message: XML parsing: line 1: xmlParseCharRef: invalid xmlChar value 0)~~
 
 
 -- Test with XML documents containing XML Digital Signatures
@@ -752,7 +748,7 @@ SELECT @xml.value('(/artists/artist/@id)[1]', 'smalldatetime');
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "1")~~
 
@@ -762,7 +758,7 @@ SELECT @xml.value('(/artists/artist/@id)[1]', 'date');
 GO
 ~~START~~
 date
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type date: "1")~~
 
@@ -772,7 +768,7 @@ SELECT @xml.value('(/artists/artist/@id)[1]', 'time');
 GO
 ~~START~~
 time
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type time: "1")~~
 
@@ -890,7 +886,7 @@ SELECT @xml.value('(/artists/artist/@id)[1]', 'uniqueidentifier');
 GO
 ~~START~~
 uniqueidentifier
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8169)~~
 
 ~~ERROR (Message: invalid input syntax for type uuid: "1")~~
 
@@ -1258,7 +1254,7 @@ GO
 DECLARE @xml XML = '<Root><Child1>Value1</Child1><Child2>Value2</Child2></Root>';
 SELECT @xml.value('(/Root/Child1)[1]', `varchar(100)`)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '`' at line 2 and character position 39)~~
 
@@ -1266,7 +1262,7 @@ GO
 DECLARE @xml XML = '<Root><Child1>Value1</Child1><Child2>Value2</Child2></Root>';
 SELECT @xml.value('(/Root/Child1)[1]', '''varchar(100)''')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "''")~~
 
@@ -1313,7 +1309,7 @@ varchar
 DECLARE @xml XML = '<Root><Child1>Value1</Child1><Child2>Value2</Child2></Root>';
 SELECT @xml.value('(/Root/Child1)[1]', `varchar(100)`)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '`' at line 2 and character position 39)~~
 
@@ -1321,7 +1317,7 @@ GO
 DECLARE @xml XML = '<Root><Child1>Value1</Child1><Child2>Value2</Child2></Root>';
 SELECT @xml.value('(/Root/Child1)[1]', '''varchar(100)''')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "''")~~
 
@@ -1397,21 +1393,21 @@ John Doe
 
 INSERT INTO babel_5223_xml_value_compcol VALUES (1, '<artist name="Rohit Bhagat" />')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "babel_5223_xml_value_compcol" does not exist)~~
 
 
 INSERT INTO babel_5223_xml_value_compcol VALUES (2, '<artist />')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "babel_5223_xml_value_compcol" does not exist)~~
 
 
 SELECT col_xml, comp_col FROM babel_5223_xml_value_compcol ORDER BY id
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "babel_5223_xml_value_compcol" does not exist)~~
 

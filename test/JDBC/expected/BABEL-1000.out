@@ -81,7 +81,7 @@ test4#!#123456789012345678.00000000
 -- precision 19, expect error
 SELECT * FROM babel_1000_test4('test4-2', 1234567890123456789)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -108,7 +108,7 @@ babel_1000_test5#!#567.89000000
 -- expect overflow error
 SELECT * FROM babel_1000_test5('babel_1000_test5', 5567.89)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -177,7 +177,7 @@ SELECT * FROM babel_1000_test8(123456.345678)
 GO
 ~~START~~
 numeric
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 

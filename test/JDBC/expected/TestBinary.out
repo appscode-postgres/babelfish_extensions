@@ -702,14 +702,14 @@ GO
 
 CREATE TABLE BINARY_dt(a varbinary(-1), b binary);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '-' at line 1 and character position 35)~~
 
 
 CREATE TABLE BINARY_dt(a varbinary, b binary(-1));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '-' at line 1 and character position 45)~~
 
@@ -933,7 +933,7 @@ GO
 
 INSERT INTO BINARY_dt(a) values (cast(replicate(0x41, 8010) as varbinary(max)));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: String or binary data would be truncated.
 The statement has been terminated.)~~
@@ -990,7 +990,7 @@ GO
 
 INSERT INTO BINARY_dt(a) values (cast(replicate(0x41, 8010) as varbinary(max)));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: String or binary data would be truncated.
 The statement has been terminated.)~~
@@ -3591,7 +3591,7 @@ SELECT 'CHECKSUM_AGG Results' AS ResultType, *
 FROM #ChecksumResults
 ORDER BY GroupID;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "#checksumresults" does not exist)~~
 
@@ -3601,7 +3601,7 @@ SELECT 'CHECKSUM_AGG NULL Handling' AS ResultType, *
 FROM #ChecksumNullResults
 ORDER BY GroupID;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "#checksumnullresults" does not exist)~~
 
@@ -3656,7 +3656,7 @@ SELECT 'Combined Results' AS ResultType,
 FROM #CombinedResults
 ORDER BY GroupID;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "#combinedresults" does not exist)~~
 

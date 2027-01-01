@@ -54,7 +54,7 @@ go
 
 exec babel_462_proc_int 'unexpected'
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "unexpected")~~
 

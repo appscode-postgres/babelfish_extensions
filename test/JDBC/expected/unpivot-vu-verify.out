@@ -1562,7 +1562,7 @@ GO
     -- Unpivot without mandatory alias
 SELECT * FROM customer_turnover UNPIVOT (sales FOR quarter IN (q1, q2, q3, q4));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at end of input)~~
 
@@ -1570,7 +1570,7 @@ GO
     -- Using reserved keywords
 SELECT * FROM customer_turnover UNPIVOT (select FOR from IN (q1, q2)) AS u;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'select' at line 2 and character position 41)~~
 
@@ -1755,7 +1755,7 @@ GO
 SELECT * FROM customer_turnover UNPIVOT (
     amount FOR quarter IN (CAST(q1 AS DECIMAL(10,2)))) AS unpvt;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '(' at line 2 and character position 31)~~
 
@@ -1763,7 +1763,7 @@ GO
 SELECT * FROM customer_turnover UNPIVOT (
     amount FOR quarter IN (q2 AS [Q2 Sales])) AS unpvt;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'AS' at line 2 and character position 30)~~
 
@@ -1771,7 +1771,7 @@ GO
 SELECT * FROM customer_turnover UNPIVOT (
     amount FOR quarter IN (MAX(q3))) AS unpvt;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '(' at line 2 and character position 30)~~
 
@@ -1779,7 +1779,7 @@ GO
 SELECT * FROM customer_turnover UNPIVOT (
     amount FOR quarter IN (CONVERT(numeric(10,2), q4))) AS unpvt;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'CONVERT' at line 2 and character position 27)~~
 

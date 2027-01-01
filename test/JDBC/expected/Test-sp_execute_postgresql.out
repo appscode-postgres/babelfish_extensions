@@ -76,7 +76,7 @@ tsql
 -- throw error if statements has syntax error
 exec sp_execute_postgresql 'crete extension pg_stat_statements';
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "crete")~~
 

@@ -91,7 +91,7 @@ GO
 
 SET DATEFIRST NULL;
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "NULL")~~
 

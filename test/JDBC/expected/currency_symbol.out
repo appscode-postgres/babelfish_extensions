@@ -280,63 +280,63 @@ money
 -- Indian Rupee
 select CAST(₹100.123 AS money);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '₹' at line 4 and character position 12)~~
 
 -- Bitcoin
 select CAST(₿100.123 AS money);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '₿' at line 2 and character position 12)~~
 
 -- gujarati rupee
 select CAST(૱100.123 AS money);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '૱' at line 2 and character position 12)~~
 
 -- tamil rupee
 select CAST(௹100.123 AS money);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '௹' at line 2 and character position 12)~~
 
 -- Azerbaijani manat
 select CAST(₼100.123 AS money);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '₼' at line 2 and character position 12)~~
 
 -- SPESMILO
 select CAST(₷100.123 AS money);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '₷' at line 2 and character position 12)~~
 
 -- AUSTRAL
 select CAST(₳100.123 AS money);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '₳' at line 2 and character position 12)~~
 
 -- GUARANI
 select CAST(₲100.123 AS money);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '₲' at line 2 and character position 12)~~
 
 -- Lari
 select CAST(₾100.123 AS money);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '₾' at line 2 and character position 12)~~
 
@@ -711,63 +711,63 @@ money
 -- Indian Rupee
 select CAST('₹100.123' AS money);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "₹100.123" to money)~~
 
 -- Bitcoin
 select CAST('₿100.123' AS money);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "₿100.123" to money)~~
 
 -- gujarati rupee
 select CAST('૱100.123' AS money);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "૱100.123" to money)~~
 
 -- tamil rupee
 select CAST('௹100.123' AS money);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "௹100.123" to money)~~
 
 -- Azerbaijani manat
 select CAST('₼100.123' AS money);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "₼100.123" to money)~~
 
 -- SPESMILO
 select CAST('₷100.123' AS money);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "₷100.123" to money)~~
 
 -- AUSTRAL
 select CAST('₳100.123' AS money);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "₳100.123" to money)~~
 
 -- GUARANI
 select CAST('₲100.123' AS money);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "₲100.123" to money)~~
 
 -- Lari
 select CAST('₾100.123' AS money);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "₾100.123" to money)~~
 
@@ -1396,7 +1396,7 @@ smallmoney
 -- following insert should throw error
 INSERT INTO currency_symbol_t1 VALUES(₿118.123);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '₿' at line 3 and character position 38)~~
 

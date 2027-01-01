@@ -106,42 +106,42 @@ money
 --Negative cases - Invalid inputs
 SELECT cast('!100.90' as money);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "!100.90" to money)~~
 
 
 SELECT cast('abcd' as money);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "abcd" to money)~~
 
 
 SELECT CAST('@#$100.00' AS money);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "@#$100.00" to money)~~
 
 
 SELECT CAST('OR''1=1''$100' AS MONEY);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "OR'1=1'$100" to money)~~
 
 
 SELECT CAST('&100' AS MONEY);  
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "&100" to money)~~
 
 
 SELECT CAST('%100' AS MONEY);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "%100" to money)~~
 
@@ -156,14 +156,14 @@ money
 
 SELECT CAST('£test' AS MONEY);  
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "£test" to money)~~
 
 
 SELECT CAST('''$100''' AS MONEY);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "'$100'" to money)~~
 
@@ -177,14 +177,14 @@ GO
 
 SELECT CAST('$₹300' AS MONEY);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "$₹300" to money)~~
 
 
 SELECT CAST('¢₹40,00.07' AS MONEY);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "¢₹40,00.07" to money)~~
 
@@ -208,7 +208,7 @@ money
 
 SELECT CAST('$a123' AS MONEY); 
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "$a123" to money)~~
 
@@ -407,7 +407,7 @@ money
 
 SELECT CAST('R$ 100,50' AS MONEY);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "R$ 100,50" to money)~~
 
@@ -431,21 +431,21 @@ money
 -- Invalid currency symbols
 SELECT CAST('₽100' AS MONEY); 
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "₽100" to money)~~
 
 
 SELECT CAST('₿100' AS MONEY); 
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "₿100" to money)~~
 
 
 SELECT CAST('$$100' AS MONEY); 
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "$$100" to money)~~
 
@@ -497,7 +497,7 @@ EXEC TestMoneyCast '₸100';   --Tenge currency symbol
 GO
 ~~START~~
 money
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "₸100" to money)~~
 
@@ -700,7 +700,7 @@ money
 
 SELECT dbo.round_money(CAST('@123.6' AS MONEY), DEFAULT);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "@123.6" to money)~~
 

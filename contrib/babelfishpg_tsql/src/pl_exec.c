@@ -10007,6 +10007,17 @@ pltsql_destroy_econtext(PLtsql_execstate *estate)
 	estate->eval_econtext = NULL;
 }
 
+/* error_procedure of the outermost batch, whose state is gone when it ends */
+const char *batch_error_procedure = NULL;
+
+const char *
+pltsql_get_error_procedure(void)
+{
+	if (exec_state_call_stack)
+		return exec_state_call_stack->error_data.error_procedure;
+	return batch_error_procedure;
+}
+
 void
 pltsql_estate_cleanup(void)
 {
@@ -10016,6 +10027,8 @@ pltsql_estate_cleanup(void)
 	if (top_es_entry != NULL)
 		pltsql_copy_exec_error_data(&(exec_state_call_stack->error_data),
 									&(top_es_entry->error_data));
+	else
+		batch_error_procedure = exec_state_call_stack->error_data.error_procedure;
 	pfree(exec_state_call_stack);
 	exec_state_call_stack = top_es_entry;
 }

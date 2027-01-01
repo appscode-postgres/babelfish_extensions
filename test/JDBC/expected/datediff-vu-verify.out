@@ -698,28 +698,28 @@ int
 -- Invalid Inputs
 SELECT DATEDIFF(week, CAST('InvalidDate' AS DATE), CAST('2023-01-01' AS DATE)) AS InvalidStartDate;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type date: "InvalidDate")~~
 
 
 SELECT DATEDIFF(week, CAST('2023-01-01' AS DATETIME), CAST('InvalidDate' AS DATETIME)) AS InvalidEndDate;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "InvalidDate")~~
 
 
 SELECT DATEDIFF(quarter, CAST('InvalidDate' AS DATE), CAST('2023-01-01' AS DATE)) AS InvalidStartDate;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type date: "InvalidDate")~~
 
 
 SELECT DATEDIFF(quarter, CAST('2023-01-01' AS DATETIME), CAST('InvalidDate' AS DATETIME)) AS InvalidEndDate;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "InvalidDate")~~
 
@@ -789,21 +789,21 @@ int
 
 SELECT DATEDIFF(week, CAST('1900-01-01 00:00:00' AS SMALLDATETIME), CAST('2079-06-06 23:59:59' AS SMALLDATETIME)) AS Smalldatetime_FullRange;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 
 SELECT DATEDIFF(week, CAST('1753-01-01 00:00:00' AS SMALLDATETIME), CAST('2079-06-06 23:59:59' AS SMALLDATETIME)) AS Smalldatetime_FullRange_Error;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 
 SELECT DATEDIFF(week, CAST('1900-01-01 00:00:00' AS SMALLDATETIME), CAST('9999-12-31 23:59:59' AS SMALLDATETIME)) AS Smalldatetime_FullRange_Error;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -873,21 +873,21 @@ int
 
 SELECT DATEDIFF(quarter, CAST('1900-01-01 00:00:00' AS SMALLDATETIME), CAST('2079-06-06 23:59:59' AS SMALLDATETIME)) AS Smalldatetime_FullRange;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 
 SELECT DATEDIFF(quarter, CAST('1753-01-01 00:00:00' AS SMALLDATETIME), CAST('2079-06-06 23:59:59' AS SMALLDATETIME)) AS Smalldatetime_FullRange_Error;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 
 SELECT DATEDIFF(quarter, CAST('1900-01-01 00:00:00' AS SMALLDATETIME), CAST('9999-12-31 23:59:59' AS SMALLDATETIME)) AS Smalldatetime_FullRange_Error;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 

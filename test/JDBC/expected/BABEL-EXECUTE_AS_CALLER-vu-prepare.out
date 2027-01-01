@@ -209,7 +209,7 @@ GO
 
 CREATE FUNCTION babel_execute_as_caller_function_return_table_2(@i int) returns @tableVar table(a text not null) WITH execute as caller, returns null on null input as begin return end
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'null' at line 1 and character position 32)~~
 

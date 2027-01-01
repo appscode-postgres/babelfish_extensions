@@ -2,7 +2,7 @@
 CREATE VIEW dbo.NonExistentTableView AS
 SELECT * FROM dbo.SomeNonExistentTable
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "dbo.somenonexistenttable" does not exist)~~
 
@@ -17,7 +17,7 @@ RETURN
     SELECT * FROM dbo.SomeNonExistentTable
 )
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "dbo.somenonexistenttable" does not exist)~~
 

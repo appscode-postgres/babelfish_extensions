@@ -172,7 +172,7 @@ int
 DECLARE @handle int;
 EXEC SP_PREPEXEC @handle + 1 OUTPUT, NULL, 'SELECT 1'
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '+' at line 3 and character position 25)~~
 
@@ -644,7 +644,7 @@ DECLARE @handle int;
 EXEC SP_PREPARE @handle OUT, NULL, 'SELECT * FROM t1'
 SELECT (case when @handle IS NOT NULL then 'true' else 'false' end) as 'Prepared'
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "t1" does not exist)~~
 
@@ -654,7 +654,7 @@ DECLARE @handle int;
 EXEC SP_PREPARE @handle OUT, NULL, 'DECLARE @var int; SELECT * FROM t1 WHERE c = @var'
 SELECT (case when @handle IS NOT NULL then 'true' else 'false' end) as 'Prepared'
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "t1" does not exist)~~
 
@@ -664,9 +664,14 @@ DECLARE @handle int;
 EXEC SP_PREPARE @handle OUT, NULL, 'EXEC my_proc'
 SELECT (case when @handle IS NOT NULL then 'true' else 'false' end) as 'Prepared'
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure my_proc() does not exist)~~
+
+~~START~~
+varchar
+false
+~~END~~
 
 
 -- prepare time error 2-2
@@ -674,9 +679,14 @@ DECLARE @handle int;
 EXEC SP_PREPARE @handle OUT, NULL, 'DECLARE @var int; EXEC my_proc @var'
 SELECT (case when @handle IS NOT NULL then 'true' else 'false' end) as 'Prepared'
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure my_proc(integer) does not exist)~~
+
+~~START~~
+varchar
+false
+~~END~~
 
 
 -- runtime error 1
@@ -690,7 +700,7 @@ varchar
 true
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "t1" does not exist)~~
 
@@ -706,7 +716,11 @@ varchar
 true
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
+
+~~ERROR (Message: procedure my_proc() does not exist)~~
+
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure my_proc() does not exist)~~
 
@@ -722,7 +736,7 @@ varchar
 true
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "t1" does not exist)~~
 
@@ -738,7 +752,7 @@ varchar
 true
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "t1" does not exist)~~
 

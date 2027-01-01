@@ -102,6 +102,10 @@ smalldatetime_in_str(char *str, Node *escontext)
 		tm->tm_mday = 1;
 		dterr = 0;
 	}
+	if (dterr == DTERR_FIELD_OVERFLOW || dterr == DTERR_MD_FIELD_OVERFLOW)
+		ereturn(escontext, (Datum) 0,
+				(errcode(ERRCODE_DATETIME_VALUE_OUT_OF_RANGE),
+				 errmsg("The conversion of a varchar data type to a %s data type resulted in an out-of-range value.", "smalldatetime")));
 	if (dterr != 0)
 		DateTimeParseError(dterr, &extra, str, "smalldatetime", escontext);
 	switch (dtype)
@@ -110,7 +114,7 @@ smalldatetime_in_str(char *str, Node *escontext)
 			if (tm2timestamp(tm, fsec, NULL, &result) != 0)
 				ereport(ERROR,
 						(errcode(ERRCODE_DATETIME_VALUE_OUT_OF_RANGE),
-						 errmsg("smalldatetime out of range: \"%s\"", str)));
+						 errmsg("The conversion of a varchar data type to a %s data type resulted in an out-of-range value.", "smalldatetime")));
 			break;
 
 		case DTK_EPOCH:

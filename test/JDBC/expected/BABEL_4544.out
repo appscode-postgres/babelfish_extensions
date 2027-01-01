@@ -64,14 +64,14 @@ GO
 
 INSERT INTO babel_4544_t VALUES (0x6566676869707172)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: String or binary data would be truncated.
 The statement has been terminated.)~~
 
 INSERT INTO babel_4544_t VALUES (CAST(0x6566676869707172 AS VARBINARY(6)))
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: String or binary data would be truncated.
 The statement has been terminated.)~~
@@ -84,7 +84,7 @@ GO
 
 INSERT INTO babel_4544_t VALUES (CAST('aaaaaa' AS VARBINARY))
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: String or binary data would be truncated.
 The statement has been terminated.)~~

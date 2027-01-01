@@ -160,9 +160,14 @@ DECLARE @curr_sdt smalldatetime;
 SET @curr_sdt = '1753-01-01 1:11:31';
 SELECT FORMAT(@curr_sdt, 'dd/yy/MM', 'dz-BT');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
+
+~~START~~
+nvarchar
+<NULL>
+~~END~~
 
 
 DECLARE @curr_sdt2 smalldatetime;
@@ -189,9 +194,14 @@ DECLARE @curr_sdt4 smalldatetime;
 SET @curr_sdt4 = '1753-01-01 20:3:54';
 SELECT FORMAT(@curr_sdt4, 'dd, MM, y yy yyy yyyy yyyyy, ffffff  gg h hh H HH m mm s ss t tt',  'en-US');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
+
+~~START~~
+nvarchar
+<NULL>
+~~END~~
 
 
 DECLARE @curr_sdt5 smalldatetime;

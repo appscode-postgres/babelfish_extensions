@@ -267,8 +267,12 @@ CREATE CAST (sys.nvarchar AS sys.nvarchar)
 WITH FUNCTION sys.nvarchar (sys.nvarchar, integer, BOOLEAN) AS ASSIGNMENT;
 SET client_min_messages = 'WARNING';
 
+CREATE OR REPLACE FUNCTION sys.varchar2xml(sys.VARCHAR)
+RETURNS pg_catalog.xml
+AS 'babelfishpg_common', 'varchar2xml'
+LANGUAGE C IMMUTABLE STRICT PARALLEL SAFE;
 CREATE CAST (sys.VARCHAR as pg_catalog.xml)
-WITHOUT FUNCTION AS IMPLICIT;
+WITH FUNCTION sys.varchar2xml(sys.VARCHAR) AS IMPLICIT;
  
 CREATE OR REPLACE FUNCTION sys.varchar2date(sys.VARCHAR)
 RETURNS pg_catalog.DATE

@@ -442,14 +442,14 @@ int
 -- invalid syntax in SQL Server
 select 1~+2
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '~' at line 2 and character position 8)~~
 
 -- invalid syntax in SQL Server
 select 1 ~ 2
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '~' at line 2 and character position 9)~~
 

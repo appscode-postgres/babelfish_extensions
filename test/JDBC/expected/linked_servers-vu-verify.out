@@ -243,7 +243,7 @@ GO
 -- Testing the sp_testlinkedserver stored procedure with servername argument whose length is more than 128 chars (should throw error)
 EXEC sp_testlinkedserver 'LjW4d3W5DcAMPlqprZ3jhgYfKbU1e8nV20ovRmJH7kbv9iXq4SNlTIQxAloKOze1f2tsnPLRu9BFyUgQYvKLpN3CBNTZP4zIZT4koPloGBYhWvg2c0qD6nM5aChQolTmzq32yGFAgXaj5rdxOXTSNwTIjxGZTVzhr39EhObE3k2DHExzS5Wg6SE1ZFLIjVJWlxibh7Xa8OzU0xQrI1VdmVuPS9vllwTQfNRzxv2etZXJdfVgR2p9bMkprV7SZtcP97bDluDk3hqV0D8Qy0U2LsdAMbHwPb5m6SE2n0seInwq2t4sN'
 GO
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character varying(128))~~
 

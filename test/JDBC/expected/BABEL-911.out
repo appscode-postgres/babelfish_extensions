@@ -13,7 +13,7 @@ int#!#int#!#nvarchar
 declare @tableVar1 table (a int) not null;
 end;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'not' at line 3 and character position 33)~~
 

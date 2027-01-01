@@ -106,7 +106,7 @@ int
 -- should throw an error that proc does not exist
 exec [​babel_4961_proc3] 3
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure ​babel_4961_proc3(integer) does not exist)~~
 

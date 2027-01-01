@@ -88,7 +88,7 @@ int#!#char#!#int
 -- should fail due to possible truncation
 ALTER TABLE #t1 ALTER COLUMN b CHAR(4)
 GO
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character(4))~~
 
@@ -179,7 +179,7 @@ GO
 -- TODO: fix this, it should work and not raise a syntax error
 ALTER TABLE #t1 ALTER COLUMN b TEXT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "TEXT")~~
 
@@ -232,7 +232,7 @@ GO
 -- TODO: fix this, it should work and not raise a syntax error
 ALTER TABLE #t1 ALTER COLUMN b XML
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "XML")~~
 

@@ -252,13 +252,13 @@ GO
 
 DROP TYPE BABEL_4367_TYPE_1, BABEL_4367_TYPE_2
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ',' at line 1 and character position 27)~~
 
 DROP TYPE IF EXISTS BABEL_4367_TYPE_1, BABEL_4367_TYPE_2
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ',' at line 1 and character position 37)~~
 

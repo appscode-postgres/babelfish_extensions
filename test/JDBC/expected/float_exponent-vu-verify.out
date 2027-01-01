@@ -189,7 +189,7 @@ varbinary
 -- invalid syntax in SQL Server
 select 2E+ 1
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '1' at line 2 and character position 11)~~
 
@@ -197,7 +197,7 @@ go
 -- invalid syntax in SQL Server
 select 2 E+1
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '+' at line 2 and character position 10)~~
 
@@ -205,7 +205,7 @@ go
 -- invalid syntax in SQL Server
 select 2 E+
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '+' at line 2 and character position 10)~~
 
@@ -213,7 +213,7 @@ go
 -- not a number but parsed as identifier
 select .e
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '<EOF>' at line 3 and character position 0)~~
 
@@ -221,7 +221,7 @@ go
 -- not a number
 select 1.2.e
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '.' at line 2 and character position 10)~~
 

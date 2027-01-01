@@ -126,7 +126,7 @@ money
 -- Comma separated format without quote is not allowed in sql server
 insert into testing1 (mon, smon) values ($100,123.4567, $123.9999);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 213)~~
 
 ~~ERROR (Message: INSERT has more expressions than target columns)~~
 
@@ -388,7 +388,7 @@ money
 -- Test unsupoorted currency symbol
 select CAST('￩100.123' AS money);
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "￩100.123" to money)~~
 
@@ -1012,7 +1012,7 @@ GO
 
 ~~ROW COUNT: 1~~
 
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character(1))~~
 
@@ -1043,7 +1043,7 @@ GO
 
 ~~ROW COUNT: 1~~
 
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character varying(1))~~
 
@@ -1074,7 +1074,7 @@ GO
 
 ~~ROW COUNT: 1~~
 
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character varying(1))~~
 
@@ -1532,7 +1532,7 @@ insert into s1.test1 values('abc');
 insert into s1.test1 values('a');
 select * from s1.test1;
 GO
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character varying(1))~~
 
@@ -1644,7 +1644,7 @@ bit
 -- test 'abc' is not allowed
 select CAST('abc' AS bit);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type bit: "abc")~~
 
@@ -2126,7 +2126,7 @@ GO
 -- test throwing error if input would be truncated
 insert into testing6 values (cast('abc' as binary(3)));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: String or binary data would be truncated.
 The statement has been terminated.)~~
@@ -2278,7 +2278,7 @@ GO
 
 insert into testing6 values (cast('ab' as varbinary));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: String or binary data would be truncated.
 The statement has been terminated.)~~

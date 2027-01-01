@@ -181,7 +181,7 @@ GO
 
 SELECT * FROM procTab1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "proctab1" does not exist)~~
 
@@ -217,7 +217,7 @@ GO
 
 SELECT * FROM procTab1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "proctab1" does not exist)~~
 
@@ -253,7 +253,7 @@ GO
 
 SELECT * FROM procTab1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "proctab1" does not exist)~~
 
@@ -275,7 +275,7 @@ GO
 
 SELECT * FROM procTab1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "proctab1" does not exist)~~
 
@@ -295,7 +295,7 @@ GO
 
 SELECT * FROM procTab1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "proctab1" does not exist)~~
 
@@ -354,7 +354,7 @@ GO
 
 SELECT * FROM procTab1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "proctab1" does not exist)~~
 
@@ -415,7 +415,7 @@ GO
 
 SELECT * FROM procTab1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "proctab1" does not exist)~~
 
@@ -458,7 +458,7 @@ GO
 
 SELECT * FROM procTab1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "proctab1" does not exist)~~
 
@@ -515,19 +515,15 @@ varchar
 
 ~~ROW COUNT: 1~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "proctab1" does not exist)~~
 
 ROLLBACK
 GO
-~~ERROR (Code: 3903)~~
-
-~~ERROR (Message: ROLLBACK can only be used in transaction blocks)~~
-
 SELECT * FROM procTab1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "proctab1" does not exist)~~
 

@@ -143,6 +143,9 @@ DROP TABLE #temp_table_rollback_t1
 DROP TABLE #temp_table_rollback_t2
 COMMIT
 GO
+-- the error ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
 
 BEGIN TRAN
     CREATE TABLE #t1(a int)
@@ -215,6 +218,9 @@ GO
 
 SELECT * FROM #temp_table_rollback_t2
 GO
+-- the error ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
 
 BEGIN TRAN
 DROP TABLE #temp_table_rollback_t1
@@ -258,6 +264,9 @@ BEGIN TRANSACTION
     SELECT * FROM #temp_table_rollback_t4
 COMMIT
 GO
+-- the error ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
 
 SELECT * FROM #temp_table_rollback_t4
 GO
@@ -277,6 +286,9 @@ DROP  TABLE #temp_table_rollback_t4
 
 INSERT INTO #temp_table_rollback_t4 VALUES (2, 'two')
 COMMIT
+GO
+-- the error ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
 GO
 
 DROP TABLE #temp_table_rollback_t4
@@ -308,6 +320,9 @@ BEGIN TRAN
     SELECT * FROM #temp_table_rollback_t5
 COMMIT
 GO
+-- the error ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
 
 BEGIN TRAN
     UPDATE #temp_table_rollback_t5 SET b = 'e' WHERE d = 4
@@ -336,6 +351,9 @@ BEGIN TRAN
     DROP INDEX #temp_table_rollback_t5_idx2 ON #temp_table_rollback_t5
     INSERT INTO #temp_table_rollback_t5 VALUES (3, 'c', 4, 5)
 COMMIT
+GO
+-- the error ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
 GO
 
 SELECT * FROM #temp_table_rollback_t5
@@ -1556,6 +1574,9 @@ BEGIN TRANSACTION
     INSERT INTO #t_xact_abort (id, val, extra_col) VALUES (2, 'two', 10)
     INSERT INTO #t_xact_abort (id, val, extra_col) VALUES (1, 'duplicate', 20) -- Should fail - duplicate key
 COMMIT
+GO
+-- the error ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
 GO
 
 -- Table should be in original state (only the first row with default extra_col)

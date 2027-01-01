@@ -9,28 +9,28 @@ go
 
 select .a from t5548
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'from' at line 1 and character position 10)~~
 
 
 select dbo..a from t5548
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'from' at line 1 and character position 14)~~
 
 
 select ...a from t5548
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'from' at line 1 and character position 12)~~
 
 
 select ..a from t5548
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'from' at line 1 and character position 11)~~
 
@@ -53,7 +53,7 @@ int
 
 select .dbo.t5548.a from t5548;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '.' at line 1 and character position 17)~~
 
@@ -112,14 +112,14 @@ int
 
 select .PointColumn.STSrid from TestSpatialFunction_YourTableTemp
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: missing FROM-clause entry for table "pointcolumn")~~
 
 
 select .TestSpatialFunction_YourTableTemp.PointColumn.STSrid from TestSpatialFunction_YourTableTemp
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '.' at line 1 and character position 53)~~
 

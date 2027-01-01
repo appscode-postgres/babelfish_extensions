@@ -15686,7 +15686,7 @@ E61000000104000000000000000001000000FFFFFFFFFFFFFFFF04
 -- ============================================================================
 SELECT * FROM MultipointGeogFromText;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Latitude values must be between -90 and 90 degrees)~~
 

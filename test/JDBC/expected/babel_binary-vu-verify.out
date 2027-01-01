@@ -200,7 +200,7 @@ GO
 
 select cast(cast(0x001 as binary(-1)) + cast(0x09 as binary(5)) as binary(5)) as InvalidLength_Negative
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'cast' at line 1 and character position 12)~~
 
@@ -460,14 +460,14 @@ GO
 
 select cast(cast(0x001 as binary(-1)) + cast(0x09 as varbinary(5)) as varbinary(5)) as InvalidBinaryLengthVarbinaryAddition_Negative
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'cast' at line 1 and character position 12)~~
 
 
 select cast(cast(0x09 as varbinary(5)) + cast(0x001 as binary(-1)) as varbinary(5)) as VarbinaryInvalidBinaryLengthAddition_Negative
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'cast' at line 1 and character position 12)~~
 

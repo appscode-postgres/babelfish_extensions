@@ -81,7 +81,7 @@ numeric
 
 EXECUTE BABEL_3914_vu_prepare_t_p11
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -170,7 +170,7 @@ numeric
 
 EXECUTE BABEL_3914_vu_prepare_t_p12
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 

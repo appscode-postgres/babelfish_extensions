@@ -17,7 +17,7 @@ GO
 -- shouldn't be allowed to insert 'あ' in varchar(1)
 insert into babel_3090 (a) values ('あ') 
 GO
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character varying(1))~~
 
@@ -31,7 +31,7 @@ GO
 -- shouldn't be allowed to insert 'あ' in char(1)
 insert into babel_3090 (d) values ('あ') 
 GO
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character(1))~~
 
@@ -105,7 +105,7 @@ GO
 -- shouldn't be allowed to insert 'あ' in char(1)
 insert into babel_3090 (d) values ('あ') 
 GO
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character(1))~~
 

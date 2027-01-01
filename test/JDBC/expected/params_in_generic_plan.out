@@ -298,7 +298,7 @@ varchar
 -- collate can not be used with local variables
 DECLARE @v varchar(20) collate BBF_Unicode_CP1_CI_As = 'ci_as';
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'collate' at line 2 and character position 23)~~
 
@@ -1008,7 +1008,7 @@ GO
 declare @a int = 1
 insert into local_var_tst values (@a = @a + 1)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '=' at line 3 and character position 37)~~
 
@@ -3021,7 +3021,7 @@ declare @val int;
 set @val = 2;
 select * from t1 where (select @val = @val + 1);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'where' at line 3 and character position 17)~~
 

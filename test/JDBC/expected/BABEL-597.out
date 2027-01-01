@@ -4,7 +4,7 @@ create procedure [p_employee_insert]
 as
 begin
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '<EOF>' at line 6 and character position 0)~~
 

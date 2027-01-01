@@ -11,16 +11,17 @@ begin catch
 	select @@error, @@pgerror;
 end catch
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type integer: "abc")~~
+~~START~~
+int#!#varchar
+245#!#22P02
+~~END~~
 
 
 select @@error, @@pgerror;
 GO
 ~~START~~
 int#!#varchar
-33557097#!#22P02
+0#!#00000
 ~~END~~
 
 
@@ -43,6 +44,9 @@ select * from fn_mapped_system_error_list();
 GO
 ~~START~~
 nvarchar#!#nvarchar#!#nvarchar#!#int
+42601#!#syntax error near %s at line %lu and character position %lu#!##!#102
+42601#!#%s at or near "%s"#!##!#102
+42601#!#%s at end of input#!##!#102
 0A000#!#mixture of ISO syntax and T-SQL extended syntax#!##!#1049
 42601#!#syntax error near %s at line %lu and character position %lu#!#VARYING#!#1051
 42601#!#syntax error near %s at line %lu and character position %lu#!#REFERENCES#!#142
@@ -136,7 +140,7 @@ XX000#!#CREATE FUNCTION failed because a column name is not specified for column
 22003#!#integer out of range#!##!#8115
 42601#!#invalid %s action for foreign key constraint containing generated column#!#ON UPDATE#!#1715
 42601#!#invalid %s action for foreign key constraint containing generated column#!#ON DELETE#!#1765
-22003#!#invalid characters found: cannot cast value "%s" to money#!##!#293
+22003#!#invalid characters found: cannot cast value "%s" to money#!##!#235
 22023#!#invalid cursor fetch type %X#!##!#155
 22023#!#Invalid format specification: %s#!##!#2787
 22023#!#invalid nrow value 0 for cursor type %X#!##!#16902
@@ -195,8 +199,8 @@ XX000#!#The table-valued parameter "%s" must be declared with the READONLY optio
 42704#!#trigger "%s" for table "%s" does not exist#!##!#4920
 42710#!#type "%s" already exists#!##!#219
 23503#!#update or delete on table "%s" violates foreign key constraint "%s" on table "%s"#!##!#547
-22001#!#value too long for type character(%d)#!##!#8152
-22001#!#value too long for type character varying(%d)#!##!#8152
+22001#!#value too long for type character(%d)#!##!#2628
+22001#!#value too long for type character varying(%d)#!##!#2628
 23514#!#value for domain %s violates check constraint "%s"#!##!#220
 42P01#!#view "%s" does not exist#!##!#3701
 42P01#!#table "%s" does not exist#!##!#3701
@@ -218,6 +222,53 @@ XX000#!#The table-valued parameter "%s" must be declared with the READONLY optio
 42501#!#You do not have permission to run the RECONFIGURE statement.#!##!#5812
 25001#!#CONFIG statement cannot be used inside a user transaction.#!##!#574
 25001#!#The procedure 'sys.sp_configure' cannot be executed within a transaction.#!##!#15002
+22P02#!#invalid input syntax for type %s: "%s"#!#for type integer: #!#245
+22P02#!#invalid input syntax for type %s: "%s"#!#for type smallint: #!#245
+22P02#!#invalid input syntax for type %s: "%s"#!#for type bit: #!#245
+22P02#!#invalid input syntax for type %s: "%s"#!#for type numeric: #!#8114
+22P02#!#invalid input syntax for type %s: "%s"#!#for type double precision: #!#8114
+22P02#!#invalid input syntax for type %s: "%s"#!#for type real: #!#8114
+22P02#!#invalid input syntax for type %s: "%s"#!#for type bigint: #!#8114
+22P02#!#invalid input syntax for type %s: "%s"#!#for type uuid: #!#8169
+22007#!#invalid input syntax for type %s: "%s"#!#for type date: #!#241
+22007#!#invalid input syntax for type %s: "%s"#!#for type time: #!#241
+22007#!#invalid input syntax for type %s: "%s"#!#for type datetime: #!#241
+22007#!#invalid input syntax for type %s: "%s"#!#for type datetime2: #!#241
+22007#!#invalid input syntax for type %s: "%s"#!#for type smalldatetime: #!#295
+22007#!#invalid input syntax for type %s: "%s"#!#for type datetimeoffset: #!#241
+22007#!#invalid input syntax for type %s: "%s"#!#for type timestamp: #!#241
+22007#!#invalid input syntax for type %s: "%s"#!#for type timestamp with time zone: #!#241
+22007#!#invalid input syntax for type %s: "%s"#!#for type time without time zone: #!#241
+P0001#!#%s#!#Conversion failed when converting date and/or time from character string#!#241
+22003#!#value "%s" is out of range for type %s#!#for type integer#!#248
+22003#!#value "%s" is out of range for type %s#!#for type smallint#!#244
+22003#!#value "%s" is out of range for type %s#!#for type bigint#!#8115
+42883#!#procedure %s does not exist#!##!#2812
+42P01#!#relation "%s" does not exist#!##!#208
+42703#!#column "%s" does not exist#!##!#207
+42703#!#column %s.%s does not exist#!##!#207
+42703#!#column "%s" of relation "%s" does not exist#!##!#207
+54000#!#nested INSERT ... EXECUTE statements are not allowed#!##!#8164
+42P01#!#relation "%s.%s" does not exist#!##!#208
+40000#!#Uncommittable transaction is detected at the end of the batch. The transaction is rolled back.#!##!#3998
+22003#!#numeric field overflow#!##!#8115
+2200N#!#XML parsing: %s#!##!#9400
+22008#!#date/time field value out of range: "%s"#!##!#241
+42703#!#column "%s" does not exist#!#column "@#!#137
+42883#!#function %s does not exist#!##!#195
+42883#!#function %s.%s does not exist#!##!#4121
+42601#!#Unclosed quotation mark after the character string '%s'.#!##!#105
+22008#!#The conversion of a varchar data type to a %s data type resulted in an out-of-range value.#!##!#242
+22008#!#data out of range for smalldatetime#!##!#242
+22001#!#String or binary data would be truncated.<newline>The statement has been terminated.#!##!#2628
+22000#!#conversion of INSERT EXEC failed#!##!#8114
+22000#!#string of INSERT EXEC too long#!##!#8152
+42601#!#INSERT has more expressions than target columns#!##!#213
+42601#!#INSERT has more target columns than expressions#!##!#109
+42804#!#%s#!#structure of query does not match function result type#!#213
+2D000#!#Cannot use the ROLLBACK statement within an INSERT-EXEC statement.#!##!#3915
+40000#!#Cannot use the ROLLBACK statement within an INSERT-EXEC statement.#!##!#3915
+40000#!#Cannot use the COMMIT statement within an INSERT-EXEC statement unless BEGIN TRANSACTION is used first.#!##!#3916
 ~~END~~
 
 

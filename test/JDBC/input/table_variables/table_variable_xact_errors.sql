@@ -412,6 +412,9 @@ go
 
 EXECUTE usp_PopulateDiscount
 go
+-- the error ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
 
 CREATE PROCEDURE test
 AS
@@ -428,6 +431,9 @@ GO
 
 exec test
 go
+-- the error ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
 
 DROP PROCEDURE usp_PopulateDiscount
 GO

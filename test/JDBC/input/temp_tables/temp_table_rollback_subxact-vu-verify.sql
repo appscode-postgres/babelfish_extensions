@@ -411,6 +411,9 @@ BEGIN TRANSACTION
     exec implicit_rollback_in_proc
 COMMIT
 GO
+-- the error ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
 
 -- This table is rolled back due to error in procedure
 select * from #outer_tab1
@@ -427,12 +430,18 @@ BEGIN TRANSACTION
     SELECT UPPER(abc) -- Should fail 
 COMMIT
 GO
+-- the error ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
 
 BEGIN TRANSACTION
     CREATE TABLE #t2(a int)
     SAVE TRAN s1
         SELECT UPPER(abc)
 COMMIT
+GO
+-- the error ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
 GO
 
 CREATE PROCEDURE my_bad_proc AS
@@ -446,6 +455,9 @@ BEGIN TRANSACTION
     SAVE TRAN s1
         exec my_bad_proc
 COMMIT
+GO
+-- the error ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
 GO
 
 DROP PROCEDURE my_bad_proc

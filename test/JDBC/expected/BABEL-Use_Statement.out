@@ -146,7 +146,7 @@ CREATE FUNCTION func() RETURNS TABLE AS
 	USE db;
 	RETURN (SELECT * FROM babel_execute_as_caller_table)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'USE' at line 4 and character position 1)~~
 

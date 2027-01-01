@@ -134,7 +134,7 @@ INSERT INTO String_Datatype VALUES
     N'This is a NTEXT field with special characters like \n and \u263A. It can store large Unicode text.' -- NTEXT, special characters with Unicode
 );
 GO
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character varying(50))~~
 
@@ -156,7 +156,7 @@ INSERT INTO String_Datatype VALUES
     N'Unicode text in NTEXT field \u263A \n \0' -- NTEXT, special characters with Unicode
 );
 GO
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character varying(50))~~
 
@@ -217,7 +217,7 @@ INSERT INTO String_Datatype_Limits VALUES (
     REPLICATE(N'你好こんにちは', 800)
 );
 GO
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character(4000))~~
 
@@ -289,7 +289,7 @@ INSERT INTO String_Datatype_Limits VALUES
     REPLICATE(N'S', 4001) -- NVARCHAR(4000), exceeds length, will be truncated
 );
 GO
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character(1))~~
 
@@ -893,7 +893,7 @@ SELECT
     DATALENGTH(nvarchar_col + nvarchar_col4000) AS varying_length_nvarchar
 FROM String_Datatype_Limits;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 207)~~
 
 ~~ERROR (Message: column "nvarchar_col" does not exist)~~
 
@@ -4231,7 +4231,7 @@ GO
 SELECT 'Prefix_' + IntCol AS IntConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + IntCol AS IntConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "Prefix_")~~
 
@@ -4240,7 +4240,7 @@ GO
 SELECT 'Prefix_' + BigIntCol AS BigIntConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + BigIntCol AS BigIntConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: invalid input syntax for type bigint: "Prefix_")~~
 
@@ -4249,7 +4249,7 @@ GO
 SELECT 'Prefix_' + SmallIntCol AS SmallIntConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + SmallIntCol AS SmallIntConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: invalid input syntax for type smallint: "Prefix_")~~
 
@@ -4258,7 +4258,7 @@ GO
 SELECT 'Prefix_' + TinyIntCol AS TinyIntConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + TinyIntCol AS TinyIntConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: invalid input syntax for type smallint: "Prefix_")~~
 
@@ -4267,7 +4267,7 @@ GO
 SELECT 'Prefix_' + BitCol AS BitConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + BitCol AS BitConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "Prefix_")~~
 
@@ -4276,7 +4276,7 @@ GO
 SELECT 'Prefix_' + DecimalCol AS DecimalConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + DecimalCol AS DecimalConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: invalid input syntax for type numeric: "Prefix_")~~
 
@@ -4285,7 +4285,7 @@ GO
 SELECT 'Prefix_' + NumericCol AS NumericConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + NumericCol AS NumericConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: invalid input syntax for type numeric: "Prefix_")~~
 
@@ -4294,7 +4294,7 @@ GO
 SELECT 'Prefix_' + FloatCol AS FloatConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + FloatCol AS FloatConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "Prefix_")~~
 
@@ -4303,7 +4303,7 @@ GO
 SELECT 'Prefix_' + RealCol AS RealConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + RealCol AS RealConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: invalid input syntax for type real: "Prefix_")~~
 
@@ -4331,7 +4331,7 @@ GO
 SELECT 'Prefix_' + DateTimeCol AS DateTimeConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + DateTimeCol AS DateTimeConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "Prefix_")~~
 
@@ -4340,7 +4340,7 @@ GO
 SELECT 'Prefix_' + SmallDateTimeCol AS SmallDateTimeConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + SmallDateTimeCol AS SmallDateTimeConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "Prefix_")~~
 
@@ -4349,7 +4349,7 @@ GO
 SELECT 'Prefix_' + DateCol AS DateConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + DateCol AS DateConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: operator is not unique: unknown + date)~~
 
@@ -4358,7 +4358,7 @@ GO
 SELECT 'Prefix_' + TimeCol AS TimeConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + TimeCol AS TimeConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: invalid input syntax for type interval: "Prefix_")~~
 
@@ -4367,7 +4367,7 @@ GO
 SELECT 'Prefix_' + DateTime2Col AS DateTime2Concat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + DateTime2Col AS DateTime2ConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: invalid input syntax for type interval: "Prefix_")~~
 
@@ -4376,7 +4376,7 @@ GO
 SELECT 'Prefix_' + DateTimeOffsetCol AS DateTimeOffsetConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + DateTimeOffsetCol AS DateTimeOffsetConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: invalid input syntax for type interval: "Prefix_")~~
 
@@ -4386,7 +4386,7 @@ GO
 SELECT 'Prefix_' + BinaryCol AS BinaryConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + BinaryCol AS BinaryConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: cannot coerce string literal to binary datatype)~~
 
@@ -4395,7 +4395,7 @@ GO
 SELECT 'Prefix_' + VarBinaryCol AS VarBinaryConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + VarBinaryCol AS VarBinaryConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: cannot coerce string literal to varbinary datatype)~~
 
@@ -4404,7 +4404,7 @@ GO
 SELECT 'Prefix_' + ImageCol AS ImageConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + ImageCol AS ImageConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: cannot coerce string literal to varbinary datatype)~~
 
@@ -4429,7 +4429,7 @@ Prefix_9641D381-A27F-40A0-8FB9-42216F635D4A
 SELECT 'Prefix_' + XmlCol AS XmlConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + XmlCol AS XmlConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: operator does not exist: unknown + xml)~~
 
@@ -4453,7 +4453,7 @@ Prefix_Test
 SELECT 'Prefix_' + GeometryCol AS GeometryConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + GeometryCol AS GeometryConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: operator does not exist: unknown + geometry)~~
 
@@ -4462,7 +4462,7 @@ GO
 SELECT 'Prefix_' + GeographyCol AS GeographyConcat FROM ImplicitToStringTest;
 SELECT N'Prefix_' + GeographyCol AS GeographyConcatN FROM ImplicitToStringTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: operator does not exist: unknown + geography)~~
 

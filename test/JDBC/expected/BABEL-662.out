@@ -58,7 +58,7 @@ go
 
 babel_662_proc_3 4, @b = 4.4, 'four';  -- invalid
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ''four'' at line 1 and character position 30)~~
 
@@ -76,7 +76,7 @@ int#!#float#!#varchar
 -- Invalid syntax
 begin babel_662_proc_2 end
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'end' at line 2 and character position 23)~~
 
@@ -91,7 +91,7 @@ go
 -- BABEL-1995
 ABC
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure abc() does not exist)~~
 
@@ -99,7 +99,7 @@ go
 -- BABEL-2052
 us emaster
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure us(unknown) does not exist)~~
 
@@ -107,7 +107,7 @@ go
 -- BABEL-2067
 seelect 1;
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure seelect(integer) does not exist)~~
 

@@ -209,7 +209,7 @@ go
 
 exec @a;
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure @a() does not exist)~~
 
@@ -240,7 +240,7 @@ go
 -- should throw an error
 exec db1.sys.sp_hello
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure sys.sp_hello() does not exist)~~
 
@@ -248,7 +248,7 @@ go
 -- should thorw an error
 exec db1.s1.sp_hello
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure s1.sp_hello() does not exist)~~
 
@@ -486,7 +486,7 @@ go
 
 exec @a;
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure @a() does not exist)~~
 

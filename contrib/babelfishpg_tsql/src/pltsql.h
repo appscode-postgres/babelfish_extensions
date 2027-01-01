@@ -1864,6 +1864,9 @@ typedef struct PLtsql_protocol_plugin
 	int			datefirst;
 	int			lock_timeout;
 	const char *language;
+
+	/* procedure, function or trigger that raised the error being reported */
+	const char *(*pltsql_get_error_procedure) (void);
 } PLtsql_protocol_plugin;
 
 /*
@@ -2038,6 +2041,9 @@ extern void reset_insert_bulk_options(void);
 extern bool suppress_string_truncation_error;
 extern void pltsql_reset_statement_flags(void);
 extern void pltsql_forget_updated_columns(void);
+
+extern const char *batch_error_procedure;
+extern const char *pltsql_get_error_procedure(void);
 
 
 /* BBF SUBCOMMANDS QUERY STRING */

@@ -235,7 +235,7 @@ select CAST(CAST('3000-06-06 23:59:29.998' AS datetime) AS smalldatetime)
 go
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -446,25 +446,25 @@ go
 
 select pg_typeof(c1) FROM (SELECT '2016-12-26 23:30:05'::datetime as C1 UNION SELECT '2016-12-26 23:30:05'::datetime2 as C1) T
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ':' at line 1 and character position 55)~~
 
 select pg_typeof(c1) FROM (SELECT '2016-12-26 23:30:05'::datetime as C1 UNION SELECT '2016-12-26 23:30:05 +08:00:00'::datetimeoffset as C1) T
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ':' at line 1 and character position 55)~~
 
 select pg_typeof(c1) FROM (SELECT '2016-12-26 23:30:05'::datetime as C1 UNION SELECT '23:30:05'::time as C1) T
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ':' at line 1 and character position 55)~~
 
 select pg_typeof(c1) FROM (SELECT '2016-12-26 23:30:05'::datetime as C1 UNION SELECT '2016-12-26'::date as C1) T
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ':' at line 1 and character position 55)~~
 

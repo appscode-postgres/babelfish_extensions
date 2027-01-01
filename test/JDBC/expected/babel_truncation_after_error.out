@@ -30,31 +30,31 @@ varchar nvarchar char update #!#1
 -- a failing SET, the plain case
 DECLARE @v nvarchar(9) = N'abc', @z int; SET @z = @v
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc")~~
 
 INSERT babel_tae_t(id, v) VALUES(6, 'abc')
 GO
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character varying(2))~~
 
 UPDATE babel_tae_t SET n = N'xyz'
 GO
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character varying(2))~~
 
 DECLARE @v nvarchar(9) = N'abc', @z int; SET @z = @v
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc")~~
 
 INSERT babel_tae_t(id, b) VALUES(7, 0x010203)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: String or binary data would be truncated.
 The statement has been terminated.)~~
@@ -77,7 +77,7 @@ varchar nvarchar char update #!#1
 -- a failing SELECT @v =
 DECLARE @z int; SELECT @z = v FROM babel_tae_t
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "ab")~~
 
@@ -94,9 +94,15 @@ DECLARE @z int
 BEGIN TRY SET @z = 'abc' END TRY BEGIN CATCH SELECT 'caught' END CATCH
 EXEC babel_tae_store
 GO
-~~ERROR (Code: 33557097)~~
+~~START~~
+varchar
+caught
+~~END~~
 
-~~ERROR (Message: invalid input syntax for type integer: "abc")~~
+~~START~~
+varchar#!#int
+varchar nvarchar char update #!#1
+~~END~~
 
 DECLARE @z tinyint, @i int = 300
 BEGIN TRAN
@@ -122,7 +128,7 @@ SELECT dbo.babel_tae_ret('abc')
 GO
 ~~START~~
 int
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc")~~
 
@@ -137,9 +143,15 @@ DECLARE @z int
 BEGIN TRY SET @z = dbo.babel_tae_ret('abc') END TRY BEGIN CATCH SELECT 'caught' END CATCH
 EXEC babel_tae_store
 GO
-~~ERROR (Code: 33557097)~~
+~~START~~
+varchar
+caught
+~~END~~
 
-~~ERROR (Message: invalid input syntax for type integer: "abc")~~
+~~START~~
+varchar#!#int
+varchar nvarchar char update #!#1
+~~END~~
 
 
 -- in a procedure, a string and sp_executesql
@@ -147,7 +159,7 @@ CREATE PROCEDURE babel_tae_fail AS BEGIN DECLARE @z int; SET @z = 'abc' END
 GO
 EXEC babel_tae_fail
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc")~~
 
@@ -160,7 +172,7 @@ varchar nvarchar char update #!#1
 
 EXEC('DECLARE @z int; SET @z = ''abc''')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc")~~
 
@@ -173,7 +185,7 @@ varchar nvarchar char update #!#1
 
 EXEC sp_executesql N'SET @z = @s', N'@z int OUTPUT, @s varchar(10)', @z = 1, @s = 'abc'
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc")~~
 
@@ -186,7 +198,7 @@ varchar nvarchar char update #!#1
 
 EXEC sp_executesql N'SELECT @z', N'@z int', @z = 'abc'
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc")~~
 
@@ -205,7 +217,7 @@ CREATE TRIGGER babel_tae_trg ON babel_tae_tr AFTER INSERT AS BEGIN DECLARE @z in
 GO
 INSERT babel_tae_tr VALUES(1)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc")~~
 
@@ -220,7 +232,7 @@ varchar nvarchar char update #!#1
 -- the next user of a pooled connection
 DECLARE @z int; SET @z = 'abc'
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc")~~
 
@@ -267,7 +279,7 @@ END
 GO
 DECLARE @s varchar(4); SET @s = dbo.babel_tae_bad(); SELECT @s
 GO
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character varying(2))~~
 
@@ -324,7 +336,7 @@ CREATE TABLE babel_tae_i(a int)
 GO
 INSERT babel_tae_i EXEC('SELECT ''abc''')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc")~~
 

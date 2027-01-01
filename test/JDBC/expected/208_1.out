@@ -115,9 +115,14 @@ begin transaction;
 GO
 exec ErrorHandling2;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "t208" does not exist)~~
+
+~~START~~
+text
+CURRENT BATCH TERMINATING ERROR
+~~END~~
 
 declare @err int = @@error; if (@err > 0 and @@trancount > 0) select cast('BATCH ONLY TERMINATING' as text) else if @err > 0 select cast('BATCH TERMINATING\ txn rolledback' as text);
 if @@trancount > 0 rollback transaction;
@@ -126,11 +131,6 @@ drop procedure ErrorHandling2;
 set xact_abort OFF;
 set implicit_transactions OFF;
 GO
-~~START~~
-text
-BATCH TERMINATING\ txn rolledback
-~~END~~
-
 --Post
 GO
 
@@ -165,7 +165,7 @@ begin transaction;
 GO
 exec ErrorHandling2;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "t208" does not exist)~~
 
@@ -214,7 +214,7 @@ int
 1
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "t208" does not exist)~~
 

@@ -10,7 +10,7 @@ INSERT INTO XML_dt values(NULL)
 
 #INSERT INTO XML_dt values('')
 INSERT INTO XML_dt values(<contact><name>Contact Name 2</name><phone>YYY-YYY-YYYY</phone>)
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '<' at line 1 and character position 26)~~
 

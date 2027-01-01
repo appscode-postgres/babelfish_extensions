@@ -243,14 +243,14 @@ GO
 
 GRANT SELECT ON table::t1 TO guest; -- unsupported object
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'table' at line 1 and character position 16)~~
 
 
 REVOKE SELECT ON table::t1 FROM guest; -- unsupported object
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'table' at line 1 and character position 17)~~
 

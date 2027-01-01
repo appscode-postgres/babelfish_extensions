@@ -3596,6 +3596,18 @@ class MyParserErrorListener: public antlr4::BaseErrorListener
 		 * TODO: from the connection of Windows, the query string may contain '\r'. We need more investigation here.
 		 */
 		int errorpos = offendingSymbol->getStartIndex() + line - 1;
+		std::string token = offendingSymbol->getText();
+
+		/* A quote is a token of its own only when nothing closes it. */
+		if (token == "'" || token == "\"")
+		{
+			antlr4::CharStream *input = offendingSymbol->getInputStream();
+			std::string rest;
+
+			if (input && offendingSymbol->getStopIndex() + 1 < input->size())
+				rest = input->getText(misc::Interval(offendingSymbol->getStopIndex() + 1, input->size() - 1));
+			throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, format_errmsg("Unclosed quotation mark after the character string '%s'.", rest.c_str()), line, errorpos);
+		}
 
 		throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, format_errmsg("syntax error near %s at line %lu and character position %lu", recognizer->getTokenErrorDisplay(offendingSymbol).c_str(), line, charPositionInLine), line, errorpos);
 	}

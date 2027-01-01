@@ -246,7 +246,7 @@ ntext
 -- Test invalid syntax when FOR XML is on both sides of UNION ALL, this is SQL Server behavior
 select a from forxml_vu_t1 for xml raw ('t1') UNION ALL select a from forxml_vu_t2 for xml raw ('t2');
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'UNION' at line 2 and character position 46)~~
 

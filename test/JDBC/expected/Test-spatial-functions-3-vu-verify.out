@@ -152,7 +152,7 @@ SELECT * FROM TestSpatialFunc3_GeomMetrics_MakeValid_View
 WHERE TypeAfter = 'Point'
 ORDER BY ID;
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Invalid geometry)~~
 
@@ -403,7 +403,7 @@ WITH ViewCTE AS (
 )
 SELECT * FROM ViewCTE WHERE TypeAfter = 'Point' ORDER BY ID;
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Invalid geometry)~~
 

@@ -129,13 +129,13 @@ go
 -- should error, out of range
 insert dttest2 values(100000 + cast('10/10/2000 12:34:56.789' as smalldatetime))
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 insert dttest2 values((-100000)+ cast('10/10/2000 12:34:56.789' as smalldatetime))
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 

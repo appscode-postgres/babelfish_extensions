@@ -15,7 +15,7 @@ int#!#int#!#int
 -- Expect Error
 insert into cctab values (1,2,3)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 213)~~
 
 ~~ERROR (Message: INSERT has more expressions than target columns)~~
 

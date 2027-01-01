@@ -1554,7 +1554,7 @@ BEGIN CATCH
     SELECT 'PASS: CURRENT_TIMESTAMP rejected NULL parameter' AS NullTest;
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'NULL' at line 3 and character position 29)~~
 
@@ -1567,7 +1567,7 @@ BEGIN CATCH
     SELECT 'PASS: CURRENT_TIMESTAMP rejected empty string parameter' AS EmptyStringTest;
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '''' at line 2 and character position 29)~~
 
@@ -1581,7 +1581,7 @@ BEGIN CATCH
     SELECT 'PASS: CURRENT_TIMESTAMP rejected numeric parameter' AS ArgumentTest;
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '1' at line 3 and character position 29)~~
 
@@ -3105,9 +3105,10 @@ varchar
 PASS: NULL input returns NULL
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: syntax error at or near "NULL")~~
+~~START~~
+varchar
+PASS: DATENAME correctly rejected NULL datepart
+~~END~~
 
 
 -- Test 3: Valid dateparts testing
@@ -3334,9 +3335,10 @@ varchar
 PASS: NULL input returns NULL
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: syntax error at or near "NULL")~~
+~~START~~
+varchar
+PASS: DATEPART correctly rejected NULL datepart
+~~END~~
 
 
 -- Test 3: Valid dateparts testing
@@ -3574,9 +3576,10 @@ varchar
 PASS: NULL input returns NULL
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: syntax error at or near "NULL")~~
+~~START~~
+varchar
+PASS: DATETRUNC correctly rejected NULL datepart
+~~END~~
 
 
 -- Test 3: Valid dateparts testing
@@ -6258,7 +6261,7 @@ SELECT
     CASE WHEN DATEDIFF(DAY, '2023-01-01', NULL) IS NULL THEN 'PASS: NULL second date returns NULL' ELSE 'FAIL' END AS NullSecondDateTest,
     CASE WHEN DATEDIFF(NULL, '2023-01-01', '2023-02-01') IS NULL THEN 'PASS: NULL datepart returns NULL' ELSE 'FAIL' END AS NullDatePartTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "NULL")~~
 
@@ -6306,9 +6309,10 @@ BEGIN CATCH
     SELECT 'PASS: DATEDIFF rejected too many arguments' AS TooManyArgsTest;
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: syntax error at or near ",")~~
+~~START~~
+varchar
+PASS: DATEDIFF rejected too many arguments
+~~END~~
 
 
 BEGIN TRY
@@ -6319,9 +6323,10 @@ BEGIN CATCH
     SELECT 'PASS: DATEDIFF rejected too few arguments' AS TooFewArgsTest;
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: syntax error at or near ")")~~
+~~START~~
+varchar
+PASS: DATEDIFF rejected too few arguments
+~~END~~
 
 
 -- Test 5: Testing all valid datepart values
@@ -6692,9 +6697,10 @@ BEGIN CATCH
     SELECT 'PASS: Rejected non-integer/non-string datepart' AS NonIntegerDatepartTest;
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: syntax error at or near "3.5")~~
+~~START~~
+varchar
+PASS: Rejected non-integer/non-string datepart
+~~END~~
 
 
 -- Test 17: Testing with invalid datepart values
@@ -6761,7 +6767,7 @@ SELECT
     CASE WHEN DATEDIFF_BIG(DAY, '2023-01-01', NULL) IS NULL THEN 'PASS: NULL second date returns NULL' ELSE 'FAIL' END AS NullSecondDateTest,
     CASE WHEN DATEDIFF_BIG(NULL, '2023-01-01', '2023-02-01') IS NULL THEN 'PASS: NULL datepart returns NULL' ELSE 'FAIL' END AS NullDatePartTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "NULL")~~
 
@@ -6809,9 +6815,10 @@ BEGIN CATCH
     SELECT 'PASS: DATEDIFF_BIG rejected too many arguments' AS TooManyArgsTest;
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: syntax error at or near ",")~~
+~~START~~
+varchar
+PASS: DATEDIFF_BIG rejected too many arguments
+~~END~~
 
 
 BEGIN TRY
@@ -6822,9 +6829,10 @@ BEGIN CATCH
     SELECT 'PASS: DATEDIFF_BIG rejected too few arguments' AS TooFewArgsTest;
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: syntax error at or near ")")~~
+~~START~~
+varchar
+PASS: DATEDIFF_BIG rejected too few arguments
+~~END~~
 
 
 -- Test 5: Testing all valid datepart values
@@ -7115,9 +7123,10 @@ BEGIN CATCH
     SELECT 'PASS: Rejected non-integer/non-string datepart' AS NonIntegerDatepartTest;
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: syntax error at or near "3.5")~~
+~~START~~
+varchar
+PASS: Rejected non-integer/non-string datepart
+~~END~~
 
 
 -- Test 16: Testing with invalid datepart values
@@ -7254,7 +7263,7 @@ SELECT
         ELSE 'FAIL: NULL datepart input should return NULL'
     END AS NullDatepartTest;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "NULL")~~
 
@@ -7286,9 +7295,10 @@ BEGIN CATCH
     SELECT 'PASS: DATEADD rejected invalid date string' AS InvalidDateTest;
 END CATCH;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
+~~START~~
+varchar
+PASS: DATEADD rejected invalid date string
+~~END~~
 
 
 BEGIN TRY
@@ -7299,9 +7309,10 @@ BEGIN CATCH
     SELECT 'PASS: DATEADD rejected extra parameter' AS ExtraParamTest;
 END CATCH;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: syntax error at or near ",")~~
+~~START~~
+varchar
+PASS: DATEADD rejected extra parameter
+~~END~~
 
 
 -- Test 4: Testing with all valid datepart values
@@ -7706,9 +7717,10 @@ BEGIN CATCH
     SELECT 'PASS: EOMONTH rejected invalid date string' AS InvalidDateTest;
 END CATCH;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type date: "invalid date")~~
+~~START~~
+varchar
+PASS: EOMONTH rejected invalid date string
+~~END~~
 
 
 BEGIN TRY
@@ -7719,9 +7731,10 @@ BEGIN CATCH
     SELECT 'PASS: EOMONTH rejected invalid months parameter' AS InvalidMonthsTest;
 END CATCH;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type integer: "invalid")~~
+~~START~~
+varchar
+PASS: EOMONTH rejected invalid months parameter
+~~END~~
 
 
 BEGIN TRY
@@ -8109,9 +8122,10 @@ BEGIN CATCH
     SELECT 'PASS: SWITCHOFFSET rejected invalid date string' AS InvalidDateTest;
 END CATCH;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
+~~START~~
+varchar
+PASS: SWITCHOFFSET rejected invalid date string
+~~END~~
 
 
 BEGIN TRY
@@ -8601,9 +8615,10 @@ BEGIN CATCH
     SELECT 'PASS: TODATETIMEOFFSET rejected invalid date string' AS InvalidDateTest;
 END CATCH;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
+~~START~~
+varchar
+PASS: TODATETIMEOFFSET rejected invalid date string
+~~END~~
 
 
 BEGIN TRY
@@ -9808,7 +9823,7 @@ BEGIN
         END AS Session2SettingTest;
 END
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'OR' at line 13 and character position 7)~~
 
@@ -9827,9 +9842,13 @@ SELECT
 SET DATEFIRST @OriginalSetting;
 DROP PROCEDURE #TestSessionIsolation;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure #testsessionisolation() does not exist)~~
+
+~~ERROR (Code: 137)~~
+
+~~ERROR (Message: column "@session1setting" does not exist)~~
 
 
 

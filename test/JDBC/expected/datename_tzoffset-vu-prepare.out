@@ -124,7 +124,7 @@ GO
 INSERT INTO datename_stability_test (config_type, config_value, test_date, datepart, result)
 VALUES ('DATEFORMAT', 'myd', '06-2025-03', 'month', DATENAME(month, '06-2025-03'));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "06-2025-03")~~
 
@@ -135,7 +135,7 @@ GO
 INSERT INTO datename_stability_test (config_type, config_value, test_date, datepart, result)
 VALUES ('DATEFORMAT', 'dym', '06-2025-03', 'month', DATENAME(month, '06-2025-03'));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "06-2025-03")~~
 

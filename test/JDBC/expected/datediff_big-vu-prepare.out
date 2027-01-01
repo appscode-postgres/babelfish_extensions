@@ -168,7 +168,7 @@ CREATE VIEW datediff_big_vu_prepare_v12 AS (
         DATEDIFF_BIG(NULL, NULL, NULL) AS res1
 );
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "NULL")~~
 

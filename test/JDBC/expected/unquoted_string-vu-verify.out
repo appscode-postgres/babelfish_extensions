@@ -222,26 +222,26 @@ aBc aBc#!#def ?! ghi
 -- should raise error since 'user' is a function and not allowed as argument
 exec unqStr_proc_1 user, 'aBc'
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'user' at line 2 and character position 19)~~
 
 exec unqStr_proc_1 @par1=user, @par2='aBc'
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'user' at line 1 and character position 25)~~
 
 -- should raise error because the unquoted argument cannot be interpreted as a string:
 exec unqStr_proc_1 aBc, def.ghi
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '.' at line 2 and character position 27)~~
 
 exec unqStr_proc_1 aBc, def~ghi
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '~' at line 1 and character position 27)~~
 
@@ -358,13 +358,13 @@ aBc
 -- should fail:
 select dbo.unqStr_func_1(aBc) 
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 207)~~
 
 ~~ERROR (Message: column "abc" does not exist)~~
 
 select dbo.unqStr_func_1([aBc]) 
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 207)~~
 
 ~~ERROR (Message: column "abc" does not exist)~~
 
@@ -373,7 +373,7 @@ go
 -- should fail:
 select dbo.unqStr_func_1("aBc") 
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 207)~~
 
 ~~ERROR (Message: column "abc" does not exist)~~
 
@@ -632,7 +632,7 @@ us_english
 -- the fix for unquoted strings in BABEL-334
 exec unqStr_proc_5 'this is @p1'
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure unqstr_proc_5(unknown) does not exist)~~
 

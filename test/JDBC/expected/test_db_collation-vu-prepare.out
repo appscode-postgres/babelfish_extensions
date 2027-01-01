@@ -74,7 +74,7 @@ GO
 -- all tests should throw error
 CREATE DATABASE test_db_collation_vu_prepare_db161 COLLATE NULL;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'NULL' at line 3 and character position 59)~~
 
@@ -88,7 +88,7 @@ GO
 
 CREATE DATABASE test_db_collation_vu_prepare_db161 COLLATE 'NULL';
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ''NULL'' at line 1 and character position 59)~~
 

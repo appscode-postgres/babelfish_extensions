@@ -166,14 +166,14 @@ int
 -- should throw syntax error
 set rowcount -1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '-' at line 2 and character position 13)~~
 
 
 set rowcount NULL
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'NULL' at line 1 and character position 13)~~
 
@@ -199,7 +199,7 @@ GO
 DECLARE @value date = '2006-01-02'
 SET ROWCOUNT @value
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "2006-01-02")~~
 
@@ -208,7 +208,7 @@ GO
 DECLARE @value varchar(10) = 'abc'
 SET ROWCOUNT @value
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc")~~
 

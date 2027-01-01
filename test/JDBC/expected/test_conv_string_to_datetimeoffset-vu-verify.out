@@ -147,21 +147,21 @@ datetimeoffset
 -- invalid syntax
 SELECT CONVERT(DATETIMEOFFSET, '3 12 2024 +8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '3#12#2024 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '3/12.2024 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -377,7 +377,7 @@ datetimeoffset
 
 SELECT CONVERT(DATETIMEOFFSET, 'Apr,24 14:30 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -440,7 +440,7 @@ datetimeoffset
 
 SELECT CONVERT(DATETIMEOFFSET, '12, Apr, 2024 14:30 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -455,35 +455,35 @@ datetimeoffset
 
 SELECT CONVERT(DATETIMEOFFSET, '12, Apr 2024 14:30 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2024, Apr, 12 14:30 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2024 Apr, 12 14:30 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2024, Apr 12 14:30 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, 'Apr, 12, 2024 14:30 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -498,70 +498,70 @@ datetimeoffset
 
 SELECT CONVERT(DATETIMEOFFSET, 'Apr, 12 2024 14:30 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, 'Apr, 2024, 12 14:30 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, 'Apr 2024, 12 14:30 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, 'Apr, 2024 12 14:30 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '12, 2024, Apr 14:30 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '12 2024, Apr 14:30 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '12, 2024 Apr 14:30 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2024, 12, Apr 14:30 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2024 12, Apr 14:30 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2024, 12 Apr 14:30 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -569,7 +569,7 @@ GO
 -- W3C XML
 SELECT CONVERT(DATETIMEOFFSET, '2023-11-27-8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -577,14 +577,14 @@ GO
 -- ISO 8601	
 SELECT CONVERT(DATETIMEOFFSET, '2022-10-30T03:00:00-8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2022-10-30T03:00:00.123-8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -607,56 +607,56 @@ datetimeoffset
 
 SELECT CONVERT(DATETIMEOFFSET, '2022-10-30T03:00-8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2022-10 -30T03: 00:00-8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2022-10-30T03:00:00.12345-8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2022-10-30T03:00:00:123-8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2022-10-30T03:00:00:12345-8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2023-11-27+8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2022-10-30T03:00:00+8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2022-10-30T03:00:00.123+8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -679,35 +679,35 @@ datetimeoffset
 
 SELECT CONVERT(DATETIMEOFFSET, '2022-10-30T03:00+8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2022-10 -30T03: 00:00+8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2022-10-30T03:00:00.12345+8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2022-10-30T03:00:00:123+8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2022-10-30T03:00:00:12345+8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -754,14 +754,14 @@ datetimeoffset
 
 SELECT CONVERT(DATETIMEOFFSET, '2022-10-30T03:00Z')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2022-10 -30T03: 00:00Z')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -776,14 +776,14 @@ datetimeoffset
 
 SELECT CONVERT(DATETIMEOFFSET, '2022-10-30T03:00:00:123Z')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2022-10-30T03:00:00:12345Z')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -792,42 +792,42 @@ GO
 -- Unseparated
 SELECT CONVERT(DATETIMEOFFSET, '20240129 +8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '20241329 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '240129 Z')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '241329 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2001 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '0001 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -881,42 +881,42 @@ datetimeoffset
 -- -- invalid syntax
 SELECT CONVERT(DATETIMEOFFSET, '0')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '1')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '11')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '111')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '11111')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '1111111')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -940,7 +940,7 @@ datetimeoffset
 
 SELECT CONVERT(DATETIMEOFFSET, '4:12:12:1234 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -1182,7 +1182,7 @@ datetimeoffset
 
 SELECT CONVERT(DATETIMEOFFSET, '9999-12-30 23:59:59.9999999999')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -1213,7 +1213,7 @@ datetimeoffset
 
 SELECT CONVERT(DATETIMEOFFSET, '9999-12-31 23:59:59.9999999999')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -1617,14 +1617,14 @@ datetimeoffset
 
 SELECT CONVERT(DATETIMEOFFSET, '2000-04-22 16:23:51.7668c0')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2001-04-022 16:23:51.766890 +12:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -1634,14 +1634,14 @@ SELECT CONVERT(DATETIMEOFFSET, '02001-04-22 16:23:51.766890 +12:00')
 GO 
 SELECT CONVERT(DATETIMEOFFSET, ' 2001- 04 - 22 16: 23: 51. 766890 +12:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '02001-04-22 16:23:51')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -1656,7 +1656,7 @@ datetimeoffset
 
 SELECT CONVERT(DATETIMEOFFSET, '2011-08-15 14:30.00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -1695,14 +1695,14 @@ datetimeoffset
 
 SELECT CONVERT(DATETIMEOFFSET, '2011-08-15 10:30.00 AMZ')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(DATETIMEOFFSET, '2011-08-15 10:30.00 PMZ')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -1718,7 +1718,7 @@ datetimeoffset
 
 SELECT CONVERT(DATETIMEOFFSET, '02001-04-22 16:23:51 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -1733,7 +1733,7 @@ datetimeoffset
 
 SELECT CONVERT(DATETIMEOFFSET, '2000-04-22 16:23:51.7668c0 -8:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 

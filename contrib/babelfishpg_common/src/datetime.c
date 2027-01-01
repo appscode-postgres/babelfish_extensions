@@ -688,6 +688,10 @@ datetime_in_str(char *str, Node *escontext)
 		dterr = 0;
 	}
 
+	if (dterr == DTERR_FIELD_OVERFLOW || dterr == DTERR_MD_FIELD_OVERFLOW)
+		ereturn(escontext, (Datum) 0,
+				(errcode(ERRCODE_DATETIME_VALUE_OUT_OF_RANGE),
+				 errmsg("The conversion of a varchar data type to a %s data type resulted in an out-of-range value.", "datetime")));
 	if (dterr != 0)
 		DateTimeParseError(dterr, &extra, str, "datetime", escontext);
 	switch (dtype)
@@ -696,7 +700,7 @@ datetime_in_str(char *str, Node *escontext)
 			if (tm2timestamp(tm, fsec, NULL, &result) != 0)
 				ereport(ERROR,
 						(errcode(ERRCODE_DATETIME_VALUE_OUT_OF_RANGE),
-						 errmsg("datetime out of range: \"%s\"", str)));
+						 errmsg("The conversion of a varchar data type to a %s data type resulted in an out-of-range value.", "datetime")));
 			break;
 
 		case DTK_EPOCH:

@@ -130,7 +130,7 @@ datetime
 SELECT * FROM babel_328_vu_t1 D
 CROSS babel_328_vu_t2 E
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'babel_328_vu_t2' at line 3 and character position 6)~~
 
@@ -138,7 +138,7 @@ GO
 SELECT * FROM babel_328_vu_t1 D
 OUTER babel_328_vu_t2 E
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'babel_328_vu_t2' at line 2 and character position 6)~~
 

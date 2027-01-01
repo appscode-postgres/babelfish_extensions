@@ -734,9 +734,9 @@ datetime
 
 SELECT CAST('24-3-12 14:30' AS DATETIME)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "24-3-12 14:30")~~
+~~ERROR (Message: The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)~~
 
 
 SELECT CAST('2024-3-12 14:30' AS DATETIME)
@@ -781,9 +781,9 @@ datetime
 
 SELECT CAST('24.3.12 14:30' AS DATETIME)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "24.3.12 14:30")~~
+~~ERROR (Message: The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)~~
 
 
 SELECT CAST('2024.3.12 14:30' AS DATETIME)
@@ -828,9 +828,9 @@ datetime
 
 SELECT CAST('24/3/12 14:30' AS DATETIME)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "24/3/12 14:30")~~
+~~ERROR (Message: The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)~~
 
 
 SELECT CAST('2024/3/12 14:30' AS DATETIME)
@@ -901,7 +901,7 @@ GO
 -- invalid syntax
 select cast('3#12#2024' as datetime)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "3#12#2024")~~
 
@@ -1928,9 +1928,9 @@ datetime
 
 select cast('2023-2-29' as datetime)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "2023-2-29")~~
+~~ERROR (Message: The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)~~
 
 
 select cast('2022-10-30T03:00:00.123' as datetime)
@@ -2063,9 +2063,9 @@ datetime
 
 select cast('20241329' as datetime)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "20241329")~~
+~~ERROR (Message: The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)~~
 
 
 select cast('240129' as datetime)
@@ -2078,9 +2078,9 @@ datetime
 
 select cast('241329' as datetime)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "241329")~~
+~~ERROR (Message: The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)~~
 
 
 select cast('2001' as datetime)
@@ -2108,9 +2108,9 @@ datetime
 
 SELECT CAST('20241329 03:00:00' AS DATETIME)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "20241329 03:00:00")~~
+~~ERROR (Message: The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)~~
 
 
 SELECT CAST('240129 03:00' AS DATETIME)
@@ -2123,9 +2123,9 @@ datetime
 
 SELECT CAST('241329 03:00' AS DATETIME)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "241329 03:00")~~
+~~ERROR (Message: The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)~~
 
 
 SELECT CAST('2001 03:00:00.123' AS DATETIME)
@@ -2196,7 +2196,7 @@ go
 
 select cast('2000-04-22+05:12' as datetime)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "2000-04-22+05:12")~~
 
@@ -2210,7 +2210,7 @@ go
 
 select cast('2000-04-22+14:00' as datetime)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "2000-04-22+14:00")~~
 
@@ -2224,7 +2224,7 @@ go
 
 select cast('2000-04-22+14:10' as datetime)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "2000-04-22+14:10")~~
 
@@ -2271,30 +2271,30 @@ go
 -- out of bound values
 SELECT cast('2022-10-00' as datetime)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "2022-10-00")~~
+~~ERROR (Message: The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)~~
 
 
 SELECT cast('0000-10-01' as datetime)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "0000-10-01")~~
+~~ERROR (Message: The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)~~
 
 
 SELECT cast('2023-00-01' as datetime)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "2023-00-01")~~
+~~ERROR (Message: The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)~~
 
 
 SELECT cast('0000-00-00' as datetime)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "0000-00-00")~~
+~~ERROR (Message: The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)~~
 
 
 -- boundary tests
@@ -2413,21 +2413,21 @@ datetime
 
 SELECT cast('2000-04-22 16:23:51.7668c0' as datetime)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "2000-04-22 16:23:51.7668c0")~~
 
 
 SELECT cast('2000-04-22 16:23:51.7668c0' as datetime)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "2000-04-22 16:23:51.7668c0")~~
 
 
 SELECT cast('2001-04-022 16:23:51.766890 +12:00' as datetime)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "2001-04-022 16:23:51.766890 +12:00")~~
 
@@ -2437,7 +2437,7 @@ SELECT cast('02001-04-22 16:23:51.766890 +12:00' as datetime)
 GO 
 SELECT cast(' 2001- 04 - 22 16: 23: 51. 766890 +12:00' as datetime)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "02001-04-22 16:23:51.766890 +12:00")~~
 
@@ -2451,7 +2451,7 @@ GO
 
 SELECT cast('1900-05-06 13:59:29.050 -8:00' as datetime)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "1900-05-06 13:59:29.050 -8:00")~~
 
@@ -2642,7 +2642,7 @@ datetime
 
 SELECT cast('16 apr 2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000' as datetime)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "16 apr 2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")~~
 

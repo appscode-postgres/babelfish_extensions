@@ -117,7 +117,7 @@ GO
 CREATE PARTITION FUNCTION [TestDb].[TwoPartParitionFunction](DATE)
 AS RANGE RIGHT FOR VALUES ('20230101', '20230201', '20230301', '20230401');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '.' at line 4 and character position 34)~~
 
@@ -126,7 +126,7 @@ CREATE PARTITION SCHEME [TestDb].[TwoPartParitionScheme]
 AS PARTITION [TestDb].[TwoPartPF]
 TO ([PRIMARY], [PRIMARY], [PRIMARY], [PRIMARY]);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '.' at line 1 and character position 32)~~
 
@@ -2790,7 +2790,7 @@ CREATE TABLE TestPartitionedTable
 )
 ON IntPartitionScheme(id, value);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ',' at line 10 and character position 24)~~
 
@@ -2829,7 +2829,7 @@ CREATE TABLE TestPartitionedTable
 )
 ON master.IntPartitionScheme(id);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '.' at line 7 and character position 9)~~
 
@@ -3108,7 +3108,7 @@ CREATE INDEX TestPartitionIndex
 ON TestPartitionedTable(NonExistentColumn1)
 ON NonExistentPartitionScheme (NonExistentColumn2);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 207)~~
 
 ~~ERROR (Message: column "nonexistentcolumn1" does not exist)~~
 
@@ -3378,7 +3378,7 @@ SELECT $PARTITION.IntPartitionFunction('xyz')
 GO
 ~~START~~
 int
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "xyz")~~
 
@@ -3390,7 +3390,7 @@ ORDER BY PartitionNumber, Id;
 GO
 ~~START~~
 int#!#varchar
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "Apple")~~
 

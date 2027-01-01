@@ -34,7 +34,7 @@ create table babel_3720_tab3(a1 decimal(0, 1));
 ~~ERROR (Message: Specified column precision 0 for 'decimal' datatype must be within the range 1 to maximum precision(38))~~
 
 create table babel_3720_tab4(a1 decimal(2, -1));
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '-' at line 1 and character position 43)~~
 
@@ -70,7 +70,7 @@ create table babel_3720_tab7(a1 numeric(0, 1));
 ~~ERROR (Message: Specified column precision 0 for 'numeric' datatype must be within the range 1 to maximum precision(38))~~
 
 create table babel_3720_tab8(a1 numeric(2, -1));
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '-' at line 1 and character position 43)~~
 
@@ -94,7 +94,7 @@ create table babel_3793_tab3(a1 smalldatetime(2));
 CREATE PROC babel_3793_proc3 AS DECLARE @a smalldatetime(3);
 
 create table babel_3793_tab4(a1 time(-3));
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '-' at line 1 and character position 37)~~
 
@@ -110,7 +110,7 @@ CREATE PROC babel_3793_proc4 AS DECLARE @a time(25);
 
 
 create table babel_3793_tab6(a1 datetime2(-7));
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '-' at line 1 and character position 42)~~
 
@@ -120,13 +120,13 @@ create table babel_3793_tab7(a1 datetime2(20));
 ~~ERROR (Message: Specified scale 20 is invalid. 'datetime2' datatype must have scale between 0 and 7)~~
 
 CREATE PROC babel_3793_proc5 AS DECLARE @a datetime2(-35);
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '-' at line 1 and character position 53)~~
 
 
 create table babel_3793_tab8(a1 datetimeoffset(-31));
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '-' at line 1 and character position 47)~~
 

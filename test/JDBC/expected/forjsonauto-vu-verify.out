@@ -174,7 +174,7 @@ EXECUTE forjson_vu_p_8
 GO
 ~~START~~
 nvarchar
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "[{"max": 1}]")~~
 

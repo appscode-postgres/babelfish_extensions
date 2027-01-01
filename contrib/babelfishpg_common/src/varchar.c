@@ -2000,3 +2000,42 @@ hashvarchar(PG_FUNCTION_ARGS)
 
 	return result;
 }
+
+PG_FUNCTION_INFO_V1(varchar2xml);
+
+/*
+ * String to xml.  The value must be well-formed XML content, else error 9400
+ * as in SQL Server; the engine's own XML errors are mapped to other numbers.
+ */
+Datum
+varchar2xml(PG_FUNCTION_ARGS)
+{
+	text	   *source = PG_GETARG_TEXT_PP(0);
+	MemoryContext oldcontext = CurrentMemoryContext;
+	xmltype    *result = NULL;
+
+	PG_TRY();
+	{
+		result = xmlparse(source, XMLOPTION_CONTENT, true);
+	}
+	PG_CATCH();
+	{
+		ErrorData  *edata;
+
+		MemoryContextSwitchTo(oldcontext);
+		edata = CopyErrorData();
+		if (edata->sqlerrcode != ERRCODE_INVALID_XML_CONTENT)
+			PG_RE_THROW();
+		FlushErrorState();
+		/* The first line of libxml2's report says what and where. */
+		if (edata->detail)
+			edata->detail[strcspn(edata->detail, "\n")] = '\0';
+		ereport(ERROR,
+				(errcode(ERRCODE_INVALID_XML_CONTENT),
+				 errmsg("XML parsing: %s",
+						edata->detail ? edata->detail : edata->message)));
+	}
+	PG_END_TRY();
+
+	PG_RETURN_XML_P(result);
+}

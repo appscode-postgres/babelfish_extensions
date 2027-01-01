@@ -257,8 +257,11 @@ DECLARE @hdoc INT;
 EXEC sp_xml_preparedocument @hdoc OUTPUT, '<root><child>txn_value</child></root>';
 SELECT @hdoc AS handle_before_error;
 GO
--- This will cause an error and abort the transaction
+-- This will cause an error
 SELECT FROM;
+GO
+-- the error ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
 GO
 
 -- Verify handle still works or not

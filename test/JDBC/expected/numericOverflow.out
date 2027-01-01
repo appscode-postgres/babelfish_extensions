@@ -80,7 +80,7 @@ go
 -- 39 9's
 select CAST(999999999999999999999999999999999999999 AS NUMERIC);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -98,7 +98,7 @@ select cast(a as numeric) from num_t1;
 go
 ~~START~~
 numeric
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -354,7 +354,7 @@ GO
 
 INSERT INTO numeric_overflow_test (value1) VALUES (123.4);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 

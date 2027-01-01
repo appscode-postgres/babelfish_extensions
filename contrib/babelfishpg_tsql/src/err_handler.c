@@ -94,8 +94,25 @@ is_ignorable_error(int pg_error_code, uint8_t override_flag)
 	 * As of now, Trying do classification based on SQL error code. If it does
 	 * not work then doing classification based on pg_error_code.
 	 */
+	if (latest_error_code == SQL_ERROR_213)
+		return pg_error_code != ERRCODE_DATATYPE_MISMATCH;	/* see is_batch_txn_aborting_error() */
+
 	switch (latest_error_code)
 	{
+		case SQL_ERROR_242:
+		case SQL_ERROR_102:
+		case SQL_ERROR_105:
+		case SQL_ERROR_137:
+		case SQL_ERROR_195:
+		case SQL_ERROR_4121:
+		case SQL_ERROR_109:
+		case SQL_ERROR_207:
+		case SQL_ERROR_208:
+		case SQL_ERROR_244:
+		case SQL_ERROR_248:
+		case SQL_ERROR_2628:
+		case SQL_ERROR_2812:
+		case SQL_ERROR_8164:
 		case SQL_ERROR_232:
 		case SQL_ERROR_3902:
 		case SQL_ERROR_3903:
@@ -130,7 +147,6 @@ is_ignorable_error(int pg_error_code, uint8_t override_flag)
 		case SQL_ERROR_8144:
 		case SQL_ERROR_8145:
 		case SQL_ERROR_8146:
-		case SQL_ERROR_213:
 		case SQL_ERROR_6615:
 		case SQL_ERROR_155:
 		case SQL_ERROR_9810:
@@ -178,6 +194,12 @@ is_current_batch_aborting_error(int pg_error_code, uint8_t override_flag)
 	 */
 	switch (latest_error_code)
 	{
+		case SQL_ERROR_137:
+		case SQL_ERROR_195:
+		case SQL_ERROR_4121:
+		case SQL_ERROR_109:
+		case SQL_ERROR_207:
+		case SQL_ERROR_208:
 		case SQL_ERROR_306:
 		case SQL_ERROR_477:
 		case SQL_ERROR_1752:
@@ -210,9 +232,24 @@ is_batch_txn_aborting_error(int pg_error_code, uint8_t override_flag)
 	/*
 	 * As of now, Trying do classification based on SQL error code. If it does
 	 * not work then doing classification based on pg_error_code.
+	 *
+	 * 213 found while an INSERT ... EXEC runs dooms the transaction, unlike
+	 * the one of an INSERT with its own rows, which is found before it runs.
 	 */
+	if (latest_error_code == SQL_ERROR_213)
+		return pg_error_code == ERRCODE_DATATYPE_MISMATCH;
+
 	switch (latest_error_code)
 	{
+		case SQL_ERROR_235:
+		case SQL_ERROR_295:
+		case SQL_ERROR_3915:
+		case SQL_ERROR_3916:
+		case SQL_ERROR_241:
+		case SQL_ERROR_245:
+		case SQL_ERROR_8114:
+		case SQL_ERROR_8169:
+		case SQL_ERROR_9400:
 		case SQL_ERROR_628:
 		case SQL_ERROR_3723:
 		case SQL_ERROR_3726:
@@ -284,6 +321,7 @@ ignore_xact_abort_error(int pg_error_code, uint8_t override_flag)
 	 */
 	switch (latest_error_code)
 	{
+		case SQL_ERROR_102:
 		case SQL_ERROR_3701:
 		case SQL_ERROR_129:
 		case SQL_ERROR_2787:

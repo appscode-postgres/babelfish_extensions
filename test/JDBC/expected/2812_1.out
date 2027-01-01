@@ -10,7 +10,7 @@ if @@error > 0 select cast('STATEMENT TERMINATING ERROR' as text);
 select @@trancount;
 end
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'buh' at line 3 and character position 6)~~
 
@@ -45,7 +45,7 @@ glarg buh
 if @@error > 0 select cast('STATEMENT TERMINATING ERROR' as text);
 end
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'buh' at line 3 and character position 6)~~
 
@@ -58,7 +58,7 @@ set implicit_transactions OFF;
 GO
 ~~START~~
 text
-BATCH TERMINATING\ txn rolledback
+BATCH ONLY TERMINATING
 ~~END~~
 
 ~~ERROR (Code: 3701)~~
@@ -85,7 +85,7 @@ glarg buh
 if @@error > 0 select cast('STATEMENT TERMINATING ERROR' as text);
 end
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'buh' at line 3 and character position 6)~~
 
@@ -98,7 +98,7 @@ set implicit_transactions OFF;
 GO
 ~~START~~
 text
-BATCH TERMINATING\ txn rolledback
+BATCH ONLY TERMINATING
 ~~END~~
 
 ~~ERROR (Code: 3701)~~
@@ -124,7 +124,7 @@ if @@error > 0 select cast('STATEMENT TERMINATING ERROR' as text);
 select @@trancount;
 end
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'buh' at line 3 and character position 6)~~
 
@@ -148,9 +148,14 @@ begin transaction;
 GO
 exec ErrorHandling2;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure errorhandling1() does not exist)~~
+
+~~START~~
+text
+CURRENT BATCH TERMINATING ERROR
+~~END~~
 
 declare @err int = @@error; if (@err > 0 and @@trancount > 0) select cast('BATCH ONLY TERMINATING' as text) else if @err > 0 select cast('BATCH TERMINATING\ txn rolledback' as text);
 if @@trancount > 0 rollback transaction;
@@ -159,11 +164,6 @@ drop procedure ErrorHandling2;
 set xact_abort OFF;
 set implicit_transactions OFF;
 GO
-~~START~~
-text
-BATCH TERMINATING\ txn rolledback
-~~END~~
-
 ~~ERROR (Code: 3701)~~
 
 ~~ERROR (Message: could not find a procedure named "errorhandling1")~~
@@ -185,7 +185,7 @@ if @@error > 0 select cast('STATEMENT TERMINATING ERROR' as text);
 select @@trancount;
 end
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'buh' at line 3 and character position 6)~~
 
@@ -209,7 +209,7 @@ begin transaction;
 GO
 exec ErrorHandling2;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure errorhandling1() does not exist)~~
 
@@ -255,7 +255,7 @@ drop procedure ErrorHandling2;
 set xact_abort OFF;
 set implicit_transactions OFF;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'end' at line 4 and character position 0)~~
 

@@ -108,7 +108,7 @@ GO
 
 SELECT CONVERT(TIME, '11')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -139,21 +139,21 @@ time
 
 SELECT CONVERT(TIME, '11:22.123')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(TIME, '11:22.123 AM')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(TIME, '11:22.123 PM')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -192,7 +192,7 @@ time
 
 SELECT CONVERT(TIME, '11:22:12:1234')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -239,7 +239,7 @@ time
 
 SELECT CONVERT(TIME, '11:22  :12.1234567891')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -353,7 +353,7 @@ time
 
 SELECT CONVERT(TIME, '9999-12-30 23:59:59.9999999999')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -384,7 +384,7 @@ time
 
 SELECT CONVERT(TIME, '9999-12-31 23:59:59.9999999999')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -578,7 +578,7 @@ GO
 
 SELECT CONVERT(TIME, '11 +00:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -609,21 +609,21 @@ time
 
 SELECT CONVERT(TIME, '11:22.123 -00:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(TIME, '11:22.123 AM +00:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(TIME, '11:22.123 PM -00:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -662,7 +662,7 @@ time
 
 SELECT CONVERT(TIME, '11:22:12:1234 +00:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -709,7 +709,7 @@ time
 
 SELECT CONVERT(TIME, '11:22  :12.1234567891 +00:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -823,7 +823,7 @@ GO
 
 SELECT CONVERT(TIME, '11 -05:12')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -854,21 +854,21 @@ time
 
 SELECT CONVERT(TIME, '11:22.123 -05:12')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(TIME, '11:22.123 AM +05:12')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(TIME, '11:22.123 PM -05:12')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -907,7 +907,7 @@ time
 
 SELECT CONVERT(TIME, '11:22:12:1234 +05:12')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -954,7 +954,7 @@ time
 
 SELECT CONVERT(TIME, '11:22  :12.1234567891 +05:12')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -1068,7 +1068,7 @@ GO
 
 SELECT CONVERT(TIME, '11 -14:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -1099,21 +1099,21 @@ time
 
 SELECT CONVERT(TIME, '11:22.123 -14:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(TIME, '11:22.123 AM +14:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(TIME, '11:22.123 PM -14:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -1152,7 +1152,7 @@ time
 
 SELECT CONVERT(TIME, '11:22:12:1234 +14:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -1199,7 +1199,7 @@ time
 
 SELECT CONVERT(TIME, '11:22  :12.1234567891 +14:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -1306,7 +1306,7 @@ GO
 
 SELECT CONVERT(TIME, '11 -14:10')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -1334,21 +1334,21 @@ GO
 
 SELECT CONVERT(TIME, '11:22.123 -14:10')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(TIME, '11:22.123 AM +14:10')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(TIME, '11:22.123 PM -14:10')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -1425,7 +1425,7 @@ GO
 
 SELECT CONVERT(TIME, '11:22  :12.1234567891 +14:10')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -1537,7 +1537,7 @@ GO
 
 SELECT CONVERT(TIME, '11Z')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -1568,21 +1568,21 @@ time
 
 SELECT CONVERT(TIME, '11:22.123Z')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(TIME, '11:22.123 AM Z')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(TIME, '11:22.123 PM Z')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -1621,7 +1621,7 @@ time
 
 SELECT CONVERT(TIME, '11:22:12:1234Z')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -1668,7 +1668,7 @@ time
 
 SELECT CONVERT(TIME, '11:22  :12.1234567891Z')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -2054,21 +2054,21 @@ time
 
 SELECT CONVERT(TIME, '2000-04-22 16:23:51.7668c0')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(TIME, '2000-04-22 16:23:51.7668c0')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(TIME, '2001-04-022 16:23:51.766890 +12:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -2078,14 +2078,14 @@ SELECT CONVERT(TIME, '02001-04-22 16:23:51.766890 +12:00')
 GO 
 SELECT CONVERT(TIME, ' 2001- 04 - 22 16: 23: 51. 766890 +12:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(TIME, '02001-04-22 16:23:51')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -2100,14 +2100,14 @@ time
 
 SELECT CONVERT(TIME, '2011-08-15 14:30.00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 SELECT CONVERT(TIME, '2011-08-15 14:30.00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 

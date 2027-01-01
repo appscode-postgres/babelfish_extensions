@@ -181,7 +181,7 @@ DECLARE @retval int;
 EXEC @retval = babel_213_char_func 'foo', 'bar';
 SELECT @retval;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "foo                                                                                                 bar                                                                                                 ")~~
 

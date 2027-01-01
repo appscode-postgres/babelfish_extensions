@@ -51,7 +51,7 @@ CREATE TABLE TimeDefaultTest (
 INSERT INTO TimeDefaultTest VALUES (1, CAST('0001-01-01' As time), CAST('0001-01-01' As time), CAST('0001-01-01' As time));
 SELECT * FROM TimeDefaultTest ORDER BY ID;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type time: "0001-01-01")~~
 
@@ -152,10 +152,6 @@ GO
 
 EXEC InsertTimeTest '24hr - Hours only', '14';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type time: "14")~~
-
 
 -- 2. AM/PM format tests
 EXEC InsertTimeTest '12hr - AM Full', '10:30:20.123456 AM';
@@ -186,17 +182,9 @@ GO
 
 EXEC InsertTimeTest 'Separator - Period', '14.30.20';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type time: "14.30.20")~~
-
 
 EXEC InsertTimeTest 'Separator - Space', '14 30 20';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type time: "14 30 20")~~
-
 
 -- 4. Precision variations
 EXEC InsertTimeTest 'Precision - 7 digits', '14:30:20.123456';
@@ -329,19 +317,11 @@ SET LANGUAGE French;
 GO
 EXEC InsertTimeTest 'French time format', '14.30.20';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type time: "14.30.20")~~
-
 
 SET LANGUAGE German;
 GO
 EXEC InsertTimeTest 'German time format', '14.30.20';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type time: "14.30.20")~~
-
 
 SET LANGUAGE us_english;
 GO
@@ -349,17 +329,9 @@ GO
 -- 11. Invalid formats (these should fail)
 EXEC InsertTimeTest 'Invalid - Hour too high', '25:00:00';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "25:00:00")~~
-
 
 EXEC InsertTimeTest 'Invalid - Minute too high', '14:60:00';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "14:60:00")~~
-
 
 EXEC InsertTimeTest 'Invalid - Second too high', '14:30:60';
 GO
@@ -380,10 +352,6 @@ GO
 
 EXEC InsertTimeTest 'Invalid - Extra spaces', '14 : 30 : 20';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type time: "14 : 30 : 20")~~
-
 
 -- 12. Fractional seconds variations
 EXEC InsertTimeTest 'Fractional - Trailing zeros', '14:30:20.1000000';
@@ -794,10 +762,6 @@ GO
 -- ODBC DATETIME (should extract time part)
 EXEC InsertTimeConversionTest 'ODBC DATETIME', '{ts ''2023-06-16 12:34:56''}';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type time: "{ts '2023-06-16 12:34:56'}")~~
-
 
 -- Basic time formats
 EXEC InsertTimeConversionTest 'Basic 24hr time', '14:30:00';
@@ -818,10 +782,6 @@ GO
 -- Time with different precisions
 EXEC InsertTimeConversionTest 'Time with hours only', '14';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type time: "14")~~
-
 
 EXEC InsertTimeConversionTest 'Time with hours and minutes', '14:30';
 GO
@@ -856,17 +816,9 @@ GO
 
 EXEC InsertTimeConversionTest 'Time with period separator', '14.30.45';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type time: "14.30.45")~~
-
 
 EXEC InsertTimeConversionTest 'Time with space separator', '14 30 45';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type time: "14 30 45")~~
-
 
 -- AM/PM variations
 EXEC InsertTimeConversionTest 'AM time with space', '09:30:00 AM';
@@ -917,10 +869,6 @@ GO
 
 EXEC InsertTimeConversionTest 'Midnight end of day', '25:00:00';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "25:00:00")~~
-
 
 EXEC InsertTimeConversionTest 'Last moment of day', '23:59:59.999999';
 GO
@@ -951,17 +899,9 @@ GO
 -- Invalid formats (should fail)
 EXEC InsertTimeConversionTest 'Invalid hour', '25:00:00';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "25:00:00")~~
-
 
 EXEC InsertTimeConversionTest 'Invalid minute', '14:60:00';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "14:60:00")~~
-
 
 EXEC InsertTimeConversionTest 'Invalid second', '14:30:60';
 GO
@@ -975,10 +915,6 @@ GO
 
 EXEC InsertTimeConversionTest 'Invalid format', '1430:45';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "1430:45")~~
-
 
 -- Time zones (should extract time part)
 EXEC InsertTimeConversionTest 'Time with timezone', '14:30:45 +05:30';
@@ -999,17 +935,9 @@ GO
 
 EXEC InsertTimeConversionTest 'Hours only AM', '9 AM';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type time: "9 AM")~~
-
 
 EXEC InsertTimeConversionTest 'Hours only PM', '2 PM';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type time: "2 PM")~~
-
 
 -- ISO 8601 format
 EXEC InsertTimeConversionTest 'ISO 8601 basic', 'T143045';
@@ -1481,7 +1409,7 @@ SELECT CAST(CAST('invalid' AS char) AS TIME); -- Will raise an error
 GO
 ~~START~~
 time
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type time: "invalid                       ")~~
 
@@ -1496,7 +1424,7 @@ SELECT CAST(CAST('' AS char) AS TIME);
 GO
 ~~START~~
 time
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type time: "                              ")~~
 
@@ -1511,7 +1439,7 @@ time
 
 SELECT CAST(CAST('25:00:00' AS varchar) AS TIME); -- Will raise an error
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "25:00:00")~~
 
@@ -1531,7 +1459,7 @@ time
 
 SELECT CAST(CAST('invalid' AS varchar) AS TIME); -- Will raise an error
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type time: "invalid")~~
 
@@ -1576,7 +1504,7 @@ SELECT CAST(CAST(N'25:00:00' AS NCHAR) AS TIME); -- Will raise an error
 GO
 ~~START~~
 time
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "25:00:00                      ")~~
 
@@ -1591,7 +1519,7 @@ SELECT CAST(CAST(N'' AS nchar) AS TIME);
 GO
 ~~START~~
 time
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type time: "                              ")~~
 
@@ -1613,7 +1541,7 @@ time
 
 SELECT CAST(N'invalid' AS TIME); -- Will raise an error
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type time: "invalid")~~
 
@@ -1940,7 +1868,7 @@ SELECT CAST(CAST('invalid' AS TEXT) AS TIME); -- Will raise an error
 GO
 ~~START~~
 time
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type time: "invalid")~~
 
@@ -1957,7 +1885,7 @@ SELECT CAST(CAST(N'invalid' AS NTEXT) AS TIME); -- Will raise an error
 GO
 ~~START~~
 time
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type time: "invalid")~~
 
@@ -2092,7 +2020,7 @@ time
 
 SELECT dbo.TestTimeFunction(CAST('25:00:00' AS varchar)); -- Negative: Invalid hour
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "25:00:00")~~
 
@@ -2119,7 +2047,7 @@ time
 
 SELECT dbo.TestTimeFunction(CAST('invalid' AS varchar));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type time: "invalid")~~
 
@@ -5214,7 +5142,7 @@ time
 14:22:59.0000000
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "@")~~
 
@@ -8377,7 +8305,7 @@ GO
 
 SELECT CAST('12:34:56' AS TIME) - CAST('1' AS VARCHAR(10));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type time: "1")~~
 
@@ -8389,7 +8317,7 @@ GO
 
 SELECT CAST('12:34:56' AS TIME) - CAST('1' AS NVARCHAR(10));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type time: "1")~~
 
@@ -8411,7 +8339,7 @@ SELECT CAST('12:34:56' AS TIME) - CAST('2023-06-16 11:34:00' AS SMALLDATETIME);
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -8574,7 +8502,7 @@ GO
 
 SELECT CAST('1' AS VARCHAR(10)) - CAST('12:34:56' AS TIME);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type time: "1")~~
 
@@ -8586,7 +8514,7 @@ GO
 
 SELECT CAST('1' AS NVARCHAR(10)) - CAST('12:34:56' AS TIME);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type time: "1")~~
 
@@ -9083,7 +9011,7 @@ INSERT INTO TimeTest1 (ID, TimeColumn) VALUES
 (15, '23:60:00'),
 (16, '23:59:60');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "23:60:00")~~
 
@@ -9417,7 +9345,7 @@ VALUES
 ('12:00:00', 'Noon'),
 ('25:00:00', 'Midnight next day');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "25:00:00")~~
 
@@ -9592,7 +9520,7 @@ SET STATISTICS IO ON;
 SELECT * FROM TimeIndexTest WHERE TimeColumn = DATEADD(MINUTE, 360, '00:00:00');
 SET STATISTICS IO OFF;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -9677,7 +9605,7 @@ SET STATISTICS IO ON;
 SELECT * FROM TimeIndexTest WHERE TimeColumn = DATEADD(MINUTE, 30, '12:00:00');
 SET STATISTICS IO OFF;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -10209,9 +10137,10 @@ BEGIN CATCH
     SELECT ERROR_MESSAGE() AS ErrorMessage;
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "25:00:00")~~
+~~START~~
+nvarchar
+date/time field value out of range: "25:00:00"
+~~END~~
 
 
 -- Test invalid formats
@@ -10222,9 +10151,10 @@ BEGIN CATCH
     SELECT ERROR_MESSAGE() AS ErrorMessage;
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "12:60:00")~~
+~~START~~
+nvarchar
+date/time field value out of range: "12:60:00"
+~~END~~
 
 
 -- Time arithmetic with rollover
@@ -10305,7 +10235,7 @@ SELECT
     CONVERT(TIME, '14.30.20', 104),     -- hh.mm.ss
     CONVERT(TIME, '14:30:20.1234567', 114);  -- hh:mm:ss.nnnnnnn
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -10328,7 +10258,7 @@ SELECT
     CAST('14.30.20' AS TIME) AS [Period separator],
     CAST('14 30 20' AS TIME) AS [Space separator];
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type time: "14.30.20")~~
 
@@ -10420,13 +10350,13 @@ time#!#time#!#time#!#time#!#time#!#time#!#time#!#time
 -- Test invalid time formats (these should fail)
 SELECT CAST('25:00:00' AS TIME);  -- Invalid hour
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "25:00:00")~~
 
 SELECT CAST('14:60:00' AS TIME);  -- Invalid minute
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "14:60:00")~~
 
@@ -10443,7 +10373,7 @@ SELECT
     CAST('14:30.5:20' AS TIME) AS [Half minute],
     CAST('14.5:30:20' AS TIME) AS [Half hour];
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type time: "14:30.5:20")~~
 

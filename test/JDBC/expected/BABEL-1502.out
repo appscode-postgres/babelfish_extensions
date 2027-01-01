@@ -20,7 +20,7 @@ CREATE TABLE BABEL_1502_t(
                 UpdatedBy varchar(200) NULL,
 CONSTRAINT PK_Sylux PRIMARY KEY (Id)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '<EOF>' at line 22 and character position 0)~~
 

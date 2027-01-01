@@ -152,7 +152,7 @@ GO
 
 insert into t4 values ('{6F9619FF-8B86-D011-B42D-00C04FC964FFwrong'); -- error due to no matching brace
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8169)~~
 
 ~~ERROR (Message: invalid input syntax for type uuid: "{6F9619FF-8B86-D011-B42D-00C04FC964FFwrong")~~
 
@@ -234,7 +234,7 @@ GO
 
 insert into t5 values (cast('{6F9619FF-8B86-D011-B42D-00C04FC964FFwrong' as varchar(50))); -- error due to no matching brace
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8169)~~
 
 ~~ERROR (Message: invalid input syntax for type uuid: "{6F9619FF-8B86-D011-B42D-00C04FC964FFwrong")~~
 
@@ -256,7 +256,7 @@ GO
 
 insert into t5 values (cast('{6F9619FF-8B86-D011-B42D-00C04FC964FFwrong' as nvarchar(50))); -- error due to no matching brace
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8169)~~
 
 ~~ERROR (Message: invalid input syntax for type uuid: "{6F9619FF-8B86-D011-B42D-00C04FC964FFwrong")~~
 

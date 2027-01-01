@@ -242,6 +242,10 @@ GO
 SELECT '========= END OF TRANSACTION ABORTING ERROR ===================='
 GO
 
+-- the missing table ends only the procedure; the transaction stays open
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
+
 BEGIN TRAN
 GO
 SELECT babel_5448_s1.babel_5448_f4();
@@ -298,6 +302,10 @@ EXEC master.babel_5448_s1.babel_5448_p7
 SELECT * FROM babel_5448_t JOIN babel_5448_s2.babel_5448_v ON (1=1);
 GO
 SELECT '========= END OF TRANSACTION ABORTING ERROR ===================='
+GO
+
+-- the missing table ends only the procedure; the transaction stays open
+IF @@TRANCOUNT > 0 ROLLBACK
 GO
 
 BEGIN TRAN

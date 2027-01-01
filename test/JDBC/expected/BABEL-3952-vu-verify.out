@@ -2,14 +2,14 @@
 -- Should Throw Error - 'syntax error at or near "null"' (error from parser side)
 select date_bucket(null, 2, cast('2020-01-01' as date)) as db
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "null")~~
 
 
 select date_bucket(null, null, cast('2020-01-01' as date)) as db2
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "null")~~
 

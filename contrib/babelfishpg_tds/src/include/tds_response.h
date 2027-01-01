@@ -90,7 +90,7 @@ extern void TdsSendRowDescription(TupleDesc typeinfo, PlannedStmt *PlannedStmt,
 extern bool TdsPrintTup(TupleTableSlot *slot, DestReceiver *self);
 extern void TdsPrintTupShutdown(void);
 extern void TdsSendError(int number, int state, int class,
-						 char *message, int lineNo);
+						 char *message, const char *procName, int lineNo);
 extern int	TdsFlush(void);
 extern void TDSStatementBeginCallback(PLtsql_execstate *estate, PLtsql_stmt *stmt);
 extern void TDSStatementEndCallback(PLtsql_execstate *estate, PLtsql_stmt *stmt);

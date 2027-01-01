@@ -1006,7 +1006,7 @@ varbinary
 -- Negative length for BINARY
 SELECT CONVERT(BINARY(-5), '0904D00034', 0);
 Go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '(' at line 2 and character position 21)~~
 

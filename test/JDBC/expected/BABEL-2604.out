@@ -107,7 +107,7 @@ GO
 
 alter table t2 alter column a char
 GO
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character(1))~~
 

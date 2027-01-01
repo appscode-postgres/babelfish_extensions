@@ -65,7 +65,7 @@ float
 -- Error, unknown literal cannot fit target type typinput func
 select iif (2 > 1, 1, 'abc');
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc")~~
 

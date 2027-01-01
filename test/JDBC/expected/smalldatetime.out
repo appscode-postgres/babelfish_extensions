@@ -84,16 +84,26 @@ int
 DECLARE @d1 SMALLDATETIME = '1753-01-01 00:00:00';
 SELECT @d1;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
+
+~~START~~
+smalldatetime
+<NULL>
+~~END~~
 
 DECLARE @d2 SMALLDATETIME = '1753-01-01 23:59:59';
 SELECT @d2;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
+
+~~START~~
+smalldatetime
+<NULL>
+~~END~~
 
 DECLARE @d3 SMALLDATETIME = '2079-06-06 00:00:00';
 SELECT @d3;
@@ -106,16 +116,26 @@ smalldatetime
 DECLARE @d4 SMALLDATETIME = '2079-06-06 23:59:58';
 SELECT @d4;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
+
+~~START~~
+smalldatetime
+<NULL>
+~~END~~
 
 DECLARE @d5 SMALLDATETIME = '2079-06-06 23:59:59';
 SELECT @d5;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
+
+~~START~~
+smalldatetime
+<NULL>
+~~END~~
 
 
 -- Implicit/assignment/explicit type conversion
@@ -197,40 +217,16 @@ SET DATEFORMAT dmy;
 GO
 EXEC InsertSmalldateTimeTest 'DMY Slash Full', '15/04/1996 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "15/04/1996 14:30")~~
-
 EXEC InsertSmalldateTimeTest 'DMY Slash Short', '15/4/96 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "15/4/96 14:30")~~
-
 EXEC InsertSmalldateTimeTest 'DMY Hyphen Full', '15-04-1996 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "15-04-1996 14:30")~~
-
 EXEC InsertSmalldateTimeTest 'DMY Hyphen Short', '15-4-96 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "15-4-96 14:30")~~
-
 EXEC InsertSmalldateTimeTest 'DMY Period Full', '15.04.1996 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "15.04.1996 14:30")~~
-
 EXEC InsertSmalldateTimeTest 'DMY Period Short', '15.4.96 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "15.4.96 14:30")~~
-
 
 SET DATEFORMAT ymd;
 GO
@@ -240,75 +236,39 @@ GO
 
 EXEC InsertSmalldateTimeTest 'YMD Slash Short', '96/4/15 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "96/4/15 14:30")~~
-
 EXEC InsertSmalldateTimeTest 'YMD Hyphen Full', '1996-04-15 14:30';
 GO
 ~~ROW COUNT: 1~~
 
 EXEC InsertSmalldateTimeTest 'YMD Hyphen Short', '96-4-15 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "96-4-15 14:30")~~
-
 EXEC InsertSmalldateTimeTest 'YMD Period Full', '1996.04.15 14:30';
 GO
 ~~ROW COUNT: 1~~
 
 EXEC InsertSmalldateTimeTest 'YMD Period Short', '96.4.15 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "96.4.15 14:30")~~
-
 
 SET DATEFORMAT myd;
 GO
 EXEC InsertSmalldateTimeTest 'MYD Slash Full', '04/1996/15 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "04/1996/15 14:30")~~
-
 EXEC InsertSmalldateTimeTest 'MYD Slash Short', '4/96/15 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "4/96/15 14:30")~~
-
 
 SET DATEFORMAT dym;
 GO
 EXEC InsertSmalldateTimeTest 'DYM Slash Full', '15/1996/04 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "15/1996/04 14:30")~~
-
 EXEC InsertSmalldateTimeTest 'DYM Slash Short', '15/96/4 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "15/96/4 14:30")~~
-
 
 SET DATEFORMAT ydm;
 GO
 EXEC InsertSmalldateTimeTest 'YDM Slash Full', '1996/15/04 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "1996/15/04 14:30")~~
-
 EXEC InsertSmalldateTimeTest 'YDM Slash Short', '96/15/4 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "96/15/4 14:30")~~
-
 
 -- 2. Time Formats (All Valid Variations)
 EXEC InsertSmalldateTimeTest 'Time 24hr', '1996-04-15 14:30';
@@ -325,16 +285,8 @@ GO
 
 EXEC InsertSmalldateTimeTest 'Time AM Short', '1996-04-15 9 AM';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "1996-04-15 9 AM")~~
-
 EXEC InsertSmalldateTimeTest 'Time PM Short', '1996-04-15 2 PM';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "1996-04-15 2 PM")~~
-
 EXEC InsertSmalldateTimeTest 'Time AM No Space', '1996-04-15 9:30AM';
 GO
 ~~ROW COUNT: 1~~
@@ -410,62 +362,30 @@ GO
 -- 5. ODBC Canonical Formats
 EXEC InsertSmalldateTimeTest 'ODBC Timestamp', '{ts ''1996-04-15 14:30''}';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "{ts '1996-04-15 14:30'}")~~
-
 EXEC InsertSmalldateTimeTest 'ODBC Date and Time', '{d ''1996-04-15''} {t ''14:30''}';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "{d '1996-04-15'} {t '14:30'}")~~
-
 
 -- 6. Language-Specific Formats
 SET LANGUAGE French;
 GO
 EXEC InsertSmalldateTimeTest 'French Full', N'15 avril 1996 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "15 avril 1996 14:30")~~
-
 EXEC InsertSmalldateTimeTest 'French Abbreviated', N'15 avr. 1996 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "15 avr. 1996 14:30")~~
-
 
 SET LANGUAGE German;
 GO
 EXEC InsertSmalldateTimeTest 'German Full', N'15. April 1996 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "15. April 1996 14:30")~~
-
 EXEC InsertSmalldateTimeTest 'German Abbreviated', N'15. Apr 1996 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "15. Apr 1996 14:30")~~
-
 
 SET LANGUAGE Spanish;
 GO
 EXEC InsertSmalldateTimeTest 'Spanish Full', N'15 de abril de 1996 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "15 de abril de 1996 14:30")~~
-
 EXEC InsertSmalldateTimeTest 'Spanish Abbreviated', N'15 abr. 1996 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "15 abr. 1996 14:30")~~
-
 
 SET LANGUAGE us_english;
 GO
@@ -504,40 +424,16 @@ GO
 -- 8. Invalid Formats (These should fail)
 EXEC InsertSmalldateTimeTest 'Invalid Before 1900', '1899-12-31 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: data out of range for smalldatetime)~~
-
 EXEC InsertSmalldateTimeTest 'Invalid After 2079', '2079-06-07 00:00';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: data out of range for smalldatetime)~~
-
 EXEC InsertSmalldateTimeTest 'Invalid Month', '1996-13-15 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "1996-13-15 14:30")~~
-
 EXEC InsertSmalldateTimeTest 'Invalid Day', '1996-04-31 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "1996-04-31 14:30")~~
-
 EXEC InsertSmalldateTimeTest 'Invalid Hour', '1996-04-15 24:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "1996-04-15 24:30")~~
-
 EXEC InsertSmalldateTimeTest 'Invalid Minute', '1996-04-15 14:60';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "1996-04-15 14:60")~~
-
 -- These should be rounded to minutes
 EXEC InsertSmalldateTimeTest 'Invalid Seconds Specified', '1996-04-15 14:30:20';
 GO
@@ -693,10 +589,6 @@ GO
 
 EXEC InsertSmalldateTimeTest 'SDT YMD - yy,mm,dd - Basic time', '23,06,05 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "23,06,05 14:30")~~
-
 EXEC InsertSmalldateTimeTest 'SDT YMD - y,m,d - AM time', '3,6,5 10:30 AM';
 GO
 ~~ROW COUNT: 1~~
@@ -755,31 +647,15 @@ SET LANGUAGE French;
 GO
 EXEC InsertSmalldateTimeTest 'SDT French - Full with time', N'5 juin 2023 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "5 juin 2023 14:30")~~
-
 EXEC InsertSmalldateTimeTest 'SDT French - Abbr with time', N'5 juin. 2023 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "5 juin. 2023 14:30")~~
-
 
 SET LANGUAGE German;
 GO
 EXEC InsertSmalldateTimeTest 'SDT German - Full with time', N'5. Juni 2023 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "5. Juni 2023 14:30")~~
-
 EXEC InsertSmalldateTimeTest 'SDT German - Abbr with time', N'5. Jun 2023 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "5. Jun 2023 14:30")~~
-
 
 SET LANGUAGE us_english;
 GO
@@ -787,16 +663,8 @@ GO
 -- ODBC format variations
 EXEC InsertSmalldateTimeTest 'SDT ODBC - Timestamp', '{ts ''2023-06-05 14:30''}';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "{ts '2023-06-05 14:30'}")~~
-
 EXEC InsertSmalldateTimeTest 'SDT ODBC - Date and Time', '{d ''2023-06-05''} {t ''14:30''}';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "{d '2023-06-05'} {t '14:30'}")~~
-
 
 -- Edge cases
 EXEC InsertSmalldateTimeTest 'SDT Edge - Min DateTime', '1900-01-01 00:00';
@@ -859,26 +727,14 @@ GO
 -- Invalid formats (these should fail)
 EXEC InsertSmalldateTimeTest 'SDT Invalid - Before 1900', '1899-12-31 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: data out of range for smalldatetime)~~
-
 EXEC InsertSmalldateTimeTest 'SDT Invalid - After 2079', '2079-06-07 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: data out of range for smalldatetime)~~
-
 EXEC InsertSmalldateTimeTest 'SDT Invalid - Bad Hour', '2023-06-05 24:00';
 GO
 ~~ROW COUNT: 1~~
 
 EXEC InsertSmalldateTimeTest 'SDT Invalid - Bad Minute', '2023-06-05 14:60';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "2023-06-05 14:60")~~
-
 EXEC InsertSmalldateTimeTest 'SDT Invalid - With Seconds', '2023-06-05 14:30:20';
 GO
 ~~ROW COUNT: 1~~
@@ -891,16 +747,8 @@ GO
 -- Two-digit year cutoff tests
 EXEC InsertSmalldateTimeTest 'SDT TwoDigit - Current Century', '23-06-05 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "23-06-05 14:30")~~
-
 EXEC InsertSmalldateTimeTest 'SDT TwoDigit - Previous Century', '99-06-05 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "99-06-05 14:30")~~
-
 
 -- Different time separators
 EXEC InsertSmalldateTimeTest 'SDT TimeSep - Colon', '2023-06-05 14:30';
@@ -909,10 +757,6 @@ GO
 
 EXEC InsertSmalldateTimeTest 'SDT TimeSep - Period', '2023-06-05 14.30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "2023-06-05 14.30")~~
-
 EXEC InsertSmalldateTimeTest 'SDT TimeSep - No Sep', '2023-06-05 1430';
 GO
 ~~ROW COUNT: 1~~
@@ -1345,22 +1189,10 @@ GO
 -- ODBC Formats
 EXEC InsertSmallDateTimeConversionTest 'ODBC DATE', '{d ''2023-06-16''}';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "{d '2023-06-16'}")~~
-
 EXEC InsertSmallDateTimeConversionTest 'ODBC TIME', '{t ''12:34''}';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "{t '12:34'}")~~
-
 EXEC InsertSmallDateTimeConversionTest 'ODBC DATETIME', '{ts ''2023-06-16 12:34''}';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "{ts '2023-06-16 12:34'}")~~
-
 
 -- ISO 8601 Formats
 EXEC InsertSmallDateTimeConversionTest 'ISO8601 Basic', '20230616T1234';
@@ -1397,10 +1229,6 @@ GO
 -- Different Time Precisions (should round to nearest minute)
 EXEC InsertSmallDateTimeConversionTest 'Time - Hours only', '2023-06-16 14';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "2023-06-16 14")~~
-
 EXEC InsertSmallDateTimeConversionTest 'Time - Hours Minutes', '2023-06-16 14:30';
 GO
 ~~ROW COUNT: 1~~
@@ -1435,10 +1263,6 @@ GO
 
 EXEC InsertSmallDateTimeConversionTest 'Time Period Sep', '2023-06-16 14.30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "2023-06-16 14.30")~~
-
 
 -- Alphabetic Month Formats
 EXEC InsertSmallDateTimeConversionTest 'Full Month Name', 'June 16, 2023 14:30';
@@ -1462,10 +1286,6 @@ SET DATEFORMAT dmy;
 GO
 EXEC InsertSmallDateTimeConversionTest 'DMY Format', '16/06/2023 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "16/06/2023 14:30")~~
-
 
 SET DATEFORMAT ymd;
 GO
@@ -1510,19 +1330,11 @@ SET LANGUAGE French;
 GO
 EXEC InsertSmallDateTimeConversionTest 'French DateTime', N'16 juin 2023 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "16 juin 2023 14:30")~~
-
 
 SET LANGUAGE German;
 GO
 EXEC InsertSmallDateTimeConversionTest 'German DateTime', N'16. Juni 2023 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "16. Juni 2023 14:30")~~
-
 
 SET LANGUAGE us_english;
 GO
@@ -1548,42 +1360,18 @@ GO
 -- Two-Digit Year Tests
 EXEC InsertSmallDateTimeConversionTest 'Two-Digit Year Current Century', '23-06-16 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "23-06-16 14:30")~~
-
 EXEC InsertSmallDateTimeConversionTest 'Two-Digit Year Previous Century', '99-06-16 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "99-06-16 14:30")~~
-
 
 -- Invalid Conversions (these should fail)
 EXEC InsertSmallDateTimeConversionTest 'Invalid - Before 1900', '1899-12-31 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: data out of range for smalldatetime)~~
-
 EXEC InsertSmallDateTimeConversionTest 'Invalid - After 2079', '2079-06-07 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: data out of range for smalldatetime)~~
-
 EXEC InsertSmallDateTimeConversionTest 'Invalid Hour', '2023-06-16 24:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "2023-06-16 24:30")~~
-
 EXEC InsertSmallDateTimeConversionTest 'Invalid Minute', '2023-06-16 14:60';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "2023-06-16 14:60")~~
-
 EXEC InsertSmallDateTimeConversionTest 'Invalid with Seconds', '2023-06-16 14:30:20';
 GO
 ~~ROW COUNT: 1~~
@@ -1596,16 +1384,8 @@ GO
 -- Mixed Format Tests
 EXEC InsertSmallDateTimeConversionTest 'Mixed Sep DateTime', '2023/06-16 14:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type smalldatetime: "2023/06-16 14:30")~~
-
 EXEC InsertSmallDateTimeConversionTest 'Mixed Time Format', '2023-06-16 14:30PM';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "2023-06-16 14:30PM")~~
-
 EXEC InsertSmallDateTimeConversionTest 'Mixed Style', '2023-June-16 14:30';
 GO
 ~~ROW COUNT: 1~~
@@ -1903,7 +1683,7 @@ GO
 -- Before minimum SMALLDATETIME (should fail)
 EXEC InsertSmallDateTimeZoneTest 'SDT Before Min Date', '1899-12-31 23:59', 'UTC';
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -1911,9 +1691,9 @@ GO
 -- After maximum SMALLDATETIME (should fail)
 EXEC InsertSmallDateTimeZoneTest 'SDT After Max Date', '2079-06-06 23:60', 'UTC';
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "2079-06-06 23:60")~~
+~~ERROR (Message: The conversion of a varchar data type to a smalldatetime data type resulted in an out-of-range value.)~~
 
 
 -- Display results
@@ -2156,7 +1936,7 @@ GO
 INSERT INTO UDDTSmallDateTimeTest (ID, RegularSmallDateTime, BusinessSmallDateTimeCol, HistoricalSmallDateTimeCol)
 VALUES (6, '2023-06-20 15:30', '2079-06-07 00:00', '1989-11-09 12:00');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2238,9 +2018,9 @@ SET DATEFORMAT dmy;
 INSERT INTO UDDTSmallDateTimeTest (ID, RegularSmallDateTime, BusinessSmallDateTimeCol, HistoricalSmallDateTimeCol)
 VALUES (8, '21/06/2023 15:30', '21/06/2023 15:30', '04/07/1900 12:00');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "21/06/2023 15:30")~~
+~~ERROR (Message: The conversion of a varchar data type to a smalldatetime data type resulted in an out-of-range value.)~~
 
 
 SET DATEFORMAT mdy;
@@ -2275,7 +2055,7 @@ int#!#int#!#int
 INSERT INTO UDDTSmallDateTimeTest (ID, RegularSmallDateTime, BusinessSmallDateTimeCol, HistoricalSmallDateTimeCol)
 VALUES (11, '1899-12-31 23:59', '2023-06-16 14:30', '1899-12-31 23:59');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2284,9 +2064,9 @@ GO
 INSERT INTO UDDTSmallDateTimeTest (ID, RegularSmallDateTime, BusinessSmallDateTimeCol, HistoricalSmallDateTimeCol)
 VALUES (12, '2079-06-06 23:60', '2079-06-06 23:60', '1900-01-01 00:00');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "2079-06-06 23:60")~~
+~~ERROR (Message: The conversion of a varchar data type to a smalldatetime data type resulted in an out-of-range value.)~~
 
 
 SELECT * FROM UDDTSmallDateTimeTest WHERE ID IN (7, 8, 9, 10) ORDER BY ID;
@@ -2383,7 +2163,7 @@ SELECT CAST(CAST('invalid' AS char) AS SMALLDATETIME); -- Negative
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "invalid                       ")~~
 
@@ -2414,7 +2194,7 @@ SELECT CAST(CAST('2079-06-07 00:00' AS varchar) AS SMALLDATETIME); -- Negative
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2436,7 +2216,7 @@ SELECT CAST(CAST('invalid' AS varchar) AS SMALLDATETIME); -- Negative
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "invalid")~~
 
@@ -2474,7 +2254,7 @@ SELECT CAST(CAST(N'1899-12-31 23:59' AS NCHAR) AS SMALLDATETIME); -- Negative
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2512,9 +2292,9 @@ SELECT CAST(N'16/06/2023 14:30' AS SMALLDATETIME); -- Format dependent
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "16/06/2023 14:30")~~
+~~ERROR (Message: The conversion of a varchar data type to a smalldatetime data type resulted in an out-of-range value.)~~
 
 
 -- date
@@ -2577,7 +2357,7 @@ SELECT CAST(CAST('2079-06-06 23:59:59.9999999' AS DATETIME2) AS SMALLDATETIME); 
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2601,7 +2381,7 @@ smalldatetime
 
 SELECT CAST(CAST('2079-06-06 23:59:59.9999999 +14:00' AS DATETIMEOFFSET) AS SMALLDATETIME); -- Edge
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2609,13 +2389,13 @@ GO
 -- decimal
 SELECT CAST(CAST(20230616.1430 AS DECIMAL(12,4)) AS SMALLDATETIME); -- Positive
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CAST(CAST(20790606.2359 AS DECIMAL(12,4)) AS SMALLDATETIME); -- Edge
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2630,19 +2410,19 @@ smalldatetime
 -- numeric
 SELECT CAST(CAST(20230616.1430 AS NUMERIC(12,4)) AS SMALLDATETIME); -- Positive
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CAST(CAST(19000101 AS NUMERIC(12,4)) AS SMALLDATETIME); -- Edge
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CAST(CAST(-1 AS NUMERIC(12,4)) AS SMALLDATETIME); -- Negative
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2650,19 +2430,19 @@ GO
 -- float
 SELECT CAST(CAST(20230616.1430 AS FLOAT) AS SMALLDATETIME); -- Positive
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CAST(CAST(20790606.2359 AS FLOAT) AS SMALLDATETIME); -- Edge
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CAST(CAST(1.23e5 AS FLOAT) AS SMALLDATETIME); -- Positive
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2670,13 +2450,13 @@ GO
 -- real
 SELECT CAST(CAST(20230616.1430 AS REAL) AS SMALLDATETIME); -- Positive
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CAST(CAST(20790606.2359 AS REAL) AS SMALLDATETIME); -- Edge
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2711,19 +2491,19 @@ smalldatetime
 -- int
 SELECT CAST(20230616 AS SMALLDATETIME); -- Positive
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CAST(19000101 AS SMALLDATETIME); -- Edge
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CAST(-1 AS SMALLDATETIME); -- Negative
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2738,7 +2518,7 @@ smalldatetime
 
 SELECT CAST(CAST(-32768 AS SMALLINT) AS SMALLDATETIME); -- Negative
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2764,7 +2544,7 @@ SELECT CAST(CAST(20230616.1430 AS MONEY) AS SMALLDATETIME); -- Positive
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2772,7 +2552,7 @@ SELECT CAST(CAST(20790606.2359 AS MONEY) AS SMALLDATETIME); -- Edge
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2780,7 +2560,7 @@ SELECT CAST(CAST(-1 AS MONEY) AS SMALLDATETIME); -- Negative
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2796,7 +2576,7 @@ SELECT CAST(CAST(214748.3647 AS SMALLMONEY) AS SMALLDATETIME); -- Edge
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2804,7 +2584,7 @@ SELECT CAST(CAST(-1 AS SMALLMONEY) AS SMALLDATETIME); -- Negative
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2836,7 +2616,7 @@ smalldatetime
 
 SELECT CAST(CAST('invalid' AS TEXT) AS SMALLDATETIME); -- Negative
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "invalid")~~
 
@@ -2851,7 +2631,7 @@ smalldatetime
 
 SELECT CAST(CAST(N'invalid' AS NTEXT) AS SMALLDATETIME); -- Negative
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "invalid")~~
 
@@ -2965,7 +2745,7 @@ SELECT dbo.TestSmallDateTimeFunction(CAST('invalid' AS char)); -- Negative: Will
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "invalid                       ")~~
 
@@ -2996,7 +2776,7 @@ SELECT dbo.TestSmallDateTimeFunction(CAST('2079-06-07 00:00' AS varchar)); -- Ne
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -3032,7 +2812,7 @@ SELECT dbo.TestSmallDateTimeFunction(CAST('invalid' AS varchar)); -- Negative: W
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "invalid")~~
 
@@ -3077,7 +2857,7 @@ SELECT dbo.TestSmallDateTimeFunction(CAST(N'1899-12-31 23:59' AS nchar)); -- Neg
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -3115,9 +2895,9 @@ SELECT dbo.TestSmallDateTimeFunction(N'16/06/2023 12:34'); -- Depends on SET DAT
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "16/06/2023 12:34")~~
+~~ERROR (Message: The conversion of a varchar data type to a smalldatetime data type resulted in an out-of-range value.)~~
 
 
 -- datetime
@@ -3139,7 +2919,7 @@ SELECT dbo.TestSmallDateTimeFunction(CAST('2079-06-06 23:59:59' AS DATETIME)); -
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -3179,7 +2959,7 @@ SELECT dbo.TestSmallDateTimeFunction(CAST('2079-06-06 23:59:59.9999999' AS DATET
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -3203,7 +2983,7 @@ smalldatetime
 
 SELECT dbo.TestSmallDateTimeFunction(CAST('2079-06-06 23:59:59 +14:00' AS DATETIMEOFFSET)); -- Edge
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -3211,13 +2991,13 @@ GO
 -- decimal
 SELECT dbo.TestSmallDateTimeFunction(CAST(20230616.1234 AS DECIMAL(12,4))); -- Positive
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT dbo.TestSmallDateTimeFunction(CAST(20790606.2359 AS DECIMAL(12,4))); -- Edge
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -3232,19 +3012,19 @@ smalldatetime
 -- numeric
 SELECT dbo.TestSmallDateTimeFunction(CAST(20230616.1234 AS NUMERIC(12,4))); -- Positive
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT dbo.TestSmallDateTimeFunction(CAST(19000101.0000 AS NUMERIC(12,4))); -- Edge: Min smalldatetime
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT dbo.TestSmallDateTimeFunction(CAST(-1 AS NUMERIC(12,4))); -- Negative: Will raise an error
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -3252,19 +3032,19 @@ GO
 -- float
 SELECT dbo.TestSmallDateTimeFunction(CAST(20230616.1234 AS FLOAT)); -- Positive
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT dbo.TestSmallDateTimeFunction(CAST(20790606.2359 AS FLOAT)); -- Edge
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT dbo.TestSmallDateTimeFunction(CAST(1.23e5 AS FLOAT)); -- Negative: Will raise an error
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -3272,13 +3052,13 @@ GO
 -- real
 SELECT dbo.TestSmallDateTimeFunction(CAST(20230616.1234 AS REAL)); -- Positive
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT dbo.TestSmallDateTimeFunction(CAST(20790606.2359 AS REAL)); -- Edge
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -3325,7 +3105,7 @@ GO
 
 SELECT dbo.TestSmallDateTimeFunction(CAST(-1 AS INT)); -- Negative: Will raise an error
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -3347,7 +3127,7 @@ smalldatetime
 
 SELECT dbo.TestSmallDateTimeFunction(CAST(-1 AS SMALLINT)); -- Negative: Will raise an error
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -3380,7 +3160,7 @@ SELECT dbo.TestSmallDateTimeFunction(CAST(20230616.1234 AS MONEY)); -- Positive
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -3388,7 +3168,7 @@ SELECT dbo.TestSmallDateTimeFunction(CAST(20790606.2359 AS MONEY)); -- Edge
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -3396,7 +3176,7 @@ SELECT dbo.TestSmallDateTimeFunction(CAST(-1 AS MONEY)); -- Negative: Will raise
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -3413,7 +3193,7 @@ SELECT dbo.TestSmallDateTimeFunction(CAST(214748.3647 AS SMALLMONEY)); -- Edge: 
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -3421,7 +3201,7 @@ SELECT dbo.TestSmallDateTimeFunction(CAST(-1 AS SMALLMONEY)); -- Negative: Will 
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -3752,9 +3532,7 @@ BEGIN CATCH
     EXEC InsertSmallDateTimeTestResult 'INVALID MIN', 'Before minimum SMALLDATETIME', '1899-12-31 23:59', NULL, 0;
 END CATCH;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: data out of range for smalldatetime)~~
+~~ROW COUNT: 1~~
 
 
 BEGIN TRY
@@ -3766,9 +3544,7 @@ BEGIN CATCH
     EXEC InsertSmallDateTimeTestResult 'INVALID MAX', 'After maximum SMALLDATETIME', '2079-06-07 00:00', NULL, 0;
 END CATCH;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: data out of range for smalldatetime)~~
+~~ROW COUNT: 1~~
 
 
 -- Display results
@@ -3788,6 +3564,8 @@ int#!#nvarchar#!#nvarchar#!#nvarchar#!#smalldatetime#!#bit
 10#!#ROUND UP#!#Rounding test 31 seconds#!#2023-06-16 14:30:31#!#2023-06-16 14:31:00.0#!#1
 11#!#MIN VALUE#!#Minimum SMALLDATETIME value#!#1900-01-01 00:00#!#1900-01-01 00:00:00.0#!#1
 12#!#MAX VALUE#!#Maximum SMALLDATETIME value#!#2079-06-06 23:59#!#2079-06-06 23:59:00.0#!#1
+13#!#INVALID MIN#!#Before minimum SMALLDATETIME#!#1899-12-31 23:59#!#<NULL>#!#0
+14#!#INVALID MAX#!#After maximum SMALLDATETIME#!#2079-06-07 00:00#!#<NULL>#!#0
 ~~END~~
 
 
@@ -6048,7 +5826,7 @@ smalldatetime
 2023-06-16 14:22:00.0
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "@")~~
 
@@ -6171,7 +5949,7 @@ GO
 
 SELECT CASE WHEN CAST('2023-06-16 14:30' AS SMALLDATETIME) = CAST(20230616 AS int) THEN 'Equal' ELSE 'Not Equal' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -6370,7 +6148,7 @@ GO
 
 SELECT CASE WHEN CAST(20230616 AS int) = CAST('2023-06-16 14:30' AS SMALLDATETIME) THEN 'Equal' ELSE 'Not Equal' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -6569,7 +6347,7 @@ GO
 
 SELECT CASE WHEN CAST('2023-06-16 12:34' AS SMALLDATETIME) <> CAST(20230616 AS int) THEN 'Not Equal' ELSE 'Equal' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -6768,7 +6546,7 @@ GO
 
 SELECT CASE WHEN CAST(20230616 AS int) <> CAST('2023-06-16 12:34' AS SMALLDATETIME) THEN 'Not Equal' ELSE 'Equal' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -6967,7 +6745,7 @@ GO
 
 SELECT CASE WHEN CAST('2023-06-16 12:34' AS SMALLDATETIME) < CAST(20230616 AS int) THEN 'Less Than' ELSE 'Not Less Than' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -7166,7 +6944,7 @@ GO
 
 SELECT CASE WHEN CAST(20230616 AS int) < CAST('2023-06-16 12:34' AS SMALLDATETIME) THEN 'Less Than' ELSE 'Not Less Than' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -7335,25 +7113,25 @@ Greater Than
 
 SELECT CASE WHEN CAST('2023-06-16 12:34' AS SMALLDATETIME) <= CAST(20230616.1234 AS decimal(12,4)) THEN 'Less Than or Equal' ELSE 'Greater Than' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CASE WHEN CAST('2023-06-16 12:34' AS SMALLDATETIME) <= CAST(20230616.1234 AS numeric(12,4)) THEN 'Less Than or Equal' ELSE 'Greater Than' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CASE WHEN CAST('2023-06-16 12:34' AS SMALLDATETIME) <= CAST(20230616.1234 AS float) THEN 'Less Than or Equal' ELSE 'Greater Than' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CASE WHEN CAST('2023-06-16 12:34' AS SMALLDATETIME) <= CAST(20230616.1234 AS real) THEN 'Less Than or Equal' ELSE 'Greater Than' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -7365,7 +7143,7 @@ GO
 
 SELECT CASE WHEN CAST('2023-06-16 12:34' AS SMALLDATETIME) <= CAST(20230616 AS int) THEN 'Less Than or Equal' ELSE 'Greater Than' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -7387,7 +7165,7 @@ SELECT CASE WHEN CAST('2023-06-16 12:34' AS SMALLDATETIME) <= CAST(20230616.1234
 GO
 ~~START~~
 varchar
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -7534,25 +7312,25 @@ Less Than or Equal
 
 SELECT CASE WHEN CAST(20230616.1234 AS decimal(12,4)) <= CAST('2023-06-16 12:34' AS SMALLDATETIME) THEN 'Less Than or Equal' ELSE 'Greater Than' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CASE WHEN CAST(20230616.1234 AS numeric(12,4)) <= CAST('2023-06-16 12:34' AS SMALLDATETIME) THEN 'Less Than or Equal' ELSE 'Greater Than' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CASE WHEN CAST(20230616.1234 AS float) <= CAST('2023-06-16 12:34' AS SMALLDATETIME) THEN 'Less Than or Equal' ELSE 'Greater Than' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CASE WHEN CAST(20230616.1234 AS real) <= CAST('2023-06-16 12:34' AS SMALLDATETIME) THEN 'Less Than or Equal' ELSE 'Greater Than' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -7564,7 +7342,7 @@ GO
 
 SELECT CASE WHEN CAST(20230616 AS int) <= CAST('2023-06-16 12:34' AS SMALLDATETIME) THEN 'Less Than or Equal' ELSE 'Greater Than' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -7586,7 +7364,7 @@ SELECT CASE WHEN CAST(20230616.1234 AS money) <= CAST('2023-06-16 12:34' AS SMAL
 GO
 ~~START~~
 varchar
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -7763,7 +7541,7 @@ GO
 
 SELECT CASE WHEN CAST('2023-06-16 12:34' AS SMALLDATETIME) > CAST(20230616 AS int) THEN 'Greater Than' ELSE 'Not Greater Than' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -7962,7 +7740,7 @@ GO
 
 SELECT CASE WHEN CAST(20230616 AS int) > CAST('2023-06-16 12:34' AS SMALLDATETIME) THEN 'Greater Than' ELSE 'Not Greater Than' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -8161,7 +7939,7 @@ GO
 
 SELECT CASE WHEN CAST('2023-06-16 14:30' AS SMALLDATETIME) >= CAST(20230616 AS int) THEN 'Greater Than or Equal' ELSE 'Less Than' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -8360,7 +8138,7 @@ GO
 
 SELECT CASE WHEN CAST(20230616 AS int) >= CAST('2023-06-16 14:30' AS SMALLDATETIME) THEN 'Greater Than or Equal' ELSE 'Less Than' END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -8729,7 +8507,7 @@ SELECT CASE
     ELSE 'Outside Range' 
 END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -8742,9 +8520,9 @@ SELECT CASE
     ELSE 'Outside Range' 
 END;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "2079-06-06 23:60")~~
+~~ERROR (Message: The conversion of a varchar data type to a smalldatetime data type resulted in an out-of-range value.)~~
 
 
 -- Arithmetic operators
@@ -8766,7 +8544,7 @@ SELECT CAST('2023-06-16 14:30' AS SMALLDATETIME) + CAST('1' AS CHAR(10));
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "1         ")~~
 
@@ -8774,7 +8552,7 @@ SELECT CAST('2023-06-16 14:30' AS SMALLDATETIME) + CAST('1' AS VARCHAR(10));
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "1")~~
 
@@ -8782,7 +8560,7 @@ SELECT CAST('2023-06-16 14:30' AS SMALLDATETIME) + CAST('1' AS NCHAR(10));
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "1         ")~~
 
@@ -8790,7 +8568,7 @@ SELECT CAST('2023-06-16 14:30' AS SMALLDATETIME) + CAST('1' AS NVARCHAR(10));
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "1")~~
 
@@ -8798,7 +8576,7 @@ SELECT CAST('2023-06-16 14:30' AS SMALLDATETIME) + CAST('2023-06-16' AS DATE);
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -8811,7 +8589,7 @@ datetime
 
 SELECT CAST('2023-06-16 14:30' AS SMALLDATETIME) + CAST('2023-06-16 12:34' AS SMALLDATETIME);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -8819,7 +8597,7 @@ SELECT CAST('2023-06-16 14:30' AS SMALLDATETIME) + CAST('2023-06-16 12:34:56.123
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -8832,7 +8610,7 @@ smalldatetime
 
 SELECT CAST('2023-06-16 14:30' AS SMALLDATETIME) + CAST('2023-06-16 12:34:56.1234567 +01:00' AS DATETIMEOFFSET);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -8972,7 +8750,7 @@ SELECT CAST('1' AS CHAR(10)) + CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "1         ")~~
 
@@ -8980,7 +8758,7 @@ SELECT CAST('1' AS VARCHAR(10)) + CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "1")~~
 
@@ -8988,7 +8766,7 @@ SELECT CAST('1' AS NCHAR(10)) + CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "1         ")~~
 
@@ -8996,7 +8774,7 @@ SELECT CAST('1' AS NVARCHAR(10)) + CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "1")~~
 
@@ -9004,7 +8782,7 @@ SELECT CAST('2023-06-16' AS DATE) + CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -9017,7 +8795,7 @@ datetime
 
 SELECT CAST('2023-06-16 12:34' AS SMALLDATETIME) + CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -9025,7 +8803,7 @@ SELECT CAST('2023-06-16 12:34:56.1234567' AS DATETIME2) + CAST('2023-06-16 14:30
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -9038,7 +8816,7 @@ smalldatetime
 
 SELECT CAST('2023-06-16 12:34:56.1234567 +01:00' AS DATETIMEOFFSET) + CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -9177,7 +8955,7 @@ SELECT CAST('2023-06-16 14:30' AS SMALLDATETIME) - CAST('1' AS CHAR(10));
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "1         ")~~
 
@@ -9185,7 +8963,7 @@ SELECT CAST('2023-06-16 14:30' AS SMALLDATETIME) - CAST('1' AS VARCHAR(10));
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "1")~~
 
@@ -9193,7 +8971,7 @@ SELECT CAST('2023-06-16 14:30' AS SMALLDATETIME) - CAST('1' AS NCHAR(10));
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "1         ")~~
 
@@ -9201,7 +8979,7 @@ SELECT CAST('2023-06-16 14:30' AS SMALLDATETIME) - CAST('1' AS NVARCHAR(10));
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "1")~~
 
@@ -9380,7 +9158,7 @@ SELECT CAST('1' AS CHAR(10)) - CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "1         ")~~
 
@@ -9388,7 +9166,7 @@ SELECT CAST('1' AS VARCHAR(10)) - CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "1")~~
 
@@ -9396,7 +9174,7 @@ SELECT CAST('1' AS NCHAR(10)) - CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "1         ")~~
 
@@ -9404,7 +9182,7 @@ SELECT CAST('1' AS NVARCHAR(10)) - CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 295)~~
 
 ~~ERROR (Message: invalid input syntax for type smalldatetime: "1")~~
 
@@ -9440,7 +9218,7 @@ SELECT CAST('12:34' AS TIME) - CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -9453,43 +9231,43 @@ varchar
 
 SELECT CAST(1 AS DECIMAL(8,0)) - CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CAST(1 AS NUMERIC(8,0)) - CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CAST(1 AS FLOAT) - CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CAST(1 AS REAL) - CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CAST(1 AS BIGINT) - CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CAST(1 AS INT) - CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CAST(1 AS SMALLINT) - CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -9497,7 +9275,7 @@ SELECT CAST(1 AS TINYINT) - CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -9505,7 +9283,7 @@ SELECT CAST(1 AS MONEY) - CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -9513,13 +9291,13 @@ SELECT CAST(1 AS SMALLMONEY) - CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CAST(1 AS BIT) - CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -9537,13 +9315,13 @@ GO
 
 SELECT CAST('1' AS TEXT) - CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CAST('1' AS NTEXT) - CAST('2023-06-16 14:30' AS SMALLDATETIME);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -9563,7 +9341,7 @@ GO
 -- Additional edge case tests for SMALLDATETIME
 SELECT CAST('1900-01-01 00:00' AS SMALLDATETIME) - CAST(1 AS INT); -- Minimum date
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -9975,9 +9753,10 @@ BEGIN CATCH
     SELECT ERROR_MESSAGE() AS ErrorMessage;
 END CATCH;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: data out of range for smalldatetime)~~
+~~START~~
+nvarchar
+data out of range for smalldatetime
+~~END~~
 
 
 BEGIN TRY
@@ -9987,9 +9766,10 @@ BEGIN CATCH
     SELECT ERROR_MESSAGE() AS ErrorMessage;
 END CATCH;
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: data out of range for smalldatetime)~~
+~~START~~
+nvarchar
+data out of range for smalldatetime
+~~END~~
 
 
 -- Test seconds truncation
@@ -10276,10 +10056,6 @@ BEGIN CATCH
     PRINT 'Error: ' + ERROR_MESSAGE();
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: data out of range for smalldatetime)~~
-
 
 -- Minute rounding tests
 INSERT INTO SmallDateTimeDMLTest (SimpleSmallDateTime, Description)
@@ -10308,10 +10084,6 @@ BEGIN CATCH
     PRINT 'Error: ' + ERROR_MESSAGE();
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: data out of range for smalldatetime)~~
-
 
 -- Test minimum date
 BEGIN TRY
@@ -11318,9 +11090,9 @@ smalldatetime
 2023-06-15 14:30:00.0
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "15/06/2023 14:30")~~
+~~ERROR (Message: The conversion of a varchar data type to a smalldatetime data type resulted in an out-of-range value.)~~
 
 
 -- Test with different language settings
@@ -11376,9 +11148,10 @@ BEGIN CATCH
     SELECT ERROR_MESSAGE() AS ErrorMessage;
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: data out of range for smalldatetime)~~
+~~START~~
+nvarchar
+data out of range for smalldatetime
+~~END~~
 
 
 -- Test invalid datetime formats
@@ -11389,9 +11162,10 @@ BEGIN CATCH
     SELECT ERROR_MESSAGE() AS ErrorMessage;
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "2023-13-45 25:61")~~
+~~START~~
+nvarchar
+The conversion of a varchar data type to a smalldatetime data type resulted in an out-of-range value.
+~~END~~
 
 
 -- Test invalid datetime values
@@ -11402,9 +11176,10 @@ BEGIN CATCH
     SELECT ERROR_MESSAGE() AS ErrorMessage;
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "2023-02-30 14:30")~~
+~~START~~
+nvarchar
+The conversion of a varchar data type to a smalldatetime data type resulted in an out-of-range value.
+~~END~~
 
 
 -- Test DATE_BUCKET function
@@ -11467,9 +11242,9 @@ smalldatetime
 2023-06-15 14:30:00.0
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "15/06/2023 14:30")~~
+~~ERROR (Message: The conversion of a varchar data type to a smalldatetime data type resulted in an out-of-range value.)~~
 
 SET DATEFORMAT mdy;
 GO
@@ -11565,9 +11340,10 @@ BEGIN CATCH
     SELECT ERROR_MESSAGE() AS [Before Min Error];
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: data out of range for smalldatetime)~~
+~~START~~
+nvarchar
+data out of range for smalldatetime
+~~END~~
 
 
 BEGIN TRY
@@ -11577,9 +11353,10 @@ BEGIN CATCH
     SELECT ERROR_MESSAGE() AS [After Max Error];
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: data out of range for smalldatetime)~~
+~~START~~
+nvarchar
+data out of range for smalldatetime
+~~END~~
 
 
 -- Test minute precision

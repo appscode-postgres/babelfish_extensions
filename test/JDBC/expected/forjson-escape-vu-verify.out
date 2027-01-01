@@ -196,7 +196,7 @@ FROM
     babel_5112_test5 e2
 FOR JSON AUTO;
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ')' at line 4 and character position 96)~~
 

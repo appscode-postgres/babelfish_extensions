@@ -8,7 +8,7 @@ GO
 
 insert into babel_3300 values ('abcdef', 'abcdef');
 GO
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character varying(5))~~
 

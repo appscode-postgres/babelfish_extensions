@@ -105,7 +105,7 @@ go
 
 insert into testTbl values (null), ('Jenny Matthews');
 go
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character varying(10))~~
 
@@ -209,7 +209,7 @@ Hello, world!
 
 select "Hello, world!";
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 207)~~
 
 ~~ERROR (Message: column "hello, world!" does not exist)~~
 

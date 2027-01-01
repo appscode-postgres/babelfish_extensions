@@ -189,7 +189,7 @@ select CAST(CAST('3000-06-06 23:59:29.998' AS datetime) AS smalldatetime)
 go
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -399,25 +399,25 @@ go
 
 select pg_typeof(c1) FROM (SELECT '2016-12-26 23:30:05'::datetime as C1 UNION SELECT '2016-12-26 23:30:05'::datetime2 as C1) T
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ':' at line 1 and character position 55)~~
 
 select pg_typeof(c1) FROM (SELECT '2016-12-26 23:30:05'::datetime as C1 UNION SELECT '2016-12-26 23:30:05 +08:00:00'::datetimeoffset as C1) T
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ':' at line 1 and character position 55)~~
 
 select pg_typeof(c1) FROM (SELECT '2016-12-26 23:30:05'::datetime as C1 UNION SELECT '23:30:05'::time as C1) T
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ':' at line 1 and character position 55)~~
 
 select pg_typeof(c1) FROM (SELECT '2016-12-26 23:30:05'::datetime as C1 UNION SELECT '2016-12-26'::date as C1) T
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ':' at line 1 and character position 55)~~
 
@@ -1319,9 +1319,9 @@ varbinary
 -- February 29th on a non-leap year (invalid date)
 select cast(cast('2001-02-29 00:00:00.000' as datetime) as varbinary)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "2001-02-29 00:00:00.000")~~
+~~ERROR (Message: The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)~~
 
 
 -- Last moment of 1999
@@ -1642,9 +1642,9 @@ varbinary
 -- February 29th on a non-leap year (invalid date)
 select convert(varbinary, cast('2001-02-29 00:00:00.000' as datetime))
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "2001-02-29 00:00:00.000")~~
+~~ERROR (Message: The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)~~
 
 
 -- Last moment of 1999
@@ -1943,7 +1943,7 @@ GO
 
 select cast(cast('2023-06-15 00:00:00.850' as datetime) as varbinary(-1))
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '(' at line 1 and character position 68)~~
 

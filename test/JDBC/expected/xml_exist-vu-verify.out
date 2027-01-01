@@ -128,11 +128,9 @@ bit
 DECLARE @xml XML = '<root><child>Hello & World</child></root>';
 SELECT @xml.exist('(//child)[1]');
 GO
-~~START~~
-bit
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: could not parse XML document)~~
+~~ERROR (Message: XML parsing: line 1: xmlParseEntityRef: no name)~~
 
 
 -- Test with an XML document containing CDATA sections
@@ -348,11 +346,9 @@ bit
 DECLARE @xml XML = '<root>Hello&#0;World</root>';
 SELECT @xml.exist('(/root)[1]');
 GO
-~~START~~
-bit
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: could not parse XML document)~~
+~~ERROR (Message: XML parsing: line 1: xmlParseCharRef: invalid xmlChar value 0)~~
 
 
 -- Test with XML documents containing XML Digital Signatures
@@ -816,7 +812,7 @@ GO
 -- EVENTDATA().exist -- eventdata() is currently not supported
 SELECT EVENTDATA().exist('/EVENT_INSTANCE/EventType')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 195)~~
 
 ~~ERROR (Message: function eventdata() does not exist)~~
 
@@ -865,21 +861,21 @@ bit
 
 INSERT INTO babel_5222_xml_exist_compcol VALUES (1, '<artist name="Rohit Bhagat" />')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "babel_5222_xml_exist_compcol" does not exist)~~
 
 
 INSERT INTO babel_5222_xml_exist_compcol VALUES (2, '<artist />')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "babel_5222_xml_exist_compcol" does not exist)~~
 
 
 SELECT col_xml, comp_col FROM babel_5222_xml_exist_compcol ORDER BY id
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "babel_5222_xml_exist_compcol" does not exist)~~
 

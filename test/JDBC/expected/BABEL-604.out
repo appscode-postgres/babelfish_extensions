@@ -1,6 +1,6 @@
 create table employees(@pers_id int, @fname nvarchar(20), @lname nvarchar(30), sal money)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '@pers_id' at line 1 and character position 23)~~
 
@@ -10,14 +10,14 @@ GO
 
 call p_employee_select
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure call(unknown) does not exist)~~
 
 
 call p_employee_select
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure call(unknown) does not exist)~~
 

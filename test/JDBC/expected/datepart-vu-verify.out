@@ -67,7 +67,7 @@ SELECT ISOWeek_3101('01-01-1790')
 GO
 ~~START~~
 tinyint
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 4121)~~
 
 ~~ERROR (Message: function dbo.isoweek("varchar") does not exist)~~
 
@@ -145,7 +145,7 @@ int
 -- invalid
 SELECT DATEPART(wk, '23:59:66')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "23:59:66")~~
 
@@ -325,7 +325,7 @@ int
 -- invalid
 SELECT DATEPART(dd, '01-01-1900 12:44:63')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "01-01-1900 12:44:63")~~
 

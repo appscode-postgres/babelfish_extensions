@@ -2350,7 +2350,7 @@ SELECT stuff('xysd', @inputString, 1, 'abcd')
 GO
 ~~START~~
 varchar
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "xyzd                     ")~~
 
@@ -2359,7 +2359,7 @@ SELECT stuff('xysd', 1, @inputString, 'abcd')
 GO
 ~~START~~
 varchar
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "xyzd                     ")~~
 
@@ -2368,7 +2368,7 @@ SELECT stuff('xysd', @inputString, 1, 'abcd')
 GO
 ~~START~~
 varchar
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "xyzd")~~
 
@@ -2377,7 +2377,7 @@ SELECT stuff('xysd', 1, @inputString, 'abcd')
 GO
 ~~START~~
 varchar
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "xyzd")~~
 
@@ -2419,7 +2419,7 @@ SELECT stuff('xysd', @inputString, 1, 'abcd')
 GO
 ~~START~~
 varchar
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "xyzd                     ")~~
 
@@ -2428,7 +2428,7 @@ SELECT stuff('xysd', 1, @inputString, 'abcd')
 GO
 ~~START~~
 varchar
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "xyzd                     ")~~
 
@@ -2437,7 +2437,7 @@ SELECT stuff('xysd', @inputString, 1, 'abcd')
 GO
 ~~START~~
 varchar
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "xyzd")~~
 
@@ -2446,7 +2446,7 @@ SELECT stuff('xysd', 1, @inputString, 'abcd')
 GO
 ~~START~~
 varchar
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "xyzd")~~
 
@@ -2687,7 +2687,7 @@ SELECT stuff('abcd', a, 2, 'abcd') FROM babel_4838_stuff_text
 GO
 ~~START~~
 varchar
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc🙂defghi🙂🙂")~~
 
@@ -2695,7 +2695,7 @@ SELECT stuff('abcd', 4, a, 'abcd') FROM babel_4838_stuff_text
 GO
 ~~START~~
 varchar
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc🙂defghi🙂🙂")~~
 
@@ -2719,7 +2719,7 @@ SELECT stuff('abcd', b, 2, 'abcd') FROM babel_4838_stuff_text
 GO
 ~~START~~
 varchar
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc🙂defghi🙂🙂")~~
 
@@ -2727,7 +2727,7 @@ SELECT stuff('abcd', 4, b, 'abcd') FROM babel_4838_stuff_text
 GO
 ~~START~~
 varchar
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc🙂defghi🙂🙂")~~
 

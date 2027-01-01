@@ -2811,7 +2811,12 @@ SET val = val * 2,
 OUTPUT inserted.val, deleted.val;
 SELECT @sum AS accumulated_original_values;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "RETURNING")~~
+
+~~START~~
+int
+0
+~~END~~
 

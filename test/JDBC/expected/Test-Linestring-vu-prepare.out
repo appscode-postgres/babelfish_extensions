@@ -1282,7 +1282,7 @@ INSERT INTO GEOSPATIALLINEGEOG_dt (location) VALUES ( geography::STGeomFromText(
 
 # Negative Test for STGeomFromText when cast is not provided
 INSERT INTO GEOSPATIALLINEGEOG_dt (location) VALUES ( STGeomFromText('LINESTRING(1 2, 3 5, 6 4)', 4326) );
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: function stgeomfromtext(unknown, integer) does not exist)~~
 
@@ -2378,44 +2378,44 @@ prepst#!#exec#!#GEOMETRY|-|location|-|LINESTRING(1 3 NULL 3, 5 7 NULL 5 , 4 5):4
 
 #Negative Test for STGeomFromText when SRID >= 10^6
 prepst#!#exec#!#GEOMETRY|-|location|-|LINESTRING (1 2, 3 4, 2 5, 4 6):1000000
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 prepst#!#exec#!#GEOMETRY|-|location|-|LINESTRING (1 2, 3 4):1000043
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 prepst#!#exec#!#GEOMETRY|-|location|-|LINESTRING (1 2, 3 4, 2 5):1000004
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 prepst#!#exec#!#GEOMETRY|-|location|-|LINESTRING (1 2, 3 4, 2 5, 4 6):1000000
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 
 #Negative Test for STGeomFromText with SRID < 0 and SRID is NULL
 prepst#!#exec#!#GEOMETRY|-|location|-|LINESTRING (1 2, 3 4, 2 5, 4 6):-5
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 prepst#!#exec#!#GEOMETRY|-|location|-|LINESTRING (1 2, 3 4):-1
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 prepst#!#exec#!#GEOMETRY|-|location|-|LINESTRING (1 2, 3 4, 2 5):<NULL>
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 prepst#!#exec#!#GEOMETRY|-|location|-|LINESTRING (1 2, 3 4, 2 5, 4 6):<NULL>
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
@@ -2476,32 +2476,32 @@ prepst#!#exec#!#GEOGRAPHY|-|location|-|LINESTRING(1 3 NULL 3, 5 7 NULL 5 , 4 5):
 
 #Negative Test for STGeomFromText when SRID is invalid and when SRID is NULL
 prepst#!#exec#!#GEOGRAPHY|-|location|-|LINESTRING (1 2, 3 4, 2 5, 4 6):3452
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
 prepst#!#exec#!#GEOGRAPHY|-|location|-|LINESTRING (1 2, 3 4):1000043
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
 prepst#!#exec#!#GEOGRAPHY|-|location|-|LINESTRING (1 2, 3 4, 2 5):-200
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
 prepst#!#exec#!#GEOGRAPHY|-|location|-|LINESTRING (1 2, 3 4, 2 5, 4 6):5454
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
 prepst#!#exec#!#GEOGRAPHY|-|location|-|LINESTRING (1 2, 3 4, 2 5):<NULL>
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
 prepst#!#exec#!#GEOGRAPHY|-|location|-|LINESTRING (1 2, 3 4, 2 5, 4 6):<NULL>
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 

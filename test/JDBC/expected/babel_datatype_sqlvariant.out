@@ -37,7 +37,7 @@ go
 -- exceeding range error
 insert into t1 (a) values ( cast('2079-10-05 09:00:00' as smalldatetime) );
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 

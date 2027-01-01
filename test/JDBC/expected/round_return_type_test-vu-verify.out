@@ -230,28 +230,28 @@ bigint
 
 select round(cast ('abc' as char(3)), 1)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "abc")~~
 
 
 select round(cast ('abc' as nchar(3)), 1)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "abc")~~
 
 
 select round(cast ('abc' as varchar(3)), 1)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "abc")~~
 
 
 select round(cast ('abc' as nvarchar(3)), 1)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "abc")~~
 
@@ -405,14 +405,14 @@ bigint
 
 select round(cast ('abc' as ntext), 1)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "abc")~~
 
 
 select round(cast ('abc' as text), 1)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "abc")~~
 

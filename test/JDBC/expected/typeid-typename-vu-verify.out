@@ -92,7 +92,7 @@ nvarchar
 -- It should throw error on wrong input format
 SELECT TYPE_NAME('test');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "test")~~
 

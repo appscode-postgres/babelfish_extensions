@@ -219,7 +219,7 @@ go
 -- out of range
 select CAST('0000-12-31 23:59:59.9999' AS datetime2(1));
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "0000-12-31 23:59:59.9999")~~
 
@@ -390,7 +390,7 @@ select CAST(CAST('3000-06-06 23:59:29.998' AS datetime2) AS smalldatetime);
 go
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -494,7 +494,7 @@ go
 -- out of range
 select cast('0000-12-31 23:59:59.999999' as datetime2);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "0000-12-31 23:59:59.999999")~~
 

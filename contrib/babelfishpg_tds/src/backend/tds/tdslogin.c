@@ -2171,7 +2171,7 @@ TdsSetDbContext()
 			 * session was terminated.
 			 */
 			TdsSendError(596, 1, ERROR,
-					"Cannot continue the execution because the session is in the kill state.", 1);
+					"Cannot continue the execution because the session is in the kill state.", NULL, 1);
 
 			TdsSendDone(TDS_TOKEN_DONE, TDS_DONE_ERROR, 0, 0);
 			TdsFlush();

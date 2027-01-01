@@ -194,7 +194,7 @@ nvarchar
 --negative test as varbinary only consists of 0-9 and A-F
 SELECT sys.fn_varbintohexsubstring(1,0x1452J5S4, 2, 4);  
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '.' at line 2 and character position 10)~~
 

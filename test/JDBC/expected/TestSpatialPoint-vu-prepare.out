@@ -159,25 +159,25 @@ prepst#!#exec#!#GEOMETRY|-|location|-|Point(120.345 45.1234):4326
 
 #Negative Test for STGeomFromText when SRID >= 10^6
 prepst#!#exec#!#GEOMETRY|-|location|-|Point(47.65100 -22.34900):1000000000
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 #Negative Test for STGeomFromText with SRID < 0
 prepst#!#exec#!#GEOMETRY|-|location|-|Point(47.65100 -22.34900):-1
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 #Negative Test for STGeomFromText when SRID is NULL
 prepst#!#exec#!#GEOMETRY|-|location|-|Point(47.65100 -22.34900):<NULL>
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
 #Negative Test for STGeomFromText when a coordinate is missing
 prepst#!#exec#!#GEOMETRY|-|location|-|Point(1.0 ):4326
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geometry.)~~
 
@@ -301,7 +301,7 @@ INSERT INTO SPATIALPOINTGEOG_dt (location) VALUES ( geography::STGeomFromText('P
 
 #Negative Test for STGeomFromText when cast is not provided
 INSERT INTO SPATIALPOINTGEOG_dt (location) VALUES ( STGeomFromText('Point(47.65100 -22.34900)', 4326) )
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: function stgeomfromtext(unknown, integer) does not exist)~~
 
@@ -397,37 +397,37 @@ prepst#!#exec#!#GEOGRAPHY|-|location|-|Point(120.345 45.1234):4326
 
 #Negative Test for STGeomFromText for Geography with SRID 0
 prepst#!#exec#!#GEOGRAPHY|-|location|-|Point(47.65100 -22.34900):0
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
 #Negative Test for STGeomFromText for Geography when lat > 90 or < -90
 prepst#!#exec#!#GEOGRAPHY|-|location|-|Point(47.65100 -122.34900):4326
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
 #Negative Test for STGeomFromText when SRID >= 10^6
 prepst#!#exec#!#GEOGRAPHY|-|location|-|Point(47.65100 -22.34900):1000000000
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
 #Negative Test for STGeomFromText with SRID < 0
 prepst#!#exec#!#GEOGRAPHY|-|location|-|Point(47.65100 -22.34900):-1
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
 #Negative Test for STGeomFromText with SRID is NULL
 prepst#!#exec#!#GEOGRAPHY|-|location|-|Point(47.65100 -22.34900):<NULL>
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
 #Negative Test for STGeomFromText when a coordinate is missing
 prepst#!#exec#!#GEOGRAPHY|-|location|-|Point(1.0 ):4326
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Error converting data type varbinary to geography.)~~
 
@@ -460,7 +460,7 @@ Insert into geoginTable values('POINT(1 2 3 4)');
 ~~ROW COUNT: 1~~
 
 Insert into geoginTable values('POINT(1000 2000)');
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: Latitude values must be between -90 and 90 degrees)~~
 

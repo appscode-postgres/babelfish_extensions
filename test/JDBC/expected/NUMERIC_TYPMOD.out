@@ -2917,7 +2917,7 @@ SELECT 1.00 / CASE 1
 END AS RESULT
 INTO test_case_babel_5890_8;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -3105,14 +3105,14 @@ GO
 
 SELECT CAST(CAST(12.34 AS DECIMAL(5,2)) AS DECIMAL(5,4));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
 
 SELECT CAST(CAST(12.34 AS NUMERIC(5,2)) AS NUMERIC(5,4));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -3151,14 +3151,14 @@ numeric
 
 SELECT CAST(CAST(CAST(12.34 AS DECIMAL(5,2)) AS DECIMAL(5,4)) AS DECIMAL(5,2));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
 
 SELECT CAST(CAST(CAST(12.34 AS NUMERIC(5,2)) AS NUMERIC(5,4)) AS NUMERIC(5,2));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -3197,14 +3197,14 @@ numeric
 
 SELECT CAST(CAST(CAST(CAST(12.34 AS DECIMAL(5,2)) AS DECIMAL(5,4)) AS DECIMAL(5,2)) AS DECIMAL(5,1));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
 
 SELECT CAST(CAST(CAST(CAST(12.34 AS NUMERIC(5,2)) AS NUMERIC(5,4)) AS NUMERIC(5,2)) AS NUMERIC(5,1));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 

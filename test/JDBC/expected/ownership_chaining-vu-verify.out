@@ -527,7 +527,7 @@ GO
 -- CASE 9.2: AFTER UPDATE trigger with different owner
 INSERT INTO t3014_9_3 VALUES (1);  -- Setup data
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "t3014_9_3" does not exist)~~
 

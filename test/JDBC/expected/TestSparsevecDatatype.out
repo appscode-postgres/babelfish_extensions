@@ -212,7 +212,7 @@ go
 
 SELECT CAST('{}/'' as sparsevec);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ''{}/'' at line 1 and character position 12)~~
 
@@ -442,7 +442,7 @@ go
 
 SELECT CAST('{}/3' as sparsevec('a'));
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '(' at line 1 and character position 31)~~
 
@@ -1375,7 +1375,7 @@ go
 
 INSERT INTO sparsevec_table (val) VALUES (CAST(array_fill(1, ARRAY[1001]) AS sparsevec));
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '(' at line 1 and character position 46)~~
 
@@ -1466,7 +1466,7 @@ CREATE TABLE document_embeddings (
 go
 CREATE INDEX document_embeddings_embedding_idx ON document_embeddings USING hnsw (embedding vector_l2_ops);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: operator class "vector_l2_ops" does not accept data type sparsevec)~~
 

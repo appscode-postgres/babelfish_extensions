@@ -214,13 +214,13 @@ GO
 
 SELECT BABEL_3646_vu_prepare_f7()
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 195)~~
 
 ~~ERROR (Message: function babel_3646_vu_prepare_f7() does not exist)~~
 
 DROP FUNCTION BABEL_3646_vu_prepare_f7()
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 195)~~
 
 ~~ERROR (Message: function babel_3646_vu_prepare_f7() does not exist)~~
 
@@ -343,20 +343,20 @@ GO
 
 SELECT BABEL_3646_vu_prepare_f11()
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 195)~~
 
 ~~ERROR (Message: function babel_3646_vu_prepare_f11() does not exist)~~
 
 DROP FUNCTION BABEL_3646_vu_prepare_f11()
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 195)~~
 
 ~~ERROR (Message: function babel_3646_vu_prepare_f11() does not exist)~~
 
 
 SELECT * FROM BABEL_3646_vu_prepare_v12
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "babel_3646_vu_prepare_v12" does not exist)~~
 
@@ -479,7 +479,7 @@ GO
 
 SELECT * FROM BABEL_3646_vu_prepare_v16
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "babel_3646_vu_prepare_v16" does not exist)~~
 

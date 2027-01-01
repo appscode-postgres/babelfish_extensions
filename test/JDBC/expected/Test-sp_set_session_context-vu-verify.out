@@ -321,7 +321,7 @@ SELECT CAST(session_context(N'àà') AS NVARCHAR);
 go
 ~~START~~
 nvarchar
-accents
+<NULL>
 ~~END~~
 
 

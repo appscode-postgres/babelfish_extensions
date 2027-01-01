@@ -137,6 +137,62 @@ load_error_mapping()
 	}
 }
 
+/*
+ * The state SQL Server reports for a system error, where it is not 1.
+ */
+static int
+tsql_system_error_state(int tsql_error_code, ErrorData *edata)
+{
+	const char *message_id = edata->message_id ? edata->message_id : "";
+
+	switch (tsql_error_code)
+	{
+		case 8115:
+			/* numeric rather than integer arithmetic */
+			if (strcmp(message_id, "numeric field overflow") == 0)
+				return 8;
+			return 2;
+		case 235:
+			return 0;
+		case 137:
+		case 220:
+		case 244:
+		case 8169:
+			return 2;
+		case 242:
+		case 295:
+			return 3;
+		case 8114:
+			if (strcmp(message_id, "conversion of INSERT EXEC failed") == 0)
+				return 1;
+			return 5;
+		case 8152:
+			return 14;
+		case 208:
+			/* temporary tables */
+			if (edata->message && strstr(edata->message, "\"#"))
+				return 0;
+			return 1;
+		case 213:
+			/* the rows of INSERT ... EXEC, rather than VALUES */
+			return edata->sqlerrcode == ERRCODE_DATATYPE_MISMATCH ? 7 : 1;
+		case 2714:
+			/* tables and views */
+			if (strcmp(message_id, "relation \"%s\" already exists") == 0)
+				return 6;
+			return 1;
+		case 3915:
+			return 0;
+		case 195:
+			return 10;
+		case 2812:
+			return 62;
+		default:
+			return 1;
+	}
+}
+
+
 bool
 get_tsql_error_details(ErrorData *edata,
 					   int *tsql_error_code,
@@ -253,6 +309,7 @@ get_tsql_error_details(ErrorData *edata,
 				{
 					*tsql_error_code = tmp->tsql_error_code;
 					*tsql_error_severity = tmp->tsql_error_severity;
+					*tsql_error_state = tsql_system_error_state(*tsql_error_code, edata);
 					pfree(tmp_keywords);
 					return true;
 				}
@@ -260,6 +317,9 @@ get_tsql_error_details(ErrorData *edata,
 			}
 			tmp = tmp->next;
 		}
+
+		if (flag)
+			*tsql_error_state = tsql_system_error_state(*tsql_error_code, edata);
 
 		/*
 		 * If appropriate tsql error code could not be found then use PG error
@@ -293,6 +353,7 @@ emit_tds_log(ErrorData *edata)
 				tsql_error_sev,
 				tsql_error_state,
 				error_lineno;
+	const char *volatile error_procedure = NULL;
 
 	/*
 	 * We've already sent the error token to the TDS client.  We don't have to
@@ -334,6 +395,8 @@ emit_tds_log(ErrorData *edata)
 			get_tsql_error_details(edata, &tsql_error_code, &tsql_error_sev, &tsql_error_state, "TDS");
 			if (pltsql_plugin_handler_ptr && pltsql_plugin_handler_ptr->pltsql_current_lineno && *(pltsql_plugin_handler_ptr->pltsql_current_lineno) > 0)
 				error_lineno = *(pltsql_plugin_handler_ptr->pltsql_current_lineno);
+			if (pltsql_plugin_handler_ptr && pltsql_plugin_handler_ptr->pltsql_get_error_procedure)
+				error_procedure = pltsql_plugin_handler_ptr->pltsql_get_error_procedure();
 		}
 		else
 		{
@@ -345,7 +408,7 @@ emit_tds_log(ErrorData *edata)
 		}
 
 		TdsSendError(tsql_error_code, tsql_error_state, tsql_error_sev,
-					 edata->message, error_lineno);
+					 edata->message, error_procedure, error_lineno);
 
 		/*
 		 * If we've not reached the main query loop yet, flush the error

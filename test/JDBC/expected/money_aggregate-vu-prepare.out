@@ -281,7 +281,7 @@ INSERT INTO CurrencyMoneyTable (Amount) VALUES
 ('¢250.50'),
 ('CHF 175.25');
 GO
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "CHF 175.25" to money)~~
 

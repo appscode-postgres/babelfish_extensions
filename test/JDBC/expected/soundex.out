@@ -1,7 +1,7 @@
 -- Unsupported
 SELECT SOUNDEX('Green')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 195)~~
 
 ~~ERROR (Message: function soundex(unknown) does not exist)~~
 

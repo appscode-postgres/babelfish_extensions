@@ -3258,8 +3258,30 @@ pltsql_report_proc_not_found_error(List *names, List *fargs, List *given_argname
 																					 * candidate regardless
 																					 * of the # of arguments */
 	if (candidates == NULL)
-		return;					/* no candidates at all. let backend handle
-								 * the proc-not-found error */
+	{
+		/*
+		 * No candidates at all.  Let the backend handle it, except for a
+		 * function with a schema: SQL Server tells those (4121) from names
+		 * that are not a built-in function (195), which takes a message of
+		 * its own to map.
+		 */
+		if (!proc_call && list_length(names) > 1)
+		{
+			char	   *signature = pstrdup(func_signature_string(names, nargs, given_argnames, input_typeids));
+			char	   *dot = strchr(signature, '.');
+
+			if (dot == NULL)
+				return;
+			*dot = '\0';
+			ereport(ERROR,
+					(errcode(ERRCODE_UNDEFINED_FUNCTION),
+					 errmsg("function %s.%s does not exist", signature, dot + 1),
+					 errhint("No function matches the given name and argument types. "
+							 "You might need to add explicit type casts."),
+					 parser_errposition(pstate, location)));
+		}
+		return;
+	}
 
 	for (current_candidate = candidates; current_candidate != NULL; current_candidate = current_candidate->next)
 	{

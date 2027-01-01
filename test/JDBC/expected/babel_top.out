@@ -40,7 +40,7 @@ float
 
 select top 3 from students
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'from' at line 1 and character position 13)~~
 

@@ -48,19 +48,19 @@ GO
 -- Should all fail
 SELECT CAST(CAST(-2.5 as NUMERIC(30,8)) as SMALLDATETIME)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CAST(CAST(-2.5 as FLOAT) as SMALLDATETIME)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
 SELECT CAST(CAST(-2.5 as REAL) as SMALLDATETIME)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -68,7 +68,7 @@ SELECT CAST(CAST(-2.5 as INT) as SMALLDATETIME)
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -76,7 +76,7 @@ SELECT CAST(CAST(-2.5 as BIGINT) as SMALLDATETIME)
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -84,7 +84,7 @@ SELECT CAST(CAST(-2.5 as SMALLINT) as SMALLDATETIME)
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -92,7 +92,7 @@ SELECT CAST(CAST(-2.5 as MONEY) as SMALLDATETIME)
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -100,7 +100,7 @@ SELECT CAST(CAST(-2.5 as SMALLMONEY) as SMALLDATETIME)
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 

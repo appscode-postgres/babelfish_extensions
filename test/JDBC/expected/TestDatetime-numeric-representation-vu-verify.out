@@ -1934,7 +1934,7 @@ pass
 
 EXEC SMALLDatetime_proc2 '1899-12-29 00:00:00', -2.5
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -1982,7 +1982,7 @@ pass
 
 EXEC SMALLDatetime_proc4 '1899-12-28 21:36:00', -3.1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2039,7 +2039,7 @@ smalldatetime
 
 EXEC SMALLDatetime_proc5 '1899-12-28 21:36:00.007', -3.1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2062,7 +2062,7 @@ pass
 
 EXEC SMALLDatetime_proc6 '1899-12-30 00:00:00.000', -2.5
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2085,7 +2085,7 @@ pass
 
 EXEC SMALLDatetime_proc7 '1899-12-30 00:00:00.000', -2.5
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2155,7 +2155,7 @@ pass
 
 EXEC SMALLDatetime_proc10 '1899-12-29 12:00:00.000', -2.5
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2180,7 +2180,7 @@ pass
 
 EXEC SMALLDatetime_proc11 '1899-12-29 12:00:00.000', -2.5
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 

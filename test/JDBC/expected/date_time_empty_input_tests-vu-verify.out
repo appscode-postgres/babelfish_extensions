@@ -292,7 +292,7 @@ SELECT
 GO
 ~~START~~
 date#!#time#!#date#!#time
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type date: "	         ")~~
 
@@ -365,7 +365,7 @@ SELECT
 GO
 ~~START~~
 date#!#date#!#time#!#time
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type date: "          ")~~
 
@@ -380,7 +380,7 @@ SELECT
 GO
 ~~START~~
 date#!#date#!#date#!#date
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type date: "")~~
 
@@ -393,7 +393,7 @@ SELECT
 GO
 ~~START~~
 time#!#time#!#time#!#time
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type time: "")~~
 

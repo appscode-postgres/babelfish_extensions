@@ -1982,9 +1982,13 @@ go
 create table t2730(SERIALIZABLE int);
 drop table t2730;
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "(")~~
+
+~~ERROR (Code: 3701)~~
+
+~~ERROR (Message: table "t2730" does not exist)~~
 
 create table t2730(SERVER int);
 drop table t2730;

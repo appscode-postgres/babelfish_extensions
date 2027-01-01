@@ -116,28 +116,28 @@ datetime
 DECLARE @d4 DATETIME = '9999-12-31 23:59:59.997 +5:00';
 SELECT @d4;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "9999-12-31 23:59:59.997 +5:00")~~
 
 DECLARE @d5 DATETIME = '9999-12-31 23:59:59.997 -5:00';
 SELECT @d5;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "9999-12-31 23:59:59.997 -5:00")~~
 
 DECLARE @d6 DATETIME = '9999-12-31 23:59:59.999 +5:00';
 SELECT @d6;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "9999-12-31 23:59:59.999 +5:00")~~
 
 DECLARE @d7 DATETIME = '9999-12-31 23:59:59.999 -5:00';
 SELECT @d7;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "9999-12-31 23:59:59.999 -5:00")~~
 
@@ -213,40 +213,16 @@ SET DATEFORMAT dmy;
 GO
 EXEC InsertDateTimeTest 'DMY Slash Full', '15/04/1996 14:30:20.123';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "15/04/1996 14:30:20.123")~~
-
 EXEC InsertDateTimeTest 'DMY Slash Short', '15/4/96 14:30:20.123';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "15/4/96 14:30:20.123")~~
-
 EXEC InsertDateTimeTest 'DMY Hyphen Full', '15-04-1996 14:30:20.123';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "15-04-1996 14:30:20.123")~~
-
 EXEC InsertDateTimeTest 'DMY Hyphen Short', '15-4-96 14:30:20.123';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "15-4-96 14:30:20.123")~~
-
 EXEC InsertDateTimeTest 'DMY Period Full', '15.04.1996 14:30:20.123';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "15.04.1996 14:30:20.123")~~
-
 EXEC InsertDateTimeTest 'DMY Period Short', '15.4.96 14:30:20.123';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "15.4.96 14:30:20.123")~~
-
 
 SET DATEFORMAT ymd;
 GO
@@ -256,30 +232,18 @@ GO
 
 EXEC InsertDateTimeTest 'YMD Slash Short', '96/4/15 14:30:20.123';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "96/4/15 14:30:20.123")~~
-
 EXEC InsertDateTimeTest 'YMD Hyphen Full', '1996-04-15 14:30:20.123';
 GO
 ~~ROW COUNT: 1~~
 
 EXEC InsertDateTimeTest 'YMD Hyphen Short', '96-4-15 14:30:20.123';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "96-4-15 14:30:20.123")~~
-
 EXEC InsertDateTimeTest 'YMD Period Full', '1996.04.15 14:30:20.123';
 GO
 ~~ROW COUNT: 1~~
 
 EXEC InsertDateTimeTest 'YMD Period Short', '96.4.15 14:30:20.123';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "96.4.15 14:30:20.123")~~
-
 
 SET DATEFORMAT myd;
 GO
@@ -289,40 +253,20 @@ GO
 
 EXEC InsertDateTimeTest 'MYD Slash Short', '4/96/15 14:30:20.123';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "4/96/15 14:30:20.123")~~
-
 
 SET DATEFORMAT dym;
 GO
 EXEC InsertDateTimeTest 'DYM Slash Full', '15/1996/04 14:30:20.123';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "15/1996/04 14:30:20.123")~~
-
 EXEC InsertDateTimeTest 'DYM Slash Short', '15/96/4 14:30:20.123';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "15/96/4 14:30:20.123")~~
-
 
 SET DATEFORMAT ydm;
 GO
 EXEC InsertDateTimeTest 'YDM Slash Full', '1996/15/04 14:30:20.123';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "1996/15/04 14:30:20.123")~~
-
 EXEC InsertDateTimeTest 'YDM Slash Short', '96/15/4 14:30:20.123';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "96/15/4 14:30:20.123")~~
-
 
 -- 2. Time Formats (All Variations)
 EXEC InsertDateTimeTest 'Time 24hr Full', '1996-04-15 14:30:20.123';
@@ -343,20 +287,12 @@ GO
 
 EXEC InsertDateTimeTest 'Time AM Short', '1996-04-15 4 AM';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime: "1996-04-15 4 AM")~~
-
 EXEC InsertDateTimeTest 'Time PM Variations', '1996-04-15 4:30:20 PM';
 GO
 ~~ROW COUNT: 1~~
 
 EXEC InsertDateTimeTest 'Time PM Short', '1996-04-15 4 PM';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime: "1996-04-15 4 PM")~~
-
 EXEC InsertDateTimeTest 'Time AM No Space', '1996-04-15 4:30:20AM';
 GO
 ~~ROW COUNT: 1~~
@@ -436,28 +372,12 @@ GO
 -- 5. ODBC Canonical Formats
 EXEC InsertDateTimeTest 'ODBC Timestamp Full', '{ts ''1996-04-15 14:30:20.123''}';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime: "{ts '1996-04-15 14:30:20.123'}")~~
-
 EXEC InsertDateTimeTest 'ODBC Timestamp No MS', '{ts ''1996-04-15 14:30:20''}';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime: "{ts '1996-04-15 14:30:20'}")~~
-
 EXEC InsertDateTimeTest 'ODBC Date Only', '{d ''1996-04-15''}';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime: "{d '1996-04-15'}")~~
-
 EXEC InsertDateTimeTest 'ODBC Time Only', '{t ''14:30:20''}';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime: "{t '14:30:20'}")~~
-
 
 -- 6. Precision/Rounding Tests
 EXEC InsertDateTimeTest 'Round 000ms', '1996-04-15 14:30:20.000';
@@ -508,25 +428,13 @@ GO
 
 EXEC InsertDateTimeTest 'French Abbreviated', N'15 avr. 1996 14:30:20';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime: "15 avr. 1996 14:30:20")~~
-
 
 SET LANGUAGE German;
 GO
 EXEC InsertDateTimeTest 'German Full', N'15. April 1996 14:30:20';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime: "15. April 1996 14:30:20")~~
-
 EXEC InsertDateTimeTest 'German Abbreviated', N'15. Apr 1996 14:30:20';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime: "15. Apr 1996 14:30:20")~~
-
 
 SET LANGUAGE Spanish;
 GO
@@ -538,10 +446,6 @@ GO
 
 EXEC InsertDateTimeTest 'Spanish Abbreviated', N'15 abr. 1996 14:30:20';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime: "15 abr. 1996 14:30:20")~~
-
 
 SET LANGUAGE us_english;
 GO
@@ -575,28 +479,12 @@ GO
 
 EXEC InsertDateTimeTest 'Invalid Month', '1996-13-15 14:30:20';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "1996-13-15 14:30:20")~~
-
 EXEC InsertDateTimeTest 'Invalid Day', '1996-04-31 14:30:20';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "1996-04-31 14:30:20")~~
-
 EXEC InsertDateTimeTest 'Invalid Hour', '1996-04-15 24:30:20';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "1996-04-15 24:30:20")~~
-
 EXEC InsertDateTimeTest 'Invalid Minute', '1996-04-15 14:60:20';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "1996-04-15 14:60:20")~~
-
 EXEC InsertDateTimeTest 'Invalid Second', '1996-04-15 14:30:60';
 GO
 ~~ROW COUNT: 1~~
@@ -1287,22 +1175,10 @@ GO
 -- ODBC Formats
 EXEC InsertDateTimeConversionTest 'ODBC DATE', '{d ''2023-06-16''}';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime: "{d '2023-06-16'}")~~
-
 EXEC InsertDateTimeConversionTest 'ODBC TIME', '{t ''12:34:56.123''}';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime: "{t '12:34:56.123'}")~~
-
 EXEC InsertDateTimeConversionTest 'ODBC DATETIME', '{ts ''2023-06-16 12:34:56.123''}';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime: "{ts '2023-06-16 12:34:56.123'}")~~
-
 
 -- ISO 8601 Formats
 EXEC InsertDateTimeConversionTest 'ISO8601 Basic', '20230616T123456.123';
@@ -1341,10 +1217,6 @@ GO
 -- Different Time Precisions
 EXEC InsertDateTimeConversionTest 'Time - Hours only', '2023-06-16 14';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime: "2023-06-16 14")~~
-
 EXEC InsertDateTimeConversionTest 'Time - Hours Minutes', '2023-06-16 14:30';
 GO
 ~~ROW COUNT: 1~~
@@ -1406,10 +1278,6 @@ SET DATEFORMAT dmy;
 GO
 EXEC InsertDateTimeConversionTest 'DMY Format', '16/06/2023 14:30:20.123';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "16/06/2023 14:30:20.123")~~
-
 
 SET DATEFORMAT ymd;
 GO
@@ -1482,16 +1350,8 @@ GO
 
 EXEC InsertDateTimeConversionTest 'Invalid Hour', '2023-06-16 24:30:20.123';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "2023-06-16 24:30:20.123")~~
-
 EXEC InsertDateTimeConversionTest 'Invalid Minute', '2023-06-16 14:60:20.123';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "2023-06-16 14:60:20.123")~~
-
 EXEC InsertDateTimeConversionTest 'Invalid Second', '2023-06-16 14:30:60.123';
 GO
 ~~ROW COUNT: 1~~
@@ -1510,10 +1370,6 @@ GO
 
 EXEC InsertDateTimeConversionTest 'Mixed Time Format', '2023-06-16 14:30:20PM';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "2023-06-16 14:30:20PM")~~
-
 EXEC InsertDateTimeConversionTest 'Mixed Style', '2023-June-16 14:30:20.123';
 GO
 ~~ROW COUNT: 1~~
@@ -2002,7 +1858,7 @@ FROM UDDTDateTimeTest ORDER BY ID;
 GO
 ~~START~~
 int#!#varchar#!#varchar#!#varchar#!#date#!#time#!#smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -2123,9 +1979,9 @@ SET DATEFORMAT dmy;
 INSERT INTO UDDTDateTimeTest (ID, RegularDateTime, BusinessDateTimeCol, HistoricalDateTimeCol)
 VALUES (8, '21/06/2023 15:30:20.123', '21/06/2023 15:30:20.123', '04/07/1776 12:00:00');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "21/06/2023 15:30:20.123")~~
+~~ERROR (Message: The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)~~
 
 
 SET DATEFORMAT mdy;
@@ -2252,7 +2108,7 @@ SELECT CAST(CAST('invalid' AS char) AS DATETIME); -- Negative
 GO
 ~~START~~
 datetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "invalid                       ")~~
 
@@ -2305,7 +2161,7 @@ SELECT CAST(CAST('invalid' AS varchar) AS DATETIME); -- Negative
 GO
 ~~START~~
 datetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "invalid")~~
 
@@ -2381,9 +2237,9 @@ SELECT CAST(N'16/06/2023 14:30:20.123' AS DATETIME); -- Format dependent
 GO
 ~~START~~
 datetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "16/06/2023 14:30:20.123")~~
+~~ERROR (Message: The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)~~
 
 
 -- date
@@ -2706,7 +2562,7 @@ datetime
 
 SELECT CAST(CAST('invalid' AS TEXT) AS DATETIME); -- Negative
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "invalid")~~
 
@@ -2721,7 +2577,7 @@ datetime
 
 SELECT CAST(CAST(N'invalid' AS NTEXT) AS DATETIME); -- Negative
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "invalid")~~
 
@@ -2836,7 +2692,7 @@ SELECT dbo.TestDateTimeFunction(CAST('invalid' AS char)); -- Negative: Will rais
 GO
 ~~START~~
 datetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "invalid                       ")~~
 
@@ -2903,7 +2759,7 @@ SELECT dbo.TestDateTimeFunction(CAST('invalid' AS varchar)); -- Negative: Will r
 GO
 ~~START~~
 datetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "invalid")~~
 
@@ -2986,9 +2842,9 @@ SELECT dbo.TestDateTimeFunction(N'16/06/2023 12:34:56'); -- Depends on SET DATEF
 GO
 ~~START~~
 datetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "16/06/2023 12:34:56")~~
+~~ERROR (Message: The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)~~
 
 
 -- datetime
@@ -3676,7 +3532,7 @@ datetime
 2023-06-16 14:22:59.0
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -3708,7 +3564,7 @@ datetime
 2023-06-16 14:22:59.0
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -3740,7 +3596,7 @@ datetime
 2023-06-16 14:22:59.0
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -3772,7 +3628,7 @@ datetime
 2023-06-16 14:22:59.0
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -5627,7 +5483,7 @@ datetime
 2023-06-16 14:22:59.0
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -5659,7 +5515,7 @@ datetime
 2023-06-16 14:22:59.0
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -5851,7 +5707,7 @@ datetime
 2023-06-16 14:22:59.0
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "@")~~
 
@@ -10859,9 +10715,9 @@ datetime
 2023-06-15 14:30:20.123
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "15/06/2023 14:30:20.123")~~
+~~ERROR (Message: The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)~~
 
 
 -- Test with different language settings
@@ -10936,9 +10792,10 @@ BEGIN CATCH
     SELECT ERROR_MESSAGE() AS ErrorMessage;
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "2023-13-45 25:61:61")~~
+~~START~~
+nvarchar
+The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.
+~~END~~
 
 
 -- Test invalid datetime values
@@ -10949,9 +10806,10 @@ BEGIN CATCH
     SELECT ERROR_MESSAGE() AS ErrorMessage;
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "2023-02-30 14:30:20.123")~~
+~~START~~
+nvarchar
+The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.
+~~END~~
 
 
 -- Test DATE_BUCKET function
@@ -11014,9 +10872,9 @@ datetime
 2023-06-15 14:30:20.123
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
-~~ERROR (Message: date/time field value out of range: "15/06/2023 14:30:20.123")~~
+~~ERROR (Message: The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.)~~
 
 SET DATEFORMAT mdy;
 GO

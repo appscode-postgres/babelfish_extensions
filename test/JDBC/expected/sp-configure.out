@@ -322,7 +322,7 @@ GO
 
 EXEC xp_cmdshell 'dir'
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure xp_cmdshell(unknown) does not exist)~~
 

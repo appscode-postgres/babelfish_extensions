@@ -1271,7 +1271,7 @@ go
 -- other ALTER AUTHORIZATION variants, not supported
 alter authorization on database::mydb TO public
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'public' at line 2 and character position 41)~~
 

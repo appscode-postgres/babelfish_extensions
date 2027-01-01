@@ -197,7 +197,7 @@ UNION
 SELECT u.* FROM unionorder u
 ORDER BY u.b
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "UNION")~~
 
@@ -286,7 +286,7 @@ UNION
 SELECT c2 FROM unionorder2
 ORDER BY c2
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "UNION")~~
 

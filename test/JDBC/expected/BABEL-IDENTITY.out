@@ -1279,7 +1279,7 @@ GO
 -- Three part name: omit database name. Should throw syntax error
 SET IDENTITY_INSERT .dbo.wrong_t1 ON
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near ".")~~
 
@@ -1287,7 +1287,7 @@ GO
 -- Three part name: omit schema name. Should throw syntax error
 SET IDENTITY_INSERT identity_insert_db..wrong_t1 ON
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "..")~~
 
@@ -1295,7 +1295,7 @@ GO
 -- Three part name: omit both database and schema name. Should throw syntax error
 SET IDENTITY_INSERT ..wrong_t1 ON
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "..")~~
 

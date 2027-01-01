@@ -683,7 +683,7 @@ numeric
 
 SELECT babel_637_add_one_numeric(cast(9223372036854775806 as bigint));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 

@@ -11625,7 +11625,7 @@ SELECT CASE 2
    WHEN 2 THEN CAST(N'登録カード–標準' AS BABEL_CASE_EXPR_TEST_UDT3)
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "登録カード–標準")~~
 
@@ -11646,7 +11646,7 @@ SELECT CASE 2
    WHEN 2 THEN CAST(N'登録カード–標準' AS BABEL_CASE_EXPR_TEST_UDT3)
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "登録カード–標準")~~
 
@@ -11656,7 +11656,7 @@ SELECT CASE 2
    WHEN 2 THEN CAST(N'登録カード–標準' AS BABEL_CASE_EXPR_TEST_UDT1)
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "登録カード–標準                                                                                            ")~~
 
@@ -11690,7 +11690,7 @@ SELECT CASE 1
    WHEN 3 THEN CAST(0.345 AS BABEL_CASE_EXPR_TEST_UDT2)
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "abc")~~
 
@@ -11701,7 +11701,7 @@ SELECT CASE 1
    WHEN 3 THEN CAST(346 AS BABEL_CASE_EXPR_TEST_UDT2)
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "abc")~~
 
@@ -11712,7 +11712,7 @@ SELECT CASE 1
    WHEN 3 THEN CAST('char1' AS BABEL_CASE_EXPR_TEST_UDT1)
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc")~~
 
@@ -11723,7 +11723,7 @@ SELECT CASE 1
    WHEN 3 THEN CAST(234.234 AS BABEL_CASE_EXPR_TEST_UDT2)
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "abc")~~
 
@@ -11745,7 +11745,7 @@ SELECT CASE 2
    WHEN 3 THEN CAST(546 AS BABEL_CASE_EXPR_TEST_UDT0)
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc")~~
 
@@ -11756,7 +11756,7 @@ SELECT CASE 2
    WHEN 3 THEN CAST(0.123 AS BABEL_CASE_EXPR_TEST_UDT2)
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "abc")~~
 
@@ -11767,7 +11767,7 @@ SELECT CASE 2
    WHEN 3 THEN CAST(6356 AS BABEL_CASE_EXPR_TEST_UDT0)
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc")~~
 
@@ -11790,7 +11790,7 @@ SELECT CASE 2
    WHEN 3 THEN CAST(2354 AS BABEL_CASE_EXPR_TEST_UDT0)
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "char0                                                                                               ")~~
 
@@ -11824,7 +11824,7 @@ SELECT CASE 2
    WHEN 2 THEN CAST(N'登録カード–標準' AS VARCHAR(100))
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "登録カード–標準")~~
 
@@ -11845,7 +11845,7 @@ SELECT CASE 2
    WHEN 2 THEN CAST(N'登録カード–標準' AS VARCHAR(100))
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "登録カード–標準")~~
 
@@ -11855,7 +11855,7 @@ SELECT CASE 2
    WHEN 2 THEN CAST(N'登録カード–標準' AS NCHAR(100))
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "登録カード–標準                                                                                            ")~~
 
@@ -11889,7 +11889,7 @@ SELECT CASE 1
    WHEN 3 THEN CAST(0.345 AS FLOAT)
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "abc")~~
 
@@ -11900,7 +11900,7 @@ SELECT CASE 1
    WHEN 3 THEN CAST(346 AS FLOAT)
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "abc")~~
 
@@ -11911,7 +11911,7 @@ SELECT CASE 1
    WHEN 3 THEN CAST('char1' AS NCHAR(100))
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc")~~
 
@@ -11922,7 +11922,7 @@ SELECT CASE 1
    WHEN 3 THEN CAST(234.234 AS FLOAT)
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "abc")~~
 
@@ -11944,7 +11944,7 @@ SELECT CASE 2
    WHEN 3 THEN CAST(546 AS INT)
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc")~~
 
@@ -11955,7 +11955,7 @@ SELECT CASE 2
    WHEN 3 THEN CAST(0.123 AS FLOAT)
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "abc")~~
 
@@ -11966,7 +11966,7 @@ SELECT CASE 2
    WHEN 3 THEN CAST(6356 AS INT)
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "abc")~~
 
@@ -11989,7 +11989,7 @@ SELECT CASE 2
    WHEN 3 THEN CAST(2354 AS INT)
 END AS RESULT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "char0                                                                                               ")~~
 
@@ -14515,7 +14515,7 @@ UNION ALL
 SELECT CAST(9999999999999999999999999999999999999.00001 AS DECIMAL(38,5))
 ORDER BY value;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -14528,7 +14528,7 @@ UNION ALL
 SELECT CAST(10000000000000000000000000000000000000.0 AS DECIMAL(38,1))  -- This will cause an overflow
 ORDER BY value;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 

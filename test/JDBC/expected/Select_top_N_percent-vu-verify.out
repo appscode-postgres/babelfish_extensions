@@ -631,7 +631,7 @@ SELECT COUNT(*) FROM (
     SELECT TOP 50 student_name, score, class_name FROM jira_babel_1358.test_percent_scores WHERE class_name = 'Physics' ORDER BY score DESC
 ) AS t34;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "UNION")~~
 

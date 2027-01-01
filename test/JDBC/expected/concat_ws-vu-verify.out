@@ -3617,7 +3617,7 @@ AgrawalAgrawalAgrawal
 
 SELECT CONCAT_WS(col_xml, col_varchar, col_varchar) from babel_3409_concat_ws_t1 ORDER BY id
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: The concat_ws function requires 2 arguments)~~
 
@@ -3658,14 +3658,14 @@ AgrawalrsAgrawal
 
 SELECT CONCAT_WS(col_geometry, col_varchar, col_varchar) from babel_3409_concat_ws_t1 ORDER BY id
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: The concat_ws function requires 2 arguments)~~
 
 
 SELECT CONCAT_WS(col_geography, col_varchar, col_varchar) from babel_3409_concat_ws_t1 ORDER BY id
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: The concat_ws function requires 2 arguments)~~
 

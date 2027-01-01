@@ -41,19 +41,19 @@ go
 
 CREATE TABLE t1715_invalid (a int b int);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "b")~~
 
 CREATE TABLE t1715_invalid (a int CONSTRAINT uk_a PRIMARY KEY (a) b int);
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "b")~~
 
 CREATE TABLE t1715_invalid (a int CONSTRAINT uk_a PRIMARY KEY (a) CONSTRAINT uk_b UNIQUE (b));
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "CONSTRAINT")~~
 

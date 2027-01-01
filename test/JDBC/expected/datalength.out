@@ -569,7 +569,7 @@ GO
 INSERT INTO datalength_t4 (Col1) VALUES ('test');
 SELECT Col2 FROM datalength_t4;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "datalength_t4" does not exist)~~
 
@@ -1094,7 +1094,7 @@ GO
 
 ~~START~~
 int#!#nvarchar
-8152#!#value too long for type character varying(255)
+2628#!#value too long for type character varying(255)
 ~~END~~
 
 
@@ -1342,7 +1342,7 @@ int
 
 SELECT DATALENGTH(CAST(123.451234 AS NUMERIC(1,0))) -- over flow
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -1551,7 +1551,7 @@ int
 
 SELECT DATALENGTH(CAST(123.451234 AS DECIMAL(1,0))) -- over flow
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 

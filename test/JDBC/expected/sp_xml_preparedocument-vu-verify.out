@@ -396,13 +396,16 @@ int
 4035
 ~~END~~
 
--- This will cause an error and abort the transaction
+-- This will cause an error
 SELECT FROM;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'FROM' at line 2 and character position 7)~~
 
+-- the error ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
 
 -- Verify handle still works or not
 DECLARE @hdoc INT;
@@ -599,9 +602,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml, @namespaces;
 SELECT @hdoc as handle;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XML input is not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: Opening and ending tag mismatch: child line 1 and root)~~
 
 
 -- Test 7: Malformed XML with NVARCHAR
@@ -612,9 +615,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml, @namespaces;
 SELECT @hdoc as handle;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XML input is not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: Opening and ending tag mismatch: child line 1 and root)~~
 
 
 -- Test 8: Malformed XML with XML datatype
@@ -625,9 +628,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml, @namespaces;
 SELECT @hdoc as handle;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XML input is not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: Opening and ending tag mismatch: child line 1 and root)~~
 
 
 -- Test 9: NULL XML parameter
@@ -995,9 +998,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml_truncated, @namespaces;
 SELECT @hdoc as CastWithTruncation;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XML input is not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: Premature end of data in tag item line 1)~~
 
 
 -- Test 25: CONVERT with explicit length
@@ -1217,9 +1220,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml, @namespaces;
 SELECT @hdoc as handle;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XML input is not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: Opening and ending tag mismatch: child line 1 and root)~~
 
 
 -- Test 39: Invalid XML - Unclosed tag
@@ -1230,9 +1233,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml, @namespaces;
 SELECT @hdoc as handle;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XML input is not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: Premature end of data in tag root line 1)~~
 
 
 -- Test 40: Invalid XML - Mismatched tags
@@ -1243,9 +1246,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml, @namespaces;
 SELECT @hdoc as handle;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XML input is not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: Opening and ending tag mismatch: child line 1 and item)~~
 
 
 -- Test 41: Invalid XML - Invalid characters in tag name
@@ -1256,9 +1259,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml, @namespaces;
 SELECT @hdoc as handle;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XML input is not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: error parsing attribute name)~~
 
 
 -- Test 42: Invalid XML - Unescaped special characters
@@ -1269,9 +1272,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml, @namespaces;
 SELECT @hdoc as handle;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XML input is not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: xmlParseEntityRef: no name)~~
 
 
 -- Test 43: Invalid XML - Malformed attributes
@@ -1282,9 +1285,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml, @namespaces;
 SELECT @hdoc as handle;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XML input is not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: Unescaped '<' not allowed in attributes values)~~
 
 
 -- Test 44: Invalid XML - Multiple root elements
@@ -1308,9 +1311,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml, @namespaces;
 SELECT @hdoc as handle;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XML input is not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: CData section not finished)~~
 
 
 -- Test 46: Invalid XML - Tag starting with number
@@ -1321,9 +1324,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml, @namespaces;
 SELECT @hdoc as handle;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XML input is not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: StartTag: invalid element name)~~
 
 
 -- Test 47: Invalid XML - Nested tags with same name incorrectly closed
@@ -1334,9 +1337,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml, @namespaces;
 SELECT @hdoc as handle;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XML input is not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: Opening and ending tag mismatch: item line 1 and root)~~
 
 
 -- Test 48: Invalid namespace - Missing root element
@@ -1360,9 +1363,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml, @namespaces;
 SELECT @hdoc as handle;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XPath namespace declarations are not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: AttValue: " or ' expected)~~
 
 
 -- Test 50: Invalid namespace - Unclosed namespace element
@@ -1373,9 +1376,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml, @namespaces;
 SELECT @hdoc as handle;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XPath namespace declarations are not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: attributes construct error)~~
 
 
 -- Test 51: Invalid namespace - Duplicate namespace prefixes
@@ -1386,9 +1389,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml, @namespaces;
 SELECT @hdoc as handle;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XPath namespace declarations are not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: Attribute xmlns:ns1 redefined)~~
 
 
 -- Test 52: Invalid XML with valid namespace - Broken XML structure
@@ -1399,9 +1402,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml, @namespaces;
 SELECT @hdoc as handle;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XML input is not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: Opening and ending tag mismatch: nested line 1 and child)~~
 
 
 -- Test 53: Valid XML with invalid namespace - Broken namespace structure
@@ -1412,9 +1415,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml, @namespaces;
 SELECT @hdoc as handle;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XPath namespace declarations are not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: Premature end of data in tag root line 1)~~
 
 
 -- Test 54: Invalid XML - Attribute without value
@@ -1425,9 +1428,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml, @namespaces;
 SELECT @hdoc as handle;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XML input is not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: Specification mandates value for attribute attr)~~
 
 
 -- Test 55: Invalid XML - Comment inside tag
@@ -1438,9 +1441,9 @@ EXEC sp_xml_preparedocument @hdoc OUTPUT, @xml, @namespaces;
 SELECT @hdoc as handle;
 EXEC sp_xml_removedocument @hdoc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XML input is not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: error parsing attribute name)~~
 
 
 

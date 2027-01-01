@@ -126,7 +126,7 @@ varchar
 t1
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "#t1" does not exist)~~
 
@@ -735,7 +735,7 @@ int
 6
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "#t2_proc1" does not exist)~~
 
@@ -780,15 +780,18 @@ varchar#!#int
 four#!#1
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 213)~~
 
 ~~ERROR (Message: INSERT has more expressions than target columns)~~
 
+-- the error ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
 
 -- This table is rolled back due to error in procedure
 select * from #outer_tab1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "#outer_tab1" does not exist)~~
 
@@ -808,10 +811,13 @@ BEGIN TRANSACTION
     SELECT UPPER(abc) -- Should fail 
 COMMIT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 207)~~
 
 ~~ERROR (Message: column "abc" does not exist)~~
 
+-- the error ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
 
 BEGIN TRANSACTION
     CREATE TABLE #t2(a int)
@@ -819,10 +825,13 @@ BEGIN TRANSACTION
         SELECT UPPER(abc)
 COMMIT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 207)~~
 
 ~~ERROR (Message: column "abc" does not exist)~~
 
+-- the error ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
 
 CREATE PROCEDURE my_bad_proc AS
 BEGIN
@@ -836,31 +845,34 @@ BEGIN TRANSACTION
         exec my_bad_proc
 COMMIT
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 207)~~
 
 ~~ERROR (Message: column "abc" does not exist)~~
 
+-- the error ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
 
 DROP PROCEDURE my_bad_proc
 GO
 
 SELECT * FROM #t1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "#t1" does not exist)~~
 
 
 SELECT * FROM #t2
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "#t2" does not exist)~~
 
 
 SELECT * FROM #t3
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "#t3" does not exist)~~
 

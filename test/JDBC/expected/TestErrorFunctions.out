@@ -449,7 +449,7 @@ int
 
 ~~START~~
 smallmoney
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "ABC" to money)~~
 
@@ -469,7 +469,7 @@ int
 
 ~~START~~
 smallmoney
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "ABC" to money)~~
 

@@ -404,7 +404,7 @@ numeric#!#numeric
 -- Testing casting from larger to smaller precision - Verifies overflow handling
 SELECT CAST(CAST(12345.6789 AS NUMERIC(10,4)) AS NUMERIC(6,2)) AS result;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -773,7 +773,7 @@ SELECT CAST(@num AS NUMERIC(6,2)) AS result;
 GO
 ~~START~~
 numeric
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -962,7 +962,7 @@ numeric
 -- NUMERIC + NUMERIC (Maximum Precision)
 SELECT CAST(9999999999999999999999999999999999999 AS NUMERIC(38,0)) + CAST(1 AS NUMERIC(38,0)) AS NUMERIC(38,0) AS result;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '38' at line 2 and character position 106)~~
 
@@ -970,7 +970,7 @@ GO
 -- DECIMAL + DECIMAL (Maximum Precision)
 SELECT CAST(9999999999999999999999999999999999999 AS DECIMAL(38,0)) + CAST(1 AS DECIMAL(38,0)) AS DECIMAL(38,0) AS result;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '38' at line 2 and character position 106)~~
 
@@ -1582,7 +1582,7 @@ numeric
 DECLARE @num1 NUMERIC(38,0) = 9999999999999999999999999999999999999, @num2 NUMERIC(38,0) = 1;
 SELECT @num1 + @num2 AS NUMERIC(38,0) AS result;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '38' at line 3 and character position 32)~~
 
@@ -1591,7 +1591,7 @@ GO
 DECLARE @dec1 DECIMAL(38,0) = 9999999999999999999999999999999999999, @dec2 DECIMAL(38,0) = 1;
 SELECT @dec1 + @dec2 AS DECIMAL(38,0) AS result;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '38' at line 3 and character position 32)~~
 
@@ -3842,7 +3842,7 @@ numeric#!#numeric#!#numeric
 -- INT -> DECIMAL(15,6)
 SELECT CAST(-2147483648 AS DECIMAL(15,6)), CAST(0 AS DECIMAL(15,6)), CAST(2147483647 AS DECIMAL(15,6));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -4260,7 +4260,7 @@ numeric#!#numeric
 -- NUMERIC with MIN/MAX scale -> NUMERIC/DECIMAL
 SELECT CAST(CAST(123.456789 AS NUMERIC(10,0)) AS NUMERIC(12,5)), CAST(CAST(123.456789 AS NUMERIC(10,9)) AS DECIMAL(15,4));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -4268,7 +4268,7 @@ GO
 -- DECIMAL with MIN/MAX scale -> NUMERIC/DECIMAL
 SELECT CAST(CAST(123.456789 AS DECIMAL(10,0)) AS NUMERIC(12,5)), CAST(CAST(123.456789 AS DECIMAL(10,9)) AS DECIMAL(15,4));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -4276,7 +4276,7 @@ GO
 -- NUMERIC with MIN/MAX precision -> NUMERIC/DECIMAL
 SELECT CAST(CAST(123.456789 AS NUMERIC(1,0)) AS NUMERIC(5,2)), CAST(CAST(123.456789 AS NUMERIC(38,10)) AS DECIMAL(20,5));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -4284,7 +4284,7 @@ GO
 -- DECIMAL with MIN/MAX precision -> NUMERIC/DECIMAL
 SELECT CAST(CAST(123.456789 AS DECIMAL(1,0)) AS NUMERIC(5,2)), CAST(CAST(123.456789 AS DECIMAL(38,10)) AS DECIMAL(20,5));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -4382,7 +4382,7 @@ numeric
 -- NUMERIC(5,2) -> NUMERIC(5,4) (same precision, increase scale)
 SELECT CAST(CAST(12.34 AS NUMERIC(5,2)) AS NUMERIC(5,4));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -4399,7 +4399,7 @@ numeric
 -- NUMERIC(10,5) -> NUMERIC(5,2) (decrease precision, decrease scale)
 SELECT CAST(CAST(12345.67890 AS NUMERIC(10,5)) AS NUMERIC(5,2));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -4416,7 +4416,7 @@ numeric
 -- NUMERIC(10,2) -> NUMERIC(5,4) (decrease precision, increase scale)
 SELECT CAST(CAST(123.45 AS NUMERIC(10,2)) AS NUMERIC(5,4));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -4547,7 +4547,7 @@ numeric
 -- NUMERIC(5,2) -> DECIMAL(5,4) (NUMERIC to DECIMAL, same precision, increase scale)
 SELECT CAST(CAST(12.34 AS NUMERIC(5,2)) AS DECIMAL(5,4));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -4659,7 +4659,7 @@ numeric
 -- NUMERIC(38,10) -> NUMERIC(20,5) (from max precision)
 SELECT CAST(CAST(12345678901234567890.1234567890 AS NUMERIC(38,10)) AS NUMERIC(20,5));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -4672,7 +4672,7 @@ GO
 -- NUMERIC(20,5) -> NUMERIC(38,10) (to max precision)
 SELECT CAST(CAST(12345678901234567.12345 AS NUMERIC(20,5)) AS NUMERIC(38,10));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -4680,7 +4680,7 @@ GO
 -- DECIMAL(20,5) -> DECIMAL(38,10) (to max precision)
 SELECT CAST(CAST(12345678901234567.12345 AS DECIMAL(20,5)) AS DECIMAL(38,10));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -4726,7 +4726,7 @@ numeric
 -- NUMERIC(3,2) -> NUMERIC(5,5) (to all decimal digits)
 SELECT CAST(CAST(1.23 AS NUMERIC(3,2)) AS NUMERIC(5,5));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -4934,7 +4934,7 @@ GO
 SELECT CAST(rv AS DECIMAL(20,0)) FROM #temp_rowversion;
 DROP TABLE #temp_rowversion;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "#temp_rowversion" does not exist)~~
 
@@ -5154,7 +5154,7 @@ numeric#!#numeric#!#numeric
 -- INT -> DECIMAL using CONVERT
 SELECT CONVERT(DECIMAL(15,6), -2147483648), CONVERT(DECIMAL(15,6), 0), CONVERT(DECIMAL(15,6), 2147483647);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -5442,7 +5442,7 @@ numeric#!#numeric#!#numeric
 -- DECIMAL FORMATS -> NUMERIC using CONVERT
 SELECT CONVERT(NUMERIC(10,2), '123.45'), CONVERT(NUMERIC(10,2), '123,45'), CONVERT(NUMERIC(10,2), '$123.45');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type numeric: "123,45")~~
 
@@ -5450,7 +5450,7 @@ GO
 -- DECIMAL FORMATS -> DECIMAL using CONVERT
 SELECT CONVERT(DECIMAL(15,5), '123.45'), CONVERT(DECIMAL(15,5), '123,45'), CONVERT(DECIMAL(15,5), '$123.45');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type numeric: "123,45")~~
 
@@ -5530,7 +5530,7 @@ numeric#!#numeric
 -- NUMERIC with MIN/MAX scale -> NUMERIC/DECIMAL using CONVERT
 SELECT CONVERT(NUMERIC(12,5), CONVERT(NUMERIC(10,0), 123.456789)), CONVERT(DECIMAL(15,4), CONVERT(NUMERIC(10,9), 123.456789));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -5538,7 +5538,7 @@ GO
 -- DECIMAL with MIN/MAX scale -> NUMERIC/DECIMAL using CONVERT
 SELECT CONVERT(NUMERIC(12,5), CONVERT(DECIMAL(10,0), 123.456789)), CONVERT(DECIMAL(15,4), CONVERT(DECIMAL(10,9), 123.456789));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -5618,7 +5618,7 @@ numeric#!#numeric
 -- CONVERT with style parameter for strings (style 1: with commas)
 SELECT CONVERT(NUMERIC(10,2), '1,234.56', 1), CONVERT(DECIMAL(10,2), '1,234.56', 1);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type numeric: "1,234.56")~~
 
@@ -5635,7 +5635,7 @@ numeric#!#numeric
 -- CONVERT with style parameter for currency (style 1: with currency symbol)
 SELECT CONVERT(NUMERIC(10,2), '$1,234.56', 1), CONVERT(DECIMAL(10,2), '$1,234.56', 1);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type numeric: "$1,234.56")~~
 
@@ -5643,7 +5643,7 @@ GO
 -- CONVERT with style parameter for currency (style 2: with currency symbol)
 SELECT CONVERT(NUMERIC(10,2), '$1234.56', 2), CONVERT(DECIMAL(10,2), '$1234.56', 2);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type numeric: "$1234.56")~~
 
@@ -5662,7 +5662,7 @@ SELECT CONVERT(NUMERIC(8,0), CONVERT(VARCHAR, '2025-04-17', 101)), CONVERT(DECIM
 GO
 ~~START~~
 numeric#!#numeric
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type numeric: "2025-04-17")~~
 
@@ -5708,7 +5708,7 @@ SELECT CONVERT(NUMERIC(10,2), '1234.56', 0),   -- Default
        CONVERT(NUMERIC(10,2), '1,234.56', 1),  -- With commas
        CONVERT(NUMERIC(10,2), '1234.56', 2);   -- With decimal point
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type numeric: "1,234.56")~~
 
@@ -5718,7 +5718,7 @@ SELECT CONVERT(DECIMAL(10,2), '1234.56', 0),   -- Default
        CONVERT(DECIMAL(10,2), '1,234.56', 1),  -- With commas
        CONVERT(DECIMAL(10,2), '1234.56', 2);   -- With decimal point
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type numeric: "1,234.56")~~
 
@@ -5727,7 +5727,7 @@ GO
 SELECT CONVERT(NUMERIC(10,2), '$1,234.56', 1),  -- With currency symbol and commas
        CONVERT(DECIMAL(10,2), '$1,234.56', 1);  -- With currency symbol and commas
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type numeric: "$1,234.56")~~
 
@@ -5860,7 +5860,7 @@ GO
 SELECT CONVERT(DECIMAL(20,0), rv) FROM #temp_rowversion;
 DROP TABLE #temp_rowversion;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "#temp_rowversion" does not exist)~~
 
@@ -6018,7 +6018,7 @@ SELECT CONVERT(NUMERIC(10,2), '1234.56', 0),   -- Default
        CONVERT(NUMERIC(10,2), '1,234.56', 1),  -- With commas
        CONVERT(NUMERIC(10,2), '1234.56', 2);   -- With decimal point
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type numeric: "1,234.56")~~
 
@@ -6028,7 +6028,7 @@ SELECT CONVERT(DECIMAL(10,2), '1234.56', 0),   -- Default
        CONVERT(DECIMAL(10,2), '1,234.56', 1),  -- With commas
        CONVERT(DECIMAL(10,2), '1234.56', 2);   -- With decimal point
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type numeric: "1,234.56")~~
 
@@ -6037,7 +6037,7 @@ GO
 SELECT CONVERT(NUMERIC(10,2), '$1,234.56', 1),  -- With currency symbol and commas
        CONVERT(DECIMAL(10,2), '$1,234.56', 1);  -- With currency symbol and commas
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type numeric: "$1,234.56")~~
 
@@ -7400,7 +7400,7 @@ WHERE numeric_small = CAST(numeric_large AS NUMERIC(5,2));
 GO
 ~~START~~
 int#!#numeric#!#numeric
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 

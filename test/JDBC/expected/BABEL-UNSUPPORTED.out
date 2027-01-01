@@ -2722,14 +2722,14 @@ GO
 -- DEFAULT arguemnt
 select func1(DEFAULT);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 195)~~
 
 ~~ERROR (Message: function func1(unknown) does not exist)~~
 
 
 EXEC proc1 DEFAULT;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure proc1(unknown) does not exist)~~
 
@@ -3111,14 +3111,14 @@ GO
 
 CREATE LOGIN [[NT Service]\MSSQLSERVER] FROM WINDOWS
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '\' at line 1 and character position 26)~~
 
 
 CREATE LOGIN [["NT Service"]\MSSQLSERVER] FROM WINDOWS
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '\' at line 1 and character position 28)~~
 

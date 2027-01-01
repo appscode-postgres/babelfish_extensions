@@ -1060,19 +1060,19 @@ time
 
 SELECT CONVERT(DATETIME, 'invalid_datetime', 0) AS invalid_datetime;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 SELECT CONVERT(DATE, 'invalid_date', 0) AS invalid_date;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 SELECT CONVERT(TIME, 'invalid_time', 0) AS invalid_time;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 

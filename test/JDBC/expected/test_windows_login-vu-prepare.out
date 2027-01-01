@@ -45,7 +45,7 @@ GO
 -- test for invalid options for windows
 CREATE LOGIN [ad\Aduseroption] from windows with CHECK_POLICY = OFF, CHECK_EXPIRATION = OFF;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '=' at line 2 and character position 62)~~
 
@@ -121,7 +121,7 @@ GO
 
 CREATE LOGIN [babel\use]r] from windows;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'r' at line 1 and character position 24)~~
 
@@ -338,7 +338,7 @@ GO
 -- test for windows login with password --> should throw error
 CREATE LOGIN [babel\adbabel] from windows with password='1234';
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '=' at line 2 and character position 55)~~
 

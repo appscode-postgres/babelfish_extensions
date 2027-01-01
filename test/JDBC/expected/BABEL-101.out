@@ -27,7 +27,7 @@ BEGIN CATCH
 PRINT 'Hello 2'
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ';' at line 5 and character position 7)~~
 

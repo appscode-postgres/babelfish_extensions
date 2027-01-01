@@ -920,9 +920,9 @@ EXEC sp_xml_preparedocument @handle OUTPUT, @xml
 SELECT * FROM OPENXML(@handle, '/') ORDER BY id;
 EXEC sp_xml_removedocument @handle
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 9400)~~
 
-~~ERROR (Message: The XML input is not well-formed.)~~
+~~ERROR (Message: XML parsing: line 1: Opening and ending tag mismatch: unclosed line 1 and root)~~
 
 
 -- NULL XML Error Handling

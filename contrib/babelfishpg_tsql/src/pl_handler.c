@@ -6128,6 +6128,7 @@ _PG_init(void)
 		(*pltsql_protocol_plugin_ptr)->sp_cursor_callback = &execute_sp_cursor;
 		(*pltsql_protocol_plugin_ptr)->pltsql_read_procedure_info = &pltsql_read_procedure_info;
 		(*pltsql_protocol_plugin_ptr)->pltsql_current_lineno = &CurrentLineNumber;
+		(*pltsql_protocol_plugin_ptr)->pltsql_get_error_procedure = &pltsql_get_error_procedure;
 		(*pltsql_protocol_plugin_ptr)->pltsql_read_numeric_typmod = &probin_read_ret_typmod;
 		(*pltsql_protocol_plugin_ptr)->pltsql_get_errdata = &pltsql_get_errdata;
 		(*pltsql_protocol_plugin_ptr)->pltsql_get_database_oid = &get_db_id;
@@ -6385,6 +6386,8 @@ terminate_batch(bool send_error, bool compile_error, int SPI_depth)
 			if (!send_error)
 			{
 				RESUME_INTERRUPTS();
+				/* an error of the batch, not of the procedure that failed */
+				batch_error_procedure = NULL;
 				ereport(ERROR,
 						(errcode(ERRCODE_TRANSACTION_ROLLBACK),
 						 errmsg("Uncommittable transaction is detected at the end of the batch. The transaction is rolled back.")));
@@ -6646,7 +6649,18 @@ pltsql_inline_handler(PG_FUNCTION_ARGS)
 
 	/* A batch starts clean, whatever ended the last one. */
 	if (exec_state_call_stack == NULL)
+	{
 		pltsql_reset_statement_flags();
+		batch_error_procedure = NULL;
+	}
+
+	/*
+	 * FIXME: We leak sp_describe_first_result_set_inprogress if CREATE VIEW
+	 * fails internally when executing sp_describe_first_result_set procedure.
+	 * So we reset sp_describe_first_result_set_inprogress here to work around
+	 * this.
+	 */
+	sp_describe_first_result_set_inprogress = false;
 
 	Assert((nargs > 2 ? nargs - 2 : 0) <= PREPARE_STMT_MAX_ARGS);
 	Assert(exec_state_call_stack != NULL || !AbortCurTransaction);

@@ -108,9 +108,19 @@ begin transaction;
 GO
 exec ErrorHandling2;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure gurka() does not exist)~~
+
+~~START~~
+text
+STATEMENT TERMINATING ERROR
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
 
 declare @err int = @@error; if (@err > 0 and @@trancount > 0) select cast('BATCH ONLY TERMINATING' as text) else if @err > 0 select cast('BATCH TERMINATING\ txn rolledback' as text);
 if @@trancount > 0 rollback transaction;
@@ -119,11 +129,6 @@ drop procedure ErrorHandling2;
 set xact_abort OFF;
 set implicit_transactions OFF;
 GO
-~~START~~
-text
-BATCH TERMINATING\ txn rolledback
-~~END~~
-
 GO
 
 
@@ -156,7 +161,7 @@ begin transaction;
 GO
 exec ErrorHandling2;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure gurka() does not exist)~~
 
@@ -203,9 +208,18 @@ int
 1
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~START~~
+smallint
+0
+~~END~~
 
-~~ERROR (Message: procedure gurka() does not exist)~~
+~~ERROR (Code: 3701)~~
+
+~~ERROR (Message: could not find a procedure named "errorhandling1")~~
+
+~~ERROR (Code: 3701)~~
+
+~~ERROR (Message: could not find a procedure named "errorhandling2")~~
 
 GO
 

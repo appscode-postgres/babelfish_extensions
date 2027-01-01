@@ -32,7 +32,7 @@ GO
 
 INSERT INTO BABEL_2576 VALUES ('abcdef');
 GO
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character(5))~~
 
@@ -96,7 +96,7 @@ GO
 
 INSERT INTO BABEL_2576 VALUES ('abcdef');
 GO
-~~ERROR (Code: 8152)~~
+~~ERROR (Code: 2628)~~
 
 ~~ERROR (Message: value too long for type character varying(5))~~
 

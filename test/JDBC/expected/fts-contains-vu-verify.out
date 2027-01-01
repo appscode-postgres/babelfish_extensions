@@ -1148,7 +1148,7 @@ SELECT *
 FROM fts_contains_vu_cte2
 WHERE CONTAINS(txt, 'resveratrol or (grape and wine)')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "fts_contains_vu_cte2" does not exist)~~
 
@@ -3440,14 +3440,14 @@ one: two
 
 select * from test_special_char_t t where contains(t..name, 'one');
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'where' at line 1 and character position 36)~~
 
 
 select t..name from test_special_char_t t where contains(t.name, 'one');
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'from' at line 1 and character position 15)~~
 
@@ -3475,35 +3475,35 @@ go
 
 select t.name from test_special_char_t t where contains(t,name, 'one');
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'where' at line 1 and character position 41)~~
 
 
 select t.name from test_special_char_t t where contains(.name, 'one');
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'where' at line 1 and character position 41)~~
 
 
 select t.name from test_special_char_t t where contains(t., 'one');
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'where' at line 1 and character position 41)~~
 
 
 select t.name from test_special_char_t t where contains(t.., 'one');
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'where' at line 1 and character position 41)~~
 
 
 select t.name from test_special_char_t t where contains(, 'one');
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'where' at line 1 and character position 41)~~
 
@@ -3532,7 +3532,7 @@ one
 
 select t.name from test_special_char_t t where contains('t.name', '"one two"');
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'where' at line 1 and character position 41)~~
 
@@ -6988,7 +6988,7 @@ SELECT * FROM new_schema_fts.multicol_tb WHERE contains((
         val, 
         chr), '"and no play"')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'WHERE' at line 2 and character position 41)~~
 
@@ -6999,7 +6999,7 @@ SELECT * FROM new_schema_fts.multicol_tb WHERE contains((
         NULL, 
         chr), 'Order_789')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'WHERE' at line 2 and character position 41)~~
 

@@ -54,7 +54,7 @@ int
 -- error code 102
 exec sp_executesql N'', N'@var1'
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near ")")~~
 

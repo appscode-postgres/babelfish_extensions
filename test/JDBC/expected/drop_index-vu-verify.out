@@ -286,13 +286,13 @@ use master
 go
 drop index tempdb.dbo.sometable.someindex
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '.' at line 1 and character position 31)~~
 
 drop index if exists tempdb.dbo.sometable.someindex
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '.' at line 1 and character position 41)~~
 

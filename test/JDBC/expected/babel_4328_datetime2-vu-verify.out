@@ -184,21 +184,21 @@ datetime2
 
 SELECT CAST('3-2024-12' AS DATETIME2)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "3-2024-12")~~
 
 
 SELECT CAST('11-2024-12' AS DATETIME2)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "11-2024-12")~~
 
 
 SELECT CAST('3 -           2024     -        12' AS DATETIME2)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "3 -           2024     -        12")~~
 
@@ -229,21 +229,21 @@ datetime2
 
 SELECT CAST('3.2024.12' AS DATETIME2)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "3.2024.12")~~
 
 
 SELECT CAST('11.2024.12' AS DATETIME2)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "11.2024.12")~~
 
 
 SELECT CAST('3 .           2024     .        12' AS DATETIME2)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "3 .           2024     .        12")~~
 
@@ -274,21 +274,21 @@ datetime2
 
 SELECT CAST('3/2024/12' AS DATETIME2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "3/2024/12")~~
 
 
 SELECT CAST('11/2024/12' AS DATETIME2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "11/2024/12")~~
 
 
 SELECT CAST('3 /           2024     /        12' AS DATETIME2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "3 /           2024     /        12")~~
 
@@ -465,21 +465,21 @@ datetime2
 
 SELECT CAST('12-2024-3' AS DATETIME2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "12-2024-3")~~
 
 
 SELECT CAST('12-2024-11' AS DATETIME2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "12-2024-11")~~
 
 
 SELECT CAST('12     -        2024 -           3' AS DATETIME2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "12     -        2024 -           3")~~
 
@@ -510,21 +510,21 @@ datetime2
 
 SELECT CAST('12.2024.3' AS DATETIME2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "12.2024.3")~~
 
 
 SELECT CAST('12.2024.11' AS DATETIME2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "12.2024.11")~~
 
 
 SELECT CAST('12     .        2024 .           3' AS DATETIME2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "12     .        2024 .           3")~~
 
@@ -555,21 +555,21 @@ datetime2
 
 SELECT CAST('12/2024/3' AS DATETIME2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "12/2024/3")~~
 
 
 SELECT CAST('12/2024/11' AS DATETIME2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "12/2024/11")~~
 
 
 SELECT CAST('12     /        2024 /           3' AS DATETIME2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "12     /        2024 /           3")~~
 
@@ -593,7 +593,7 @@ datetime2
 
 SELECT CAST('24-3-12' AS DATETIME2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "24-3-12")~~
 
@@ -601,7 +601,7 @@ GO
 ~~START~~
 SELECT CAST('2024-3-12' AS DATETIME2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '~' at line 1 and character position 0)~~
 
@@ -640,7 +640,7 @@ datetime2
 
 SELECT CAST('24.3.12' AS DATETIME2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "24.3.12")~~
 
@@ -687,7 +687,7 @@ datetime2
 
 SELECT CAST('24/3/12' AS DATETIME2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "24/3/12")~~
 
@@ -751,28 +751,28 @@ datetime2
 
 SELECT CAST('2022-10-00' AS DATETIME2)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "2022-10-00")~~
 
 
 SELECT CAST('0000-10-01' AS DATETIME2)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "0000-10-01")~~
 
 
 SELECT CAST('2023-00-01' AS DATETIME2)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "2023-00-01")~~
 
 
 SELECT CAST('0000-00-00' AS DATETIME2)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "0000-00-00")~~
 
@@ -828,14 +828,14 @@ datetime2
 -- invalid syntax
 select cast('3#12#2024' as datetime2)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime2: "3#12#2024")~~
 
 
 select cast('3/12.2024' as datetime2)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime2: "3/12.2024")~~
 
@@ -1338,7 +1338,7 @@ go
 
 SELECT CAST('2023-2-29' AS DATETIME2)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "2023-2-29")~~
 
@@ -1484,7 +1484,7 @@ datetime2
 
 select cast('20241329' as datetime2)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "20241329")~~
 
@@ -1499,7 +1499,7 @@ datetime2
 
 select cast('241329' as datetime2)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "241329")~~
 
@@ -1530,7 +1530,7 @@ datetime2
 
 select cast('20241329 03:00:00' as datetime2)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "20241329 03:00:00")~~
 
@@ -1545,7 +1545,7 @@ datetime2
 
 select cast('241329 03:00' as datetime2)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "241329 03:00")~~
 
@@ -1725,28 +1725,28 @@ datetime2
 -- -- out of bound values
 SELECT cast('2022-10-00 23:59:59.990' as datetime2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "2022-10-00 23:59:59.990")~~
 
 
 SELECT cast('0000-10-01 23:59:59.990' as datetime2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "0000-10-01 23:59:59.990")~~
 
 
 SELECT cast('2023-00-01 23:59:59.990' as datetime2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "2023-00-01 23:59:59.990")~~
 
 
 SELECT cast('0000-00-00 23:59:59.990' as datetime2)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "0000-00-00 23:59:59.990")~~
 
@@ -1827,7 +1827,7 @@ GO
 
 SELECT cast('16 apr 2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000' as datetime)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime: "16 apr 2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")~~
 
@@ -1987,7 +1987,7 @@ datetime2
 
 SELECT cast('16 apr 2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000' as datetime2)
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime2: "16 apr 2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")~~
 

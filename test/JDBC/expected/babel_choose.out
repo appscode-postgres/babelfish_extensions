@@ -108,7 +108,7 @@ bit
 -- Error, insufficient arguments
 select choose (1);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near ")")~~
 

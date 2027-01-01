@@ -61,7 +61,7 @@ SELECT COALESCE(NULL, 'I am a string', 1, 2)
 go
 ~~START~~
 int
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "I am a string")~~
 
@@ -463,7 +463,7 @@ select coalesce(a22, a21) from babel_726_t1
 GO
 ~~START~~
 uniqueidentifier
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8169)~~
 
 ~~ERROR (Message: invalid input syntax for type uuid: "asdfgh")~~
 
@@ -556,7 +556,7 @@ select coalesce(a24, a28) from babel_726_t1
 GO
 ~~START~~
 numeric
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type numeric: "asdfg")~~
 
@@ -616,7 +616,7 @@ float
 1.0
 2.01
 1.02
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "abcde")~~
 

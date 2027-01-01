@@ -703,28 +703,28 @@ GO
 -- TEST with QUOTED_IDENTIFIER OFF
 SELECT [location]."HasM" from [GEOSPATIALPOINTGEOM_dt] ORDER BY location.HasM;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '"HasM"' at line 2 and character position 18)~~
 
 
 SELECT [location]."HasZ" from [GEOSPATIALPOINTGEOM_dt] ORDER BY location.HasZ;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '"HasZ"' at line 1 and character position 18)~~
 
 
 SELECT [location]."M" from [GEOSPATIALPOINTGEOM_dt] ORDER BY location.M;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '"M"' at line 1 and character position 18)~~
 
 
 SELECT [location]."Z" from [GEOSPATIALPOINTGEOM_dt] ORDER BY location.Z;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '"Z"' at line 1 and character position 18)~~
 

@@ -792,9 +792,14 @@ nvarchar#!#varchar
 babel_5448_db.babel_5448_s1#!# |-- view in -- babel_5448_db.babel_5448_s2 --| 
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "non_existent_table" does not exist)~~
+
+~~START~~
+nvarchar#!#varchar
+babel_5448_db.dbo#!# |-- view in -- babel_5448_db.babel_5448_s2 --| 
+~~END~~
 
 SELECT '========= END OF TRANSACTION ABORTING ERROR ===================='
 GO
@@ -913,9 +918,14 @@ nvarchar#!#varchar
 babel_5448_db.babel_5448_s1#!# |-- view in -- babel_5448_db.babel_5448_s2 --| 
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "non_existent_table" does not exist)~~
+
+~~START~~
+nvarchar#!#varchar
+babel_5448_db.dbo#!# |-- view in -- babel_5448_db.babel_5448_s2 --| 
+~~END~~
 
 SELECT '========= END OF TRANSACTION ABORTING ERROR ===================='
 GO
@@ -924,6 +934,10 @@ varchar
 ========= END OF TRANSACTION ABORTING ERROR ====================
 ~~END~~
 
+
+-- the missing table ends only the procedure; the transaction stays open
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
 
 BEGIN TRAN
 GO
@@ -1028,9 +1042,14 @@ nvarchar#!#varchar
 master.babel_5448_s1#!# |-- view in -- master.babel_5448_s2 --| 
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "non_existent_table" does not exist)~~
+
+~~START~~
+nvarchar#!#varchar
+babel_5448_db.dbo#!# |-- view in -- babel_5448_db.babel_5448_s2 --| 
+~~END~~
 
 SELECT '========= END OF TRANSACTION ABORTING ERROR ===================='
 GO
@@ -1142,9 +1161,14 @@ nvarchar#!#varchar
 master.babel_5448_s1#!# |-- view in -- master.babel_5448_s2 --| 
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "non_existent_table" does not exist)~~
+
+~~START~~
+nvarchar#!#varchar
+babel_5448_db.dbo#!# |-- view in -- babel_5448_db.babel_5448_s2 --| 
+~~END~~
 
 SELECT '========= END OF TRANSACTION ABORTING ERROR ===================='
 GO
@@ -1153,6 +1177,10 @@ varchar
 ========= END OF TRANSACTION ABORTING ERROR ====================
 ~~END~~
 
+
+-- the missing table ends only the procedure; the transaction stays open
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
 
 BEGIN TRAN
 GO
@@ -1226,7 +1254,7 @@ nvarchar#!#varchar
 babel_5448_db.dbo#!# |-- view in -- babel_5448_db.babel_5448_s2 --| 
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "babel_5448_t" does not exist)~~
 
@@ -1287,7 +1315,7 @@ nvarchar#!#varchar
 babel_5448_db.dbo#!# |-- view in -- babel_5448_db.babel_5448_s2 --| 
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "babel_5448_t" does not exist)~~
 

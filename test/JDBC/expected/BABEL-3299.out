@@ -24,7 +24,7 @@ int
 
 SELECT * FROM ::
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '<EOF>' at line 2 and character position 0)~~
 

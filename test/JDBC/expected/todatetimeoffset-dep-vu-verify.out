@@ -1,6 +1,6 @@
 SELECT * FROM todatetimeoffset_dep_vu_prepare_v1
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -33,7 +33,7 @@ SELECT todatetimeoffset_dep_vu_prepare_f1()
 GO
 ~~START~~
 datetimeoffset
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -42,7 +42,7 @@ SELECT todatetimeoffset_dep_vu_prepare_f2()
 GO
 ~~START~~
 datetimeoffset
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 

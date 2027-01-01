@@ -48,7 +48,7 @@ datetimeoffset
 
 Select switchoffset('200a-0b-22 17:34:56.345', 1)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -140,7 +140,7 @@ GO
 
 Select switchoffset('200a-0b-22 17:34:56.345', '-011:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -211,7 +211,7 @@ datetimeoffset
 --
 Select switchoffset('0001-01-00 00:00:00.00', '-10:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -234,14 +234,14 @@ datetimeoffset
 
 Select switchoffset('9999-12-31 24:59:59.59', 130)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 Select switchoffset('10000-12-31 23:59:59.59', 120)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -300,14 +300,14 @@ datetimeoffset
 
 Select switchoffset('0',120)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 Select switchoffset('0',0x23)
 Go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -351,14 +351,14 @@ datetimeoffset
 
 Select switchoffset('NULL','NULL')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 Select switchoffset('NULL',NULL)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -418,7 +418,7 @@ datetimeoffset
 
 Select switchoffset(CAST('1900-05-0x12 13:59:29.998 -8:00' AS datetime2(2)), 235.67)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime2: "1900-05-0x12 13:59:29.998 -8:00")~~
 
@@ -479,14 +479,14 @@ datetimeoffset
 
 Select switchoffset('NULL','+12:00');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 Select switchoffset('NULL',234);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -509,14 +509,14 @@ datetimeoffset
 
 Select switchoffset('NULL','+12:000');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 Select switchoffset('NULL',1233456777888);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -639,14 +639,14 @@ datetimeoffset
 
 Select switchoffset('0001-1-1 00:00:00.000 +12:00' , '+12:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 Select switchoffset('0001-01-01 00:00:00.000 +12:00' , '+12:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -661,14 +661,14 @@ datetimeoffset
 
 Select switchoffset('10000-01-01 00:00:00.000 +12:00' , '+12:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 Select switchoffset('10000-01-01 00:00:00.123 +2:00','+12:00')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -728,14 +728,14 @@ datetimeoffset
 
 Select switchoffset('0001-1-1 00:00:00.000 +12:00' , 743)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 Select switchoffset('0001-01-01 00:00:00.000 +12:00' , 743)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -750,14 +750,14 @@ datetimeoffset
 
 Select switchoffset('10000-01-01 00:00:00.000 +12:00' , 743)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
 
 Select switchoffset('10000-01-01 00:00:00.123 +2:00', 743)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 

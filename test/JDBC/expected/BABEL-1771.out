@@ -36,7 +36,7 @@ int
 
 SELECT * FROM .fake_schema.t
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "fake_schema.t" does not exist)~~
 
@@ -59,14 +59,14 @@ int
 
 EXEC master..bar
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure dbo.bar() does not exist)~~
 
 
 EXEC ..bar
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure bar() does not exist)~~
 
@@ -97,7 +97,7 @@ int
 
 EXEC .schema.foo
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'schema' at line 1 and character position 6)~~
 

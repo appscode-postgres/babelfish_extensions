@@ -16,7 +16,7 @@ nvarchar
 
 SELECT SYS.SUSER_SNAME(0x0P)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '.' at line 1 and character position 10)~~
 

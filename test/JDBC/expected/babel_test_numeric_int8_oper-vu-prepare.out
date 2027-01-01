@@ -9,7 +9,7 @@ GO
 
 INSERT INTO babel_test_numeric_int8_vu_prepare VALUES (NULL), (-9223372036854775808.00), (9223372036854775807.00);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 

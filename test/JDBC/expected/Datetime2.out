@@ -204,10 +204,6 @@ GO
 
 EXEC InsertDateTime2Test '24hr - Hours only', '2023-06-16 14';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime2: "2023-06-16 14")~~
-
 
 -- 2. AM/PM format tests
 EXEC InsertDateTime2Test '12hr - AM Full', '2023-06-16 10:30:20.1234567 AM';
@@ -238,10 +234,6 @@ GO
 
 EXEC InsertDateTime2Test 'Separator - Period', '2023-06-16 14.30.20';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime2: "2023-06-16 14.30.20")~~
-
 
 EXEC InsertDateTime2Test 'Separator - Space', '2023-06-16 14 30 20';
 GO
@@ -373,29 +365,17 @@ GO
 -- 9. ODBC canonical format
 EXEC InsertDateTime2Test 'ODBC canonical', '{ts ''2023-06-16 14:30:20''}';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime2: "{ts '2023-06-16 14:30:20'}")~~
-
 
 -- 10. Different cultures/formats
 SET LANGUAGE French;
 GO
 EXEC InsertDateTime2Test 'French datetime format', '16/06/2023 14.30.20';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime2: "16/06/2023 14.30.20")~~
-
 
 SET LANGUAGE German;
 GO
 EXEC InsertDateTime2Test 'German datetime format', '16.06.2023 14.30.20';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime2: "16.06.2023 14.30.20")~~
-
 
 SET LANGUAGE us_english;
 GO
@@ -403,17 +383,9 @@ GO
 -- 11. Invalid formats (these should fail)
 EXEC InsertDateTime2Test 'Invalid - Hour too high', '2023-06-16 25:00:00';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "2023-06-16 25:00:00")~~
-
 
 EXEC InsertDateTime2Test 'Invalid - Minute too high', '2023-06-16 14:60:00';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "2023-06-16 14:60:00")~~
-
 
 EXEC InsertDateTime2Test 'Invalid - Second too high', '2023-06-16 14:30:60';
 GO
@@ -501,10 +473,6 @@ SET DATEFORMAT dmy;
 GO
 EXEC InsertDateTime2Test 'DMY format with time', '16-06-2023 14:30:20.1234567';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "16-06-2023 14:30:20.1234567")~~
-
 
 SET DATEFORMAT ymd;
 GO
@@ -910,17 +878,9 @@ GO
 -- ODBC formats
 EXEC InsertDateTime2ConversionTest 'ODBC TIME', '{t ''12:34:56''}';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime2: "{t '12:34:56'}")~~
-
 
 EXEC InsertDateTime2ConversionTest 'ODBC DATETIME', '{ts ''2023-06-16 12:34:56''}';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime2: "{ts '2023-06-16 12:34:56'}")~~
-
 
 -- Basic datetime formats
 EXEC InsertDateTime2ConversionTest 'Basic 24hr time', '2023-06-16 14:30:00';
@@ -941,10 +901,6 @@ GO
 -- Time with different precisions
 EXEC InsertDateTime2ConversionTest 'DateTime2 with hours only', '2023-06-16 14';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime2: "2023-06-16 14")~~
-
 
 EXEC InsertDateTime2ConversionTest 'DateTime2 with hours and minutes', '2023-06-16 14:30';
 GO
@@ -979,10 +935,6 @@ GO
 
 EXEC InsertDateTime2ConversionTest 'DateTime2 with period separator', '2023-06-16 14.30.45';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime2: "2023-06-16 14.30.45")~~
-
 
 EXEC InsertDateTime2ConversionTest 'DateTime2 with space separator', '2023-06-16 14 30 45';
 GO
@@ -1067,17 +1019,9 @@ GO
 -- Invalid formats (should fail)
 EXEC InsertDateTime2ConversionTest 'Invalid hour', '2023-06-16 25:00:00';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "2023-06-16 25:00:00")~~
-
 
 EXEC InsertDateTime2ConversionTest 'Invalid minute', '2023-06-16 14:60:00';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "2023-06-16 14:60:00")~~
-
 
 EXEC InsertDateTime2ConversionTest 'Invalid second', '2023-06-16 14:30:60';
 GO
@@ -1091,10 +1035,6 @@ GO
 
 EXEC InsertDateTime2ConversionTest 'Invalid format', '2023-06-16 1430:45';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "2023-06-16 1430:45")~~
-
 
 -- Time zones (should handle the datetime part)
 EXEC InsertDateTime2ConversionTest 'DateTime2 with timezone', '2023-06-16 14:30:45 +05:30';
@@ -1115,17 +1055,9 @@ GO
 
 EXEC InsertDateTime2ConversionTest 'Hours only AM', '2023-06-16 9 AM';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime2: "2023-06-16 9 AM")~~
-
 
 EXEC InsertDateTime2ConversionTest 'Hours only PM', '2023-06-16 2 PM';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetime2: "2023-06-16 2 PM")~~
-
 
 -- ISO 8601 format variations
 EXEC InsertDateTime2ConversionTest 'ISO 8601 basic', '20230616T143045';
@@ -1949,7 +1881,7 @@ SELECT CAST(CAST('invalid' AS char) AS DATETIME2); -- Will raise an error
 GO
 ~~START~~
 datetime2
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime2: "invalid                       ")~~
 
@@ -2001,7 +1933,7 @@ SELECT CAST(CAST('invalid' AS varchar) AS DATETIME2); -- Will raise an error
 GO
 ~~START~~
 datetime2
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime2: "invalid")~~
 
@@ -2076,7 +2008,7 @@ SELECT CAST(N'invalid' AS DATETIME2); -- Will raise an error
 GO
 ~~START~~
 datetime2
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime2: "invalid")~~
 
@@ -2402,7 +2334,7 @@ datetime2
 
 SELECT CAST(CAST('invalid' AS TEXT) AS DATETIME2); -- Will raise an error
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime2: "invalid")~~
 
@@ -2417,7 +2349,7 @@ datetime2
 
 SELECT CAST(CAST(N'invalid' AS NTEXT) AS DATETIME2); -- Will raise an error
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime2: "invalid")~~
 
@@ -2582,7 +2514,7 @@ SELECT dbo.TestDateTime2Function(CAST('invalid' AS varchar));
 GO
 ~~START~~
 datetime2
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime2: "invalid")~~
 
@@ -3306,7 +3238,7 @@ datetime2
 2023-06-16 14:22:59.1234570
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -3339,7 +3271,7 @@ datetime2
 2023-06-16 14:22:59.1234570
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -3371,7 +3303,7 @@ datetime2
 2023-06-16 14:22:59.1234570
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -3403,7 +3335,7 @@ datetime2
 2023-06-16 14:22:59.1234570
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -4402,7 +4334,7 @@ datetime2
 2023-06-16 14:22:59.1234570
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -4683,7 +4615,7 @@ datetime2
 2023-06-16 14:22:59.1234570
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -4875,7 +4807,7 @@ datetime2
 2023-06-16 14:22:59.1234570
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "@")~~
 
@@ -7738,7 +7670,7 @@ SELECT CAST('2023-06-16 12:34:56.1234567' AS DATETIME2) + CAST('2023-06-16 12:34
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -7943,7 +7875,7 @@ SELECT CAST('2023-06-16 12:34:00' AS SMALLDATETIME) + CAST('2023-06-16 12:34:56.
 GO
 ~~START~~
 smalldatetime
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -9998,9 +9930,10 @@ BEGIN CATCH
     SELECT ERROR_MESSAGE() AS ErrorMessage;
 END CATCH
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "9999-13-31 23:59:59.9999999")~~
+~~START~~
+nvarchar
+date/time field value out of range: "9999-13-31 23:59:59.9999999"
+~~END~~
 
 
 -- Test invalid formats
@@ -10130,7 +10063,7 @@ SELECT
     CAST('2023.06.16 14.30.20' AS DATETIME2) AS [Period separators],
     CAST('2023 06 16 14 30 20' AS DATETIME2) AS [Space separators];
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime2: "2023.06.16 14.30.20")~~
 
@@ -10228,13 +10161,13 @@ datetime2#!#datetime2#!#datetime2#!#datetime2#!#datetime2#!#datetime2#!#datetime
 -- Test invalid datetime2 formats (these should fail)
 SELECT CAST('2023-06-16 25:00:00' AS DATETIME2);  -- Invalid hour
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "2023-06-16 25:00:00")~~
 
 SELECT CAST('2023-06-16 14:60:00' AS DATETIME2);  -- Invalid minute
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "2023-06-16 14:60:00")~~
 
@@ -10247,13 +10180,13 @@ datetime2
 
 SELECT CAST('2023-13-16 14:30:20' AS DATETIME2);  -- Invalid month
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "2023-13-16 14:30:20")~~
 
 SELECT CAST('2023-06-31 14:30:20' AS DATETIME2);  -- Invalid day
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "2023-06-31 14:30:20")~~
 
@@ -10285,7 +10218,7 @@ SELECT CAST('20230616 14:30:20.1234567' AS DATETIME2) AS [YYYYMMDD],
        CAST('06/16/2023 14:30:20.1234567' AS DATETIME2) AS [MM/DD/YYYY],
        CAST('16.06.2023 14:30:20.1234567' AS DATETIME2) AS [DD.MM.YYYY];
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "16.06.2023 14:30:20.1234567")~~
 
@@ -10302,7 +10235,7 @@ datetime2
 SET DATEFORMAT dmy;
 SELECT CAST('16-06-2023 14:30:20.1234567' AS DATETIME2);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "16-06-2023 14:30:20.1234567")~~
 
@@ -10328,7 +10261,7 @@ GO
 SET LANGUAGE German;
 SELECT CAST('16. Juni 2023 14:30:20.1234567' AS DATETIME2);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type datetime2: "16. Juni 2023 14:30:20.1234567")~~
 

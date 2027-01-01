@@ -7,43 +7,43 @@ go
 -- INSERT
 insert into t1 with(invalid_hint) (a) values (1); -- syntax error
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'invalid_hint' at line 3 and character position 20)~~
 
 insert into t1 with() (a) values (1);             -- syntax error
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ')' at line 1 and character position 20)~~
 
 insert into t1 with((nowait)) (a) values (2);      -- syntax error
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '(' at line 1 and character position 20)~~
 
 insert into t1 with('nowait') (a) values (3);      -- syntax error
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ''nowait'' at line 1 and character position 20)~~
 
 insert into t1 with(123nowait) (a) values (4);     -- syntax error
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '123' at line 1 and character position 20)~~
 
 insert into t1 with($nowait) (a) values (5);       -- syntax error
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '$' at line 1 and character position 20)~~
 
 insert into t1 with(nowait.serializable) (a) values (6);  -- syntax error
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '.' at line 1 and character position 26)~~
 
@@ -204,7 +204,7 @@ int#!#int
 
 select * from t1 (tablock, index(i1)) order by id; -- syntax error
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'index' at line 1 and character position 27)~~
 

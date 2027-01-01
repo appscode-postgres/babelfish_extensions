@@ -268,7 +268,7 @@ SELECT c FROM t1;
 GO
 ~~START~~
 money
-~~ERROR (Code: 293)~~
+~~ERROR (Code: 235)~~
 
 ~~ERROR (Message: invalid characters found: cannot cast value "test" to money)~~
 
@@ -537,7 +537,7 @@ SELECT $1.0
 UNION
 SELECT N'xyz';
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type numeric: "unknown")~~
 

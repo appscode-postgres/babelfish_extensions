@@ -24,6 +24,10 @@ BEGIN TRANSACTION
 COMMIT
 GO
 
+-- The missing table ends the batch and leaves the transaction open
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
+
 -- Verify if the transaction rolled back correctly
 SELECT * FROM dbo.TestTable
 GO

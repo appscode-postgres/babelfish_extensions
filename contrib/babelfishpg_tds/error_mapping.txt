@@ -20,6 +20,11 @@
 # Empty line and line starts with hash are treated as comment. 
 #
 
+# A row without keywords is the default for its message.  It must come before
+# the rows with keywords for the same message.
+42601 ERRCODE_SYNTAX_ERROR	"syntax error near %s at line %lu and character position %lu"	SQL_ERROR_102	15
+42601 ERRCODE_SYNTAX_ERROR	"%s at or near \"%s\""	SQL_ERROR_102	15
+42601 ERRCODE_SYNTAX_ERROR	"%s at end of input"	SQL_ERROR_102	15
 0A000 ERRCODE_FEATURE_NOT_SUPPORTED	"mixture of ISO syntax and T-SQL extended syntax"	SQL_ERROR_1049	15
 42601 ERRCODE_SYNTAX_ERROR	"syntax error near %s at line %lu and character position %lu"	SQL_ERROR_1051	16	"VARYING"
 42601 ERRCODE_SYNTAX_ERROR	"syntax error near %s at line %lu and character position %lu"	SQL_ERROR_142	15	"REFERENCES"
@@ -113,7 +118,7 @@ XX000 ERRCODE_INTERNAL_ERROR	"CREATE FUNCTION failed because a column name is no
 22003 ERRCODE_NUMERIC_VALUE_OUT_OF_RANGE	"integer out of range"	SQL_ERROR_8115	16
 42601 ERRCODE_SYNTAX_ERROR	"invalid %s action for foreign key constraint containing generated column"	SQL_ERROR_1715 16 "ON UPDATE"
 42601 ERRCODE_SYNTAX_ERROR	"invalid %s action for foreign key constraint containing generated column"	SQL_ERROR_1765 16 "ON DELETE"
-22003 ERRCODE_NUMERIC_VALUE_OUT_OF_RANGE 	"invalid characters found: cannot cast value \"%s\" to money" SQL_ERROR_293 16
+22003 ERRCODE_NUMERIC_VALUE_OUT_OF_RANGE 	"invalid characters found: cannot cast value \"%s\" to money" SQL_ERROR_235 16
 22023 ERRCODE_INVALID_PARAMETER_VALUE   "invalid cursor fetch type %X"  SQL_ERROR_155	15
 22023 ERRCODE_INVALID_PARAMETER_VALUE	"Invalid format specification: %s"	SQL_ERROR_2787 16
 22023 ERRCODE_INVALID_PARAMETER_VALUE   "invalid nrow value 0 for cursor type %X"       SQL_ERROR_16902 16
@@ -172,8 +177,8 @@ XX000 ERRCODE_INTERNAL_ERROR	"The table-valued parameter \"%s\" must be declared
 42704 ERRCODE_UNDEFINED_OBJECT	"trigger \"%s\" for table \"%s\" does not exist" SQL_ERROR_4920	16
 42710 ERRCODE_DUPLICATE_OBJECT	"type \"%s\" already exists"	SQL_ERROR_219 16
 23503 ERRCODE_FOREIGN_KEY_VIOLATION	"update or delete on table \"%s\" violates foreign key constraint \"%s\" on table \"%s\""	SQL_ERROR_547	16
-22001 ERRCODE_STRING_DATA_RIGHT_TRUNCATION	"value too long for type character(%d)"	SQL_ERROR_8152	16
-22001 ERRCODE_STRING_DATA_RIGHT_TRUNCATION	"value too long for type character varying(%d)"	SQL_ERROR_8152	16
+22001 ERRCODE_STRING_DATA_RIGHT_TRUNCATION	"value too long for type character(%d)"	SQL_ERROR_2628	16
+22001 ERRCODE_STRING_DATA_RIGHT_TRUNCATION	"value too long for type character varying(%d)"	SQL_ERROR_2628	16
 23514 ERRCODE_CHECK_VIOLATION	"value for domain %s violates check constraint \"%s\""	SQL_ERROR_220	16
 42P01 ERRCODE_UNDEFINED_TABLE 	"view \"%s\" does not exist"		SQL_ERROR_3701	16
 42P01 ERRCODE_UNDEFINED_TABLE	"table \"%s\" does not exist"		SQL_ERROR_3701	16
@@ -196,3 +201,50 @@ XX000 ERRCODE_INTERNAL_ERROR	"The table-valued parameter \"%s\" must be declared
 42501 ERRCODE_INSUFFICIENT_PRIVILEGE "You do not have permission to run the RECONFIGURE statement." SQL_ERROR_5812 14
 25001 ERRCODE_ACTIVE_SQL_TRANSACTION "CONFIG statement cannot be used inside a user transaction." SQL_ERROR_574 16
 25001 ERRCODE_ACTIVE_SQL_TRANSACTION "The procedure 'sys.sp_configure' cannot be executed within a transaction." SQL_ERROR_15002 16
+22P02 ERRCODE_INVALID_TEXT_REPRESENTATION	"invalid input syntax for type %s: \"%s\""	SQL_ERROR_245	16	"for type integer: "
+22P02 ERRCODE_INVALID_TEXT_REPRESENTATION	"invalid input syntax for type %s: \"%s\""	SQL_ERROR_245	16	"for type smallint: "
+22P02 ERRCODE_INVALID_TEXT_REPRESENTATION	"invalid input syntax for type %s: \"%s\""	SQL_ERROR_245	16	"for type bit: "
+22P02 ERRCODE_INVALID_TEXT_REPRESENTATION	"invalid input syntax for type %s: \"%s\""	SQL_ERROR_8114	16	"for type numeric: "
+22P02 ERRCODE_INVALID_TEXT_REPRESENTATION	"invalid input syntax for type %s: \"%s\""	SQL_ERROR_8114	16	"for type double precision: "
+22P02 ERRCODE_INVALID_TEXT_REPRESENTATION	"invalid input syntax for type %s: \"%s\""	SQL_ERROR_8114	16	"for type real: "
+22P02 ERRCODE_INVALID_TEXT_REPRESENTATION	"invalid input syntax for type %s: \"%s\""	SQL_ERROR_8114	16	"for type bigint: "
+22P02 ERRCODE_INVALID_TEXT_REPRESENTATION	"invalid input syntax for type %s: \"%s\""	SQL_ERROR_8169	16	"for type uuid: "
+22007 ERRCODE_INVALID_DATETIME_FORMAT	"invalid input syntax for type %s: \"%s\""	SQL_ERROR_241	16	"for type date: "
+22007 ERRCODE_INVALID_DATETIME_FORMAT	"invalid input syntax for type %s: \"%s\""	SQL_ERROR_241	16	"for type time: "
+22007 ERRCODE_INVALID_DATETIME_FORMAT	"invalid input syntax for type %s: \"%s\""	SQL_ERROR_241	16	"for type datetime: "
+22007 ERRCODE_INVALID_DATETIME_FORMAT	"invalid input syntax for type %s: \"%s\""	SQL_ERROR_241	16	"for type datetime2: "
+22007 ERRCODE_INVALID_DATETIME_FORMAT	"invalid input syntax for type %s: \"%s\""	SQL_ERROR_295	16	"for type smalldatetime: "
+22007 ERRCODE_INVALID_DATETIME_FORMAT	"invalid input syntax for type %s: \"%s\""	SQL_ERROR_241	16	"for type datetimeoffset: "
+22007 ERRCODE_INVALID_DATETIME_FORMAT	"invalid input syntax for type %s: \"%s\""	SQL_ERROR_241	16	"for type timestamp: "
+22007 ERRCODE_INVALID_DATETIME_FORMAT	"invalid input syntax for type %s: \"%s\""	SQL_ERROR_241	16	"for type timestamp with time zone: "
+22007 ERRCODE_INVALID_DATETIME_FORMAT	"invalid input syntax for type %s: \"%s\""	SQL_ERROR_241	16	"for type time without time zone: "
+P0001 ERRCODE_RAISE_EXCEPTION	"%s"	SQL_ERROR_241	16	"Conversion failed when converting date and/or time from character string"
+22003 ERRCODE_NUMERIC_VALUE_OUT_OF_RANGE	"value \"%s\" is out of range for type %s"	SQL_ERROR_248	16	"for type integer"
+22003 ERRCODE_NUMERIC_VALUE_OUT_OF_RANGE	"value \"%s\" is out of range for type %s"	SQL_ERROR_244	16	"for type smallint"
+22003 ERRCODE_NUMERIC_VALUE_OUT_OF_RANGE	"value \"%s\" is out of range for type %s"	SQL_ERROR_8115	16	"for type bigint"
+42883 ERRCODE_UNDEFINED_FUNCTION	"procedure %s does not exist"	SQL_ERROR_2812	16
+42P01 ERRCODE_UNDEFINED_TABLE	"relation \"%s\" does not exist"	SQL_ERROR_208	16
+42703 ERRCODE_UNDEFINED_COLUMN	"column \"%s\" does not exist"	SQL_ERROR_207	16
+42703 ERRCODE_UNDEFINED_COLUMN	"column %s.%s does not exist"	SQL_ERROR_207	16
+42703 ERRCODE_UNDEFINED_COLUMN	"column \"%s\" of relation \"%s\" does not exist"	SQL_ERROR_207	16
+54000 ERRCODE_PROGRAM_LIMIT_EXCEEDED	"nested INSERT ... EXECUTE statements are not allowed"	SQL_ERROR_8164	16
+42P01 ERRCODE_UNDEFINED_TABLE	"relation \"%s.%s\" does not exist"	SQL_ERROR_208	16
+40000 ERRCODE_TRANSACTION_ROLLBACK	"Uncommittable transaction is detected at the end of the batch. The transaction is rolled back."	SQL_ERROR_3998	16
+22003 ERRCODE_NUMERIC_VALUE_OUT_OF_RANGE	"numeric field overflow"	SQL_ERROR_8115	16
+2200N ERRCODE_INVALID_XML_CONTENT	"XML parsing: %s"	SQL_ERROR_9400	16
+22008 ERRCODE_DATETIME_VALUE_OUT_OF_RANGE	"date/time field value out of range: \"%s\""	SQL_ERROR_241	16
+42703 ERRCODE_UNDEFINED_COLUMN	"column \"%s\" does not exist"	SQL_ERROR_137	15	"column \"@"
+42883 ERRCODE_UNDEFINED_FUNCTION	"function %s does not exist"	SQL_ERROR_195	15
+42883 ERRCODE_UNDEFINED_FUNCTION	"function %s.%s does not exist"	SQL_ERROR_4121	16
+42601 ERRCODE_SYNTAX_ERROR	"Unclosed quotation mark after the character string '%s'."	SQL_ERROR_105	15
+22008 ERRCODE_DATETIME_VALUE_OUT_OF_RANGE	"The conversion of a varchar data type to a %s data type resulted in an out-of-range value."	SQL_ERROR_242	16
+22008 ERRCODE_DATETIME_VALUE_OUT_OF_RANGE	"data out of range for smalldatetime"	SQL_ERROR_242	16
+22001 ERRCODE_STRING_DATA_RIGHT_TRUNCATION	"String or binary data would be truncated.\nThe statement has been terminated."	SQL_ERROR_2628	16
+22000 ERRCODE_DATA_EXCEPTION	"conversion of INSERT EXEC failed"	SQL_ERROR_8114	16
+22000 ERRCODE_DATA_EXCEPTION	"string of INSERT EXEC too long"	SQL_ERROR_8152	16
+42601 ERRCODE_SYNTAX_ERROR	"INSERT has more expressions than target columns"	SQL_ERROR_213	16
+42601 ERRCODE_SYNTAX_ERROR	"INSERT has more target columns than expressions"	SQL_ERROR_109	15
+42804 ERRCODE_DATATYPE_MISMATCH	"%s"	SQL_ERROR_213	16	"structure of query does not match function result type"
+2D000 ERRCODE_INVALID_TRANSACTION_TERMINATION	"Cannot use the ROLLBACK statement within an INSERT-EXEC statement."	SQL_ERROR_3915	16
+40000 ERRCODE_TRANSACTION_ROLLBACK	"Cannot use the ROLLBACK statement within an INSERT-EXEC statement."	SQL_ERROR_3915	16
+40000 ERRCODE_TRANSACTION_ROLLBACK	"Cannot use the COMMIT statement within an INSERT-EXEC statement unless BEGIN TRANSACTION is used first."	SQL_ERROR_3916	16

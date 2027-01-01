@@ -121,21 +121,21 @@ int#!#int
 -- Invalid default value
 alter table t21 add default 'test' for a;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 245)~~
 
 ~~ERROR (Message: invalid input syntax for type integer: "test")~~
 
 -- Invalid column
 alter table t21 add default 99 for c;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 207)~~
 
 ~~ERROR (Message: column "c" of relation "t21" does not exist)~~
 
 -- Invalid table
 alter table t_invalid add default 99 for a;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "t_invalid" does not exist)~~
 
@@ -228,7 +228,7 @@ GO
 -- should throw error if postgres syntax is used in TSQL dialect
 create table computed_column_error (a int, b numeric generated always as (a/4) stored);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '(' at line 2 and character position 73)~~
 
@@ -236,7 +236,7 @@ GO
 -- should throw error if there is any error in computed column expression
 create table computed_column_error (a nvarchar(10), b  AS non_existant_function(a,1,3) UNIQUE NOT NULL);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 195)~~
 
 ~~ERROR (Message: function non_existant_function(nvarchar, integer, integer) does not exist)~~
 
@@ -264,7 +264,7 @@ GO
 
 select * from computed_column_error;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "computed_column_error" does not exist)~~
 

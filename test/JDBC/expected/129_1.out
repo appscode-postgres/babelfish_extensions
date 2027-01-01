@@ -9,7 +9,7 @@ CREATE INDEX i129 ON t129 (id)
 WITH (FILLFACTOR = 1000)
 GO 
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '<EOF>' at line 4 and character position 0)~~
 
@@ -24,7 +24,7 @@ CREATE INDEX i129 ON t129 (id)
 WITH (FILLFACTOR = 1000)
 GO 
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '<EOF>' at line 4 and character position 0)~~
 
@@ -35,7 +35,7 @@ if (@@trancount > 0) select cast('compile time error' as text) else select cast(
 GO
 ~~START~~
 text
-runtime error
+compile time error
 ~~END~~
 
 
@@ -70,7 +70,7 @@ WITH (FILLFACTOR = 1000)
 GO 
 end
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'end' at line 7 and character position 0)~~
 
@@ -88,7 +88,7 @@ CREATE INDEX i129 ON t129 (id)
 WITH (FILLFACTOR = 1000)
 GO 
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '<EOF>' at line 5 and character position 0)~~
 
@@ -109,7 +109,7 @@ exec error_mapping.ErrorHandling1;
 GO
 ~~ROW COUNT: 1~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure error_mapping.errorhandling1() does not exist)~~
 
@@ -155,7 +155,7 @@ if @@error > 0 select cast('STATEMENT TERMINATING ERROR' as text);
 select @@trancount;
 end
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'if' at line 6 and character position 0)~~
 
@@ -193,7 +193,7 @@ GO
 if @@error > 0 select cast('STATEMENT TERMINATING ERROR' as text);
 end
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'if' at line 7 and character position 0)~~
 
@@ -206,7 +206,7 @@ set implicit_transactions OFF;
 GO
 ~~START~~
 text
-BATCH TERMINATING\ txn rolledback
+BATCH ONLY TERMINATING
 ~~END~~
 
 ~~ERROR (Code: 3701)~~
@@ -236,7 +236,7 @@ GO
 if @@error > 0 select cast('STATEMENT TERMINATING ERROR' as text);
 end
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'if' at line 7 and character position 0)~~
 
@@ -249,7 +249,7 @@ set implicit_transactions OFF;
 GO
 ~~START~~
 text
-BATCH TERMINATING\ txn rolledback
+BATCH ONLY TERMINATING
 ~~END~~
 
 ~~ERROR (Code: 3701)~~
@@ -280,7 +280,7 @@ if @@error > 0 select cast('STATEMENT TERMINATING ERROR' as text);
 select @@trancount;
 end
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'if' at line 6 and character position 0)~~
 
@@ -304,9 +304,14 @@ begin transaction;
 GO
 exec error_mapping.ErrorHandling2;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure error_mapping.errorhandling1() does not exist)~~
+
+~~START~~
+text
+CURRENT BATCH TERMINATING ERROR
+~~END~~
 
 declare @err int = @@error; if (@err > 0 and @@trancount > 0) select cast('BATCH ONLY TERMINATING' as text) else if @err > 0 select cast('BATCH TERMINATING\ txn rolledback' as text);
 if @@trancount > 0 rollback transaction;
@@ -315,11 +320,6 @@ drop procedure error_mapping.ErrorHandling2;
 set xact_abort OFF;
 set implicit_transactions OFF;
 GO
-~~START~~
-text
-BATCH TERMINATING\ txn rolledback
-~~END~~
-
 ~~ERROR (Code: 3701)~~
 
 ~~ERROR (Message: could not find a procedure named "master_error_mapping.errorhandling1")~~
@@ -344,7 +344,7 @@ if @@error > 0 select cast('STATEMENT TERMINATING ERROR' as text);
 select @@trancount;
 end
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'if' at line 6 and character position 0)~~
 
@@ -368,7 +368,7 @@ begin transaction;
 GO
 exec error_mapping.ErrorHandling2;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure error_mapping.errorhandling1() does not exist)~~
 
@@ -418,7 +418,7 @@ drop procedure error_mapping.ErrorHandling2;
 set xact_abort OFF;
 set implicit_transactions OFF;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'end' at line 6 and character position 0)~~
 

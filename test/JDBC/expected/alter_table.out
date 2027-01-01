@@ -2,7 +2,7 @@
 create table trans2(id int identity(1,1) primary key, source int not null , target int not null, amount int );
 insert into TRANS2 (source, amount, a, c ) values (1,1,1)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 207)~~
 
 ~~ERROR (Message: column "a" of relation "trans2" does not exist)~~
 

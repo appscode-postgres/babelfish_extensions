@@ -34,7 +34,7 @@ int
 -- valid error
 select .a from t2724;
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'from' at line 2 and character position 10)~~
 
@@ -42,7 +42,7 @@ go
 -- valid error
 select ..a from t2724;
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'from' at line 2 and character position 11)~~
 
@@ -50,7 +50,7 @@ go
 -- valid error
 select dbo..a from t2724;
 go
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near 'from' at line 2 and character position 14)~~
 

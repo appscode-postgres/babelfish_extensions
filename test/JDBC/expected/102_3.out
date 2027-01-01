@@ -8,7 +8,7 @@ GO
 --Windowing framing cannot have negative FOLLOWING
 SELECT *, SUM(c1) OVER (ORDER BY c1 ROWS BETWEEN 1 PRECEDING AND -3 FOLLOWING) FROM t102__2;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ',' at line 2 and character position 8)~~
 
@@ -17,7 +17,7 @@ GO
 
 DROP TABLE @t102;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '@t102' at line 1 and character position 11)~~
 
@@ -29,7 +29,7 @@ GO
 --Windowing framing cannot have negative FOLLOWING
 SELECT *, SUM(c1) OVER (ORDER BY c1 ROWS BETWEEN 1 PRECEDING AND -3 FOLLOWING) FROM t102__2;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ',' at line 2 and character position 8)~~
 
@@ -38,7 +38,7 @@ if (@@trancount > 0) select cast('Txn is not rolledback' as text) else select ca
 GO
 ~~START~~
 text
-Txn is rolledback
+Txn is not rolledback
 ~~END~~
 
 
@@ -54,7 +54,7 @@ GO
 
 DROP TABLE @t102;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '@t102' at line 1 and character position 11)~~
 
@@ -79,7 +79,7 @@ insert into error_mapping.temp1 values(1)
 SELECT *, SUM(c1) OVER (ORDER BY c1 ROWS BETWEEN 1 PRECEDING AND -3 FOLLOWING) FROM t102__2;
 end
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ',' at line 5 and character position 8)~~
 
@@ -89,7 +89,7 @@ GO
 
 DROP TABLE @t102;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '@t102' at line 1 and character position 11)~~
 
@@ -103,7 +103,7 @@ insert into error_mapping.temp2 values(1)
 --Windowing framing cannot have negative FOLLOWING
 SELECT *, SUM(c1) OVER (ORDER BY c1 ROWS BETWEEN 1 PRECEDING AND -3 FOLLOWING) FROM t102__2;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ',' at line 3 and character position 8)~~
 
@@ -113,7 +113,7 @@ GO
 
 DROP TABLE @t102;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '@t102' at line 1 and character position 11)~~
 
@@ -131,7 +131,7 @@ exec error_mapping.ErrorHandling1;
 GO
 ~~ROW COUNT: 1~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure error_mapping.errorhandling1() does not exist)~~
 
@@ -141,7 +141,7 @@ GO
 
 DROP TABLE @t102;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '@t102' at line 1 and character position 11)~~
 
@@ -183,7 +183,7 @@ if @@error > 0 select cast('STATEMENT TERMINATING ERROR' as text);
 select @@trancount;
 end
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ',' at line 4 and character position 8)~~
 
@@ -208,7 +208,7 @@ GO
 
 DROP TABLE @t102;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '@t102' at line 1 and character position 11)~~
 
@@ -227,7 +227,7 @@ SELECT *, SUM(c1) OVER (ORDER BY c1 ROWS BETWEEN 1 PRECEDING AND -3 FOLLOWING) F
 if @@error > 0 select cast('STATEMENT TERMINATING ERROR' as text);
 end
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ',' at line 5 and character position 8)~~
 
@@ -240,7 +240,7 @@ set implicit_transactions OFF;
 GO
 ~~START~~
 text
-BATCH TERMINATING\ txn rolledback
+BATCH ONLY TERMINATING
 ~~END~~
 
 ~~ERROR (Code: 3701)~~
@@ -254,7 +254,7 @@ GO
 
 DROP TABLE @t102;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '@t102' at line 1 and character position 11)~~
 
@@ -276,7 +276,7 @@ SELECT *, SUM(c1) OVER (ORDER BY c1 ROWS BETWEEN 1 PRECEDING AND -3 FOLLOWING) F
 if @@error > 0 select cast('STATEMENT TERMINATING ERROR' as text);
 end
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ',' at line 5 and character position 8)~~
 
@@ -289,7 +289,7 @@ set implicit_transactions OFF;
 GO
 ~~START~~
 text
-BATCH TERMINATING\ txn rolledback
+BATCH ONLY TERMINATING
 ~~END~~
 
 ~~ERROR (Code: 3701)~~
@@ -303,7 +303,7 @@ GO
 
 DROP TABLE @t102;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '@t102' at line 1 and character position 11)~~
 
@@ -326,7 +326,7 @@ if @@error > 0 select cast('STATEMENT TERMINATING ERROR' as text);
 select @@trancount;
 end
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ',' at line 4 and character position 8)~~
 
@@ -350,9 +350,14 @@ begin transaction;
 GO
 exec error_mapping.ErrorHandling2;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure error_mapping.errorhandling1() does not exist)~~
+
+~~START~~
+text
+CURRENT BATCH TERMINATING ERROR
+~~END~~
 
 declare @err int = @@error; if (@err > 0 and @@trancount > 0) select cast('BATCH ONLY TERMINATING' as text) else if @err > 0 select cast('BATCH TERMINATING\ txn rolledback' as text);
 if @@trancount > 0 rollback transaction;
@@ -361,11 +366,6 @@ drop procedure error_mapping.ErrorHandling2;
 set xact_abort OFF;
 set implicit_transactions OFF;
 GO
-~~START~~
-text
-BATCH TERMINATING\ txn rolledback
-~~END~~
-
 ~~ERROR (Code: 3701)~~
 
 ~~ERROR (Message: could not find a procedure named "master_error_mapping.errorhandling1")~~
@@ -375,7 +375,7 @@ GO
 
 DROP TABLE @t102;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '@t102' at line 1 and character position 11)~~
 
@@ -396,7 +396,7 @@ if @@error > 0 select cast('STATEMENT TERMINATING ERROR' as text);
 select @@trancount;
 end
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ',' at line 4 and character position 8)~~
 
@@ -420,7 +420,7 @@ begin transaction;
 GO
 exec error_mapping.ErrorHandling2;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 2812)~~
 
 ~~ERROR (Message: procedure error_mapping.errorhandling1() does not exist)~~
 
@@ -445,7 +445,7 @@ GO
 
 DROP TABLE @t102;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '@t102' at line 1 and character position 11)~~
 
@@ -476,7 +476,7 @@ drop procedure error_mapping.ErrorHandling2;
 set xact_abort OFF;
 set implicit_transactions OFF;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near ',' at line 4 and character position 8)~~
 
@@ -485,7 +485,7 @@ GO
 
 DROP TABLE @t102;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '@t102' at line 1 and character position 11)~~
 

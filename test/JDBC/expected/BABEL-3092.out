@@ -328,19 +328,19 @@ SET QUOTED_IDENTIFIER ON
 GO
 EXEC('SELECT * FROM t')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "t" does not exist)~~
 
 EXEC("SELECT * FROM t")
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error near '"SELECT * FROM t"' at line 1 and character position 5)~~
 
 EXEC(@v)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 137)~~
 
 ~~ERROR (Message: column "@v" does not exist)~~
 
@@ -348,19 +348,19 @@ SET QUOTED_IDENTIFIER OFF
 GO
 EXEC('SELECT * FROM t')
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "t" does not exist)~~
 
 EXEC("SELECT * FROM t")
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 208)~~
 
 ~~ERROR (Message: relation "t" does not exist)~~
 
 EXEC(@v)
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 137)~~
 
 ~~ERROR (Message: column "@v" does not exist)~~
 

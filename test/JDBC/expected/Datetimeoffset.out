@@ -535,10 +535,6 @@ GO
 -- 11. Invalid formats (these should fail)
 EXEC InsertDateTimeOffsetTest 'Invalid - Hour too high', '2023-06-16 25:00:00 +00:00';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "2023-06-16 25:00:00 +00:00")~~
-
 
 EXEC InsertDateTimeOffsetTest 'Invalid - Too many fractional digits', '2023-06-16 14:30:20.12345678 +00:00';
 GO
@@ -1001,17 +997,9 @@ GO
 -- ODBC format tests
 EXEC InsertDateTimeOffsetTest2 'ODBC DATETIME with offset', '{ts ''2023-06-16 12:34:56.789''} +05:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetimeoffset: "{ts '2023-06-16 12:34:56.789'} +05:30")~~
-
 
 EXEC InsertDateTimeOffsetTest2 'ODBC DATETIME UTC', '{ts ''2023-06-16 12:34:56.789''} +00:00';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: invalid input syntax for type datetimeoffset: "{ts '2023-06-16 12:34:56.789'} +00:00")~~
-
 
 -- ISO 8601 format tests
 EXEC InsertDateTimeOffsetTest2 'ISO 8601 basic', '20230616T123456.789+0530';
@@ -1118,10 +1106,6 @@ SET DATEFORMAT dmy;
 GO
 EXEC InsertDateTimeOffsetTest2 'DMY format with offset', '16-06-2023 14:30:45 +05:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "16-06-2023 14:30:45 +05:30")~~
-
 
 SET DATEFORMAT ymd;
 GO
@@ -1214,10 +1198,6 @@ GO
 
 EXEC InsertDateTimeOffsetTest2 'Invalid date', '2023-13-16 14:30:45 +05:30';
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: date/time field value out of range: "2023-13-16 14:30:45 +05:30")~~
-
 
 -- Special timezone designators
 EXEC InsertDateTimeOffsetTest2 'UTC designator Z', '2023-06-16T14:30:45.123Z';
@@ -1962,7 +1942,7 @@ datetimeoffset
 
 SELECT CAST(CAST('invalid' AS char) AS DATETIMEOFFSET);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type timestamp with time zone: "invalid                       ")~~
 
@@ -2012,7 +1992,7 @@ datetimeoffset
 
 SELECT CAST(CAST('invalid' AS varchar) AS DATETIMEOFFSET);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type timestamp with time zone: "invalid")~~
 
@@ -2092,7 +2072,7 @@ datetimeoffset
 
 SELECT CAST(N'invalid' AS DATETIMEOFFSET);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type timestamp with time zone: "invalid")~~
 
@@ -2418,7 +2398,7 @@ datetimeoffset
 
 SELECT CAST(CAST('invalid' AS TEXT) AS DATETIMEOFFSET);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type timestamp with time zone: "invalid")~~
 
@@ -2433,7 +2413,7 @@ datetimeoffset
 
 SELECT CAST(CAST(N'invalid' AS NTEXT) AS DATETIMEOFFSET);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type timestamp with time zone: "invalid")~~
 
@@ -2544,7 +2524,7 @@ datetimeoffset
 
 SELECT dbo.TestDateTimeOffsetFunction(CAST('invalid' AS char));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type timestamp with time zone: "invalid                       ")~~
 
@@ -2594,7 +2574,7 @@ datetimeoffset
 
 SELECT dbo.TestDateTimeOffsetFunction(CAST('invalid' AS varchar));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: invalid input syntax for type timestamp with time zone: "invalid")~~
 
@@ -3329,7 +3309,7 @@ datetimeoffset
 2023-06-16 14:22:59.0000000 +01:00
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -3361,7 +3341,7 @@ datetimeoffset
 2023-06-16 14:22:59.0000000 +01:00
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -3393,7 +3373,7 @@ datetimeoffset
 2023-06-16 14:22:59.0000000 +01:00
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -3425,7 +3405,7 @@ datetimeoffset
 2023-06-16 14:22:59.0000000 +01:00
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -4673,7 +4653,7 @@ datetimeoffset
 2023-06-16 14:22:59.0000000 +01:00
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -4705,7 +4685,7 @@ datetimeoffset
 2023-06-16 14:22:59.0000000 +01:00
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: Conversion failed when converting date and/or time from character string.)~~
 
@@ -4897,7 +4877,7 @@ datetimeoffset
 2023-06-16 14:22:59.0000000 +01:00
 ~~END~~
 
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 102)~~
 
 ~~ERROR (Message: syntax error at or near "@")~~
 
@@ -8079,7 +8059,7 @@ datetime
 
 SELECT CAST('2023-06-16 12:34:56.1234567 +01:00' AS DATETIMEOFFSET) + CAST('2023-06-16 12:34:00' AS SMALLDATETIME);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -8310,7 +8290,7 @@ datetime
 
 SELECT CAST('2023-06-16 12:34:00' AS SMALLDATETIME) + CAST('2023-06-16 12:34:56.1234567 +01:00' AS DATETIMEOFFSET);
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 242)~~
 
 ~~ERROR (Message: data out of range for smalldatetime)~~
 
@@ -10488,13 +10468,13 @@ datetimeoffset#!#datetimeoffset#!#datetimeoffset#!#datetimeoffset#!#datetimeoffs
 -- Test invalid formats (these should fail)
 SELECT CAST('2023-06-16 25:00:00 +01:00' AS DATETIMEOFFSET);  -- Invalid hour
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "2023-06-16 25:00:00 +01:00")~~
 
 SELECT CAST('2023-06-16 14:60:00 +01:00' AS DATETIMEOFFSET);  -- Invalid minute
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 241)~~
 
 ~~ERROR (Message: date/time field value out of range: "2023-06-16 14:60:00 +01:00")~~
 

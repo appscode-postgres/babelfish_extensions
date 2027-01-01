@@ -169,7 +169,7 @@ float
 
 SELECT SQRT(CAST(99999999999999999999999999999999999999.99 AS NUMERIC(38,2)));
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -492,7 +492,7 @@ GO
 
 SELECT SQRT('ABC');
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "ABC")~~
 
@@ -777,7 +777,7 @@ SELECT SQRT(char_val) FROM BABEL_5672_sqrt_char_table WHERE id = 4;
 GO
 ~~START~~
 float
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "ABC       ")~~
 
@@ -798,7 +798,7 @@ SELECT SQRT(varchar_val) FROM BABEL_5672_sqrt_char_table WHERE id = 4;
 GO
 ~~START~~
 float
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "ABC")~~
 
@@ -819,7 +819,7 @@ SELECT SQRT(nchar_val) FROM BABEL_5672_sqrt_unicode_table WHERE id = 4;
 GO
 ~~START~~
 float
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "ABC       ")~~
 
@@ -840,7 +840,7 @@ SELECT SQRT(nvarchar_val) FROM BABEL_5672_sqrt_unicode_table WHERE id = 4;
 GO
 ~~START~~
 float
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8114)~~
 
 ~~ERROR (Message: invalid input syntax for type double precision: "ABC")~~
 
@@ -896,7 +896,7 @@ float
 
 SELECT * FROM BABEL_5672_sqrt_numeric_overflow2;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -944,13 +944,13 @@ float
 
 SELECT * FROM BABEL_5672_sqrt_decimal_overflow1;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
 SELECT * FROM BABEL_5672_sqrt_decimal_overflow2;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -1413,7 +1413,7 @@ SELECT BABEL_5672_sqrt_test_numeric_overflow();
 GO
 ~~START~~
 float
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -1451,7 +1451,7 @@ SELECT BABEL_5672_sqrt_test_decimal_overflow();
 GO
 ~~START~~
 float
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -1508,7 +1508,7 @@ float
 
 EXEC BABEL_5672_sqrt_test_numeric_overflow_proc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
@@ -1542,7 +1542,7 @@ float
 
 EXEC BABEL_5672_sqrt_test_decimal_overflow_proc;
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 8115)~~
 
 ~~ERROR (Message: numeric field overflow)~~
 
