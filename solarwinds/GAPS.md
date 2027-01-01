@@ -16,6 +16,9 @@ The rest of this file describes the unmodified 6.1 build. This branch adds:
 * what Gitea, Keycloak, nopCommerce and the Bitwarden database need, see the notes below
 * `sys.dm_db_partition_stats`, `sys.allocation_units`, `sp_spaceused`, and row counts that do not
   wait for ANALYZE, see the notes below
+* the views for running work: `dm_exec_requests`, `dm_exec_sql_text`, `dm_exec_input_buffer`, `dm_exec_query_stats`,
+  `dm_exec_procedure_stats`, `dm_exec_trigger_stats`, `dm_exec_cached_plans`, `dm_tran_locks`, `dm_os_waiting_tasks`,
+  `dm_os_tasks`, `dm_tran_*_transactions`, `sp_lock`, `sp_who2`, `DBCC OPENTRAN`, see the notes below
 
 Probes: 174 of 354 passed before, 210 now.
 
@@ -49,6 +52,12 @@ What the unmodified applications needed is fixed in the extensions; what is stil
 | Row counts (`sys.partitions.rows`, `sys.dm_db_partition_stats.row_count`, `sys.sysindexes`, `sp_spaceused`) | Exact for the changes of the own session, also in an open transaction. Changes of other sessions appear after their commit, when the session is idle: at once, or up to 10 seconds late if it had reported other changes less than a second before; uncommitted ones do not appear (SQL Server counts them). The counter of PostgreSQL can stay wrong when several sessions change a table at the same time, or when an ANALYZE runs right after a large change, which is then counted twice. This is detected: a table of up to 32 pages is counted then. A larger one never shows more rows than were inserted, which is exact after loads without deletes, and otherwise is checked against the density of the last ANALYZE and, if they differ by more than 10 %, against 32 pages; the error that remains until the next ANALYZE is normally below 10 %. After a crash or `pg_stat_reset()` the counts of tables up to 32 pages are exact and those of larger ones an estimate (32 pages, or the density of the last ANALYZE) until the next VACUUM or ANALYZE, also an automatic one. A table with rows never shows 0; one of more than 4096 pages in which no row was found shows 1. |
 | Page counts of the same views and `sp_spaceused` | The pages of the PostgreSQL files: used is the main fork, reserved also the free space and visibility maps. Values that do not fit into the row are in the TOAST table and are LOB pages; row overflow is always 0. An index always has at least one page, in SQL Server an empty one has none. The size of a database is the sum of its tables and indexes, without a log. |
 | Rights on `sys.dm_db_partition_stats` | SQL Server requires VIEW DATABASE STATE, which cannot be granted here. Each user sees the tables on which they have a right. Temporary tables are not in the views. |
+| Session ids in `sys.dm_exec_*`, `sys.dm_tran_*`, `sysprocesses`, `sp_who2`, `sp_lock` | The process id of the PostgreSQL backend, as `@@SPID` always was here, and therefore `int` where SQL Server has `smallint`. |
+| `sys.dm_exec_sql_text`, statement offsets | The text is the one the client sent. Of a text above 1 MB only the beginning is kept. When `babelfishpg_tds.sql_text_memory` (8 MB) is full, the text used longest ago goes, and the rows of `dm_exec_query_stats` that need it are no longer shown. Two bytes per character, also for the characters where SQL Server counts four, so that `SUBSTRING` of this server finds the statement. |
+| `sys.dm_exec_query_stats` and the views like it | Counted by the T-SQL side for each statement, batch, procedure and trigger. At most `babelfishpg_tds.query_stats_max` entries (10000; 0 switches it off); the least used go first. `query_plan` is NULL: there is no showplan. Plan counts, memory grants, threads and CLR time are constants. |
+| `sys.dm_tran_locks` | A lock on a row is shown only while another session waits for it: PostgreSQL keeps row locks in the row. A reader has Sch-S on the table and no S locks, as with READ_COMMITTED_SNAPSHOT. |
+| `sys.dm_tran_*_transactions` | Log bytes and records are 0, LSNs NULL. |
+| Rights on all of these views | SQL Server requires VIEW SERVER STATE, which cannot be granted here. A sysadmin sees all; any other login sees its own sessions' rows, and none of the query statistics. |
 | `sys.databases.is_broker_enabled` | 0; SQL Server reports 1 for a new database, but there is no Service Broker. |
 | `sys.databases.physical_database_name`, `sys.stats` | physical_database_name is NULL. sys.stats lists only index statistics (no auto or user created statistics). |
 

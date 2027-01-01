@@ -51,7 +51,7 @@ FG
 SELECT * FROM babel_4529_sysprocesses
 GO
 ~~START~~
-int#!#smallint#!#int#!#binary#!#bigint#!#nchar#!#nchar#!#int#!#int#!#int#!#bigint#!#int#!#datetime#!#datetime#!#smallint#!#smallint#!#nchar#!#binary#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#binary#!#binary#!#int#!#int#!#int#!#varbinary
+int#!#smallint#!#int#!#binary#!#bigint#!#nchar#!#nchar#!#smallint#!#int#!#int#!#bigint#!#int#!#datetime#!#datetime#!#smallint#!#smallint#!#nchar#!#binary#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#nchar#!#binary#!#binary#!#int#!#int#!#int#!#varbinary
 ~~END~~
 
 
