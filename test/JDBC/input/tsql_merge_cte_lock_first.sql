@@ -89,6 +89,13 @@ SELECT id, v, grp FROM lf_same ORDER BY id
 GO
 DROP TABLE lf_same
 GO
+-- not supported: UPDATE of a CTE as the nested statement
+CREATE TABLE lf_n (id int, v int)
+GO
+WITH c AS (SELECT id, v FROM lf_n) INSERT INTO lf_log (act, id, v) SELECT 'u', x.id, x.v FROM (UPDATE c SET v = v + 1 OUTPUT inserted.id, inserted.v) AS x(id, v)
+GO
+DROP TABLE lf_n
+GO
 DROP PROCEDURE lf_p
 DROP TABLE lf_log
 DROP TABLE lf_t
