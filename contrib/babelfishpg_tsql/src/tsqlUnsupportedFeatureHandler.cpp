@@ -1461,15 +1461,10 @@ antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitSet_statement(TSqlParser::
 
 antlrcpp::Any TsqlUnsupportedFeatureHandlerImpl::visitCursor_statement(TSqlParser::Cursor_statementContext *ctx)
 {
-	if (ctx->GLOBAL())
-		handle(INSTR_UNSUPPORTED_TSQL_GLOBAL_CURSOR, "GLOBAL CURSOR", getLineAndPos(ctx->GLOBAL()));
-
 	if (ctx->declare_cursor())
 	{
 		for (auto option : ctx->declare_cursor()->declare_cursor_options())
 		{
-			if (option->GLOBAL())
-				handle(INSTR_UNSUPPORTED_TSQL_GLOBAL_CURSOR, "GLOBAL CURSOR", getLineAndPos(option->GLOBAL()));
 			if (option->KEYSET())
 				handle(INSTR_UNSUPPORTED_TSQL_KEYSET_CURSOR, "KEYSET CURSOR", getLineAndPos(option->KEYSET()));
 			if (option->DYNAMIC())

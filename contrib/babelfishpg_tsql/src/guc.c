@@ -101,7 +101,6 @@ static bool check_arithignore(bool *newval, void **extra, GucSource source);
 static bool check_arithabort(bool *newval, void **extra, GucSource source);
 static bool check_babelfish_dump_restore_min_oid(char **newval, void **extra, GucSource source);
 static bool check_numeric_roundabort(bool *newval, void **extra, GucSource source);
-static bool check_cursor_close_on_commit(bool *newval, void **extra, GucSource source);
 static bool check_language(char **newval, void **extra, GucSource source);
 static bool check_noexec(bool *newval, void **extra, GucSource source);
 static bool check_showplan_all(bool *newval, void **extra, GucSource source);
@@ -270,23 +269,6 @@ check_numeric_roundabort(bool *newval, void **extra, GucSource source)
 		ereport(ERROR,
 				(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
 				 errmsg("ON setting is not allowed for option NUMERIC_ROUNDABORT. please use babelfishpg_tsql.escape_hatch_session_settings to ignore")));
-	}
-	else if (escape_hatch_session_settings == EH_IGNORE)
-	{
-		*newval = false;		/* overwrite to a default value */
-	}
-	return true;
-}
-
-static bool
-check_cursor_close_on_commit(bool *newval, void **extra, GucSource source)
-{
-	if (*newval == true && escape_hatch_session_settings != EH_IGNORE)
-	{
-		TSQLInstrumentation(INSTR_UNSUPPORTED_TSQL_OPTION_CURSOR_CLOSE_ON_COMMIT);
-		ereport(ERROR,
-				(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
-				 errmsg("ON setting is not allowed for option CURSOR_CLOSE_ON_COMMIT. please use babelfishpg_tsql.escape_hatch_session_settings to ignore")));
 	}
 	else if (escape_hatch_session_settings == EH_IGNORE)
 	{
@@ -912,7 +894,7 @@ define_custom_variables(void)
 							 false,
 							 PGC_USERSET,
 							 GUC_NOT_IN_SAMPLE | GUC_DISALLOW_IN_FILE | GUC_DISALLOW_IN_AUTO_FILE,
-							 check_cursor_close_on_commit, NULL, NULL);
+							 NULL, NULL, NULL);
 
 	DefineCustomBoolVariable("babelfishpg_tsql.disable_batch_auto_commit",
 							 gettext_noop("disable auto commit inside procedures"),

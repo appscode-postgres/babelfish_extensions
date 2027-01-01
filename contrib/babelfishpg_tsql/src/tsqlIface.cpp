@@ -178,6 +178,8 @@ static void post_process_declare_table_statement(PLtsql_stmt_decl_table *stmt, T
 static bool check_freetext_predicate(TSqlParser::Search_conditionContext *ctx, List **column_name);
 static PLtsql_var *lookup_cursor_variable(const char *varname);
 static PLtsql_var *build_cursor_variable(const char *curname, int lineno);
+static PLtsql_var *lookup_cursor_by_name(const std::string &name, int lineno);
+static PLtsql_var *lookup_cursor(TSqlParser::Cursor_nameContext *ctx, int lineno, bool declare);
 static int read_extended_cursor_option(TSqlParser::Declare_cursor_optionsContext *ctx, int current_cursor_option);
 static PLtsql_stmt *makeDeclTableStmt(PLtsql_variable *var, PLtsql_type *type, int lineno);
 static void *makeReturnQueryStmt(TSqlParser::Select_statement_standaloneContext *ctx, bool itvf);
@@ -6083,6 +6085,20 @@ makeSetStatement(TSqlParser::Set_statementContext *ctx, tsqlBuilder &builder)
 		char *target = pstrdup(targetText.c_str());
 		pltsql_parse_word(target, target, &wdatum, &word);
 		PLtsql_stmt_assign *result =  (PLtsql_stmt_assign *) makeInitializer(dno, getLineNo(ctx), expr);	
+
+		/* SET @v = cursor: which one that is, and if there is one, is known at run time */
+		PLtsql_datum *target_datum = pltsql_Datums[dno];
+		if (target_datum->dtype == PLTSQL_DTYPE_VAR &&
+			is_cursor_datatype(((PLtsql_var *) target_datum)->datatype->typoid) &&
+			!ctx->assignment_operator())
+		{
+			auto *name = dynamic_cast<TSqlParser::Full_col_name_exprContext *>(expr);
+			if (name && name->full_column_name()->DOT().empty() && name->full_column_name()->column_name)
+			{
+				result->is_cursor = true;
+				result->cursor_dno = lookup_cursor_by_name(stripQuoteFromId(name->full_column_name()->column_name), getLineNo(ctx))->dno;
+			}
+		}
 		
 		int posStart = expr->getStart()->getStartIndex();
 		int posEnd   = expr->getStop()->getStopIndex() ;
@@ -6159,7 +6175,11 @@ makeSetStatement(TSqlParser::Set_statementContext *ctx, tsqlBuilder &builder)
 
 		int cursor_option = 0;
 		for (auto pctx : ctx->declare_cursor_options())
+		{
+			if (pctx->GLOBAL())
+				throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "Incorrect syntax near 'GLOBAL'.", getLineAndPos(pctx->GLOBAL()));
 			cursor_option = read_extended_cursor_option(pctx, cursor_option);
+		}
 
 		TSqlParser::Select_statement_standaloneContext *sctx = ctx->select_statement_standalone();
 		Assert(sctx);
@@ -6183,6 +6203,8 @@ makeSetStatement(TSqlParser::Set_statementContext *ctx, tsqlBuilder &builder)
 		new_curvar_expr->ns = pltsql_ns_top();
 
 		result->expr = new_curvar_expr;
+		result->is_cursor = true;
+		result->cursor_dno = curvar->dno;
 
 		return (PLtsql_stmt *) result;
 	}
@@ -6556,29 +6578,20 @@ PLtsql_stmt *
 makeDeclareCursorStatement(TSqlParser::Declare_cursorContext *ctx)
 {
 	Assert(ctx->cursor_name());
-	std::string cursor_name = ::getFullText(ctx->cursor_name());
-
-	PLtsql_var *curvar = nullptr;
-	PLtsql_nsitem *nse = pltsql_ns_lookup(pltsql_ns_top(), false, cursor_name.c_str(), nullptr, nullptr, nullptr);
-	if (nse)
-	{
-		// Unlike other variable, cursor variable can be declared multiple times in a batch.
-		// In compilation time, we should make them refer to the same variable so that in runtime, duplicate declaration will be judged to whether valid or not.
-		curvar = (PLtsql_var *) pltsql_Datums[nse->itemno];
-	}
-	else
-	{
-		curvar = build_cursor_variable(cursor_name.c_str(), getLineNo(ctx));
-	}
+	/* Duplicate declarations use the same variable, and the executor finds them */
+	PLtsql_var *curvar = lookup_cursor(ctx->cursor_name(), getLineNo(ctx), true);
 
 	int cursor_option = 0;
 	for (auto pctx : ctx->declare_cursor_options())
 			cursor_option = read_extended_cursor_option(pctx, cursor_option);
 
+	if (ctx->INSENSITIVE())
+		cursor_option |= TSQL_CURSOR_OPT_STATIC;
+
 	/* ANSI grammar */
 	if (ctx->SCROLL())
 	{
-		if (cursor_option != 0)
+		if (!ctx->declare_cursor_options().empty())
 			throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "mixture of ISO syntax and T-SQL extended syntax", getLineAndPos(ctx->SCROLL()));
 		else
 			cursor_option |= CURSOR_OPT_SCROLL;
@@ -6626,17 +6639,14 @@ makeOpenCursorStatement(TSqlParser::Cursor_statementContext *ctx)
 {
 	Assert(ctx->OPEN());
 
-	if (ctx->GLOBAL())
-		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "GLOBAL CURSOR is not supported yet", getLineAndPos(ctx->GLOBAL()));
-
 	PLtsql_stmt_open *result = (PLtsql_stmt_open *) palloc0(sizeof(PLtsql_stmt_open));
 	result->cmd_type = PLTSQL_STMT_OPEN;
 	result->lineno = getLineNo(ctx);
 	result->curvar = -1;
 	result->cursor_options = CURSOR_OPT_FAST_PLAN;
 
-	auto targetText = ::getFullText(ctx->cursor_name());
-	result->curvar = lookup_cursor_variable(targetText.c_str())->dno;
+	result->curvar = lookup_cursor(ctx->cursor_name(), getLineNo(ctx), false)->dno;
+	result->global = ctx->GLOBAL() != nullptr;
 
 	return (PLtsql_stmt *) result;
 }
@@ -6656,8 +6666,8 @@ makeFetchCursorStatement(TSqlParser::Fetch_cursorContext *ctx)
 	result->returns_multiple_rows = false;
 
 	/* cursor_name */
-	auto targetText = ::getFullText(ctx->cursor_name());
-	result->curvar = lookup_cursor_variable(targetText.c_str())->dno;
+	result->curvar = lookup_cursor(ctx->cursor_name(), getLineNo(ctx), false)->dno;
+	result->global = ctx->GLOBAL() != nullptr;
 
 	/* FETCH CURSOR without destination should be blocked inside a function. */
 
@@ -6706,7 +6716,7 @@ makeFetchCursorStatement(TSqlParser::Fetch_cursorContext *ctx)
 
 	for (size_t i=0; i<localIDs.size(); ++i)
 	{
-		targetText = getFullText(localIDs[i]);
+		std::string targetText = getFullText(localIDs[i]);
 		const char *nameLookup = downcase_truncate_identifier(targetText.c_str(), targetText.length(), true);
 		PLtsql_nsitem *nse = pltsql_ns_lookup(pltsql_ns_top(), false, nameLookup, nullptr, nullptr, nullptr);
 		if (nse)
@@ -6741,16 +6751,13 @@ makeCloseCursorStatement(TSqlParser::Cursor_statementContext *ctx)
 {
 	Assert(ctx->CLOSE());
 
-	if (ctx->GLOBAL())
-		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "GLOBAL CURSOR is not supported yet", getLineAndPos(ctx->GLOBAL()));
-
 	PLtsql_stmt_close *result = (PLtsql_stmt_close *) palloc0(sizeof(PLtsql_stmt_close));
 	result->cmd_type = PLTSQL_STMT_CLOSE;
 	result->lineno = getLineNo(ctx);
 	result->curvar = -1;
 
-	auto targetText = ::getFullText(ctx->cursor_name());
-	result->curvar = lookup_cursor_variable(targetText.c_str())->dno;
+	result->curvar = lookup_cursor(ctx->cursor_name(), getLineNo(ctx), false)->dno;
+	result->global = ctx->GLOBAL() != nullptr;
 
 	return (PLtsql_stmt *) result;
 }
@@ -6758,16 +6765,13 @@ makeCloseCursorStatement(TSqlParser::Cursor_statementContext *ctx)
 PLtsql_stmt *
 makeDeallocateCursorStatement(TSqlParser::Cursor_statementContext *ctx)
 {
-	if (ctx->GLOBAL())
-		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "GLOBAL CURSOR is not supported yet", getLineAndPos(ctx->GLOBAL()));
-
 	PLtsql_stmt_deallocate *result = (PLtsql_stmt_deallocate *) palloc0(sizeof(PLtsql_stmt_deallocate));
 	result->cmd_type = PLTSQL_STMT_DEALLOCATE;
 	result->lineno = getLineNo(ctx);;
 	result->curvar = -1;
 
-	auto targetText = ::getFullText(ctx->cursor_name());
-	result->curvar = lookup_cursor_variable(targetText.c_str())->dno;
+	result->curvar = lookup_cursor(ctx->cursor_name(), getLineNo(ctx), false)->dno;
+	result->global = ctx->GLOBAL() != nullptr;
 
 	return (PLtsql_stmt *) result;
 }
@@ -10634,6 +10638,41 @@ lookup_cursor_variable(const char *varname)
 	return var;
 }
 
+/*
+ * The variable for the name of a cursor in this procedure.  The cursor can be
+ * one that is declared elsewhere, so there does not have to be a DECLARE: the
+ * executor looks for the cursor.  The variable is for a LOCAL one.
+ */
+static PLtsql_var *
+lookup_cursor_by_name(const std::string &name, int lineno)
+{
+	PLtsql_nsitem *nse = pltsql_ns_lookup(pltsql_ns_top(), false, name.c_str(), nullptr, nullptr, nullptr);
+
+	if (nse && nse->itemtype == PLTSQL_NSTYPE_VAR)
+	{
+		PLtsql_var *var = (PLtsql_var *) pltsql_Datums[nse->itemno];
+		if (var->dtype == PLTSQL_DTYPE_VAR && is_cursor_datatype(var->datatype->typoid))
+			return var;
+	}
+
+	PLtsql_var *curvar = build_cursor_variable(name.c_str(), lineno);
+	curvar->isconst = true;
+	curvar->cursor_explicit_argrow = -1;
+	return curvar;
+}
+
+static PLtsql_var *
+lookup_cursor(TSqlParser::Cursor_nameContext *ctx, int lineno, bool declare)
+{
+	if (ctx->id())
+		return lookup_cursor_by_name(stripQuoteFromId(ctx->id()), lineno);
+
+	std::string name = ::getFullText(ctx);
+	if (declare && !pltsql_ns_lookup(pltsql_ns_top(), false, name.c_str(), nullptr, nullptr, nullptr))
+		return build_cursor_variable(name.c_str(), lineno);
+	return lookup_cursor_variable(name.c_str());
+}
+
 static PLtsql_var *
 build_cursor_variable(const char *curname, int lineno)
 {
@@ -10671,9 +10710,13 @@ static int
 read_extended_cursor_option(TSqlParser::Declare_cursor_optionsContext *ctx, int option)
 {
 	if (ctx->GLOBAL())
-		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "GLOBAL CURSOR is not supported yet", getLineAndPos(ctx->GLOBAL()));
+		option |= TSQL_CURSOR_OPT_GLOBAL;
 	if (ctx->LOCAL())
 		option |= TSQL_CURSOR_OPT_LOCAL;
+	/* in a function there are only LOCAL cursors */
+	if ((option & TSQL_CURSOR_OPT_GLOBAL) != 0 &&
+		((option & TSQL_CURSOR_OPT_LOCAL) != 0 || is_compiling_create_function()))
+		throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "Conflicting cursor options LOCAL and GLOBAL.", getLineAndPos(ctx));
 
 	if (ctx->FORWARD_ONLY())
 	{

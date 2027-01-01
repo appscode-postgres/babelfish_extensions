@@ -659,6 +659,8 @@ typedef struct PLtsql_stmt_assign
 	int			lineno;
 	int			varno;
 	PLtsql_expr *expr;
+	bool		is_cursor;		/* SET @v = CURSOR FOR ..., SET @v = cursor */
+	int			cursor_dno;		/* the variable of that cursor */
 } PLtsql_stmt_assign;
 
 /*
@@ -902,6 +904,7 @@ typedef struct PLtsql_stmt_open
 	PLtsql_expr *query;
 	PLtsql_expr *dynquery;
 	List	   *params;			/* USING expressions */
+	bool		global;			/* OPEN GLOBAL */
 } PLtsql_stmt_open;
 
 /*
@@ -918,6 +921,7 @@ typedef struct PLtsql_stmt_fetch
 	PLtsql_expr *expr;			/* count, if expression */
 	bool		is_move;		/* is this a fetch or move? */
 	bool		returns_multiple_rows;	/* can return more than one row? */
+	bool		global;			/* FETCH ... FROM GLOBAL */
 } PLtsql_stmt_fetch;
 
 /*
@@ -928,6 +932,7 @@ typedef struct PLtsql_stmt_close
 	PLtsql_stmt_type cmd_type;
 	int			lineno;
 	int			curvar;
+	bool		global;			/* CLOSE GLOBAL */
 } PLtsql_stmt_close;
 
 /*
@@ -1617,6 +1622,9 @@ typedef struct PLtsql_execstate
 
 	/* INSERT to run around the sp_executesql call being made */
 	PLtsql_stmt_execsql *pending_insert;
+
+	uint64		cursor_owner;	/* identifies it in cursor.c */
+	int			callers_fetch_status;	/* @@FETCH_STATUS before the call */
 
 	List	   *explain_infos;
 	instr_time	planning_start;

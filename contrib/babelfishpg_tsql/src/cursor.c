@@ -2,10 +2,12 @@
 
 #include "access/printtup.h"
 #include "catalog/namespace.h"
+#include "catalog/pg_proc.h"
 #include "catalog/pg_type.h"
 #include "executor/spi.h"
 #include "libpq/libpq-be.h"
 #include "miscadmin.h"
+#include "nodes/nodeFuncs.h"
 #include "parser/parse_expr.h"
 #include "utils/builtins.h"
 #include "utils/lsyscache.h"
@@ -20,6 +22,8 @@
 extern PLtsql_execstate *get_current_tsql_estate(void);
 extern void assign_text_var(PLtsql_execstate *estate, PLtsql_var *var, const char *str);
 
+#define get_eval_mcontext(estate) ((estate)->eval_econtext->ecxt_per_tuple_memory)
+
 /* cursor handle */
 const uint32 CURSOR_HANDLE_INVALID = 0xABCDEF0; /* magic number used in T-SQL */
 static uint32 current_cursor_handle;
@@ -30,12 +34,6 @@ const uint32 CURSOR_PREPARED_HANDLE_INVALID = 0xFFFFFFFF;
 static int	current_cursor_prepared_handle;
 uint32		get_next_cursor_prepared_handle(void);
 
-/* functions called in pl_exec */
-bool		pltsql_declare_cursor(PLtsql_execstate *estate, PLtsql_var *var, PLtsql_expr *explicit_expr, int cursor_options);
-void		pltsql_init_anonymous_cursors(PLtsql_execstate *estate);
-void		pltsql_cleanup_local_cursors(PLtsql_execstate *estate);
-
-char	   *pltsql_demangle_curname(char *curname);
 
 /* sp_cursor parameter handling */
 static lookup_param_hook_type prev_lookup_param_hook;
@@ -48,6 +46,48 @@ void		enable_sp_cursor_find_param_hook(void);
 void		disable_sp_cursor_find_param_hook(void);
 void		add_sp_cursor_param(char *name, int32 typmod);
 void		reset_sp_cursor_params(void);
+
+/* A variable that the query of a cursor uses */
+typedef struct CursorParam
+{
+	char	   *name;
+	int			paramid;
+	Oid			type;
+	int32		typmod;
+	Oid			collation;
+} CursorParam;
+
+/*
+ * What a cursor of the language needs to live on its own.  The variable that
+ * belongs to its name is gone when the procedure that declared it has returned,
+ * and a GLOBAL cursor, or one that a cursor variable refers to, can still be
+ * opened after that.
+ */
+typedef struct CursorDef
+{
+	MemoryContext cxt;			/* holds all of this */
+	char	   *refname;		/* the name in the DECLARE, or the variable */
+	bool		global;			/* can be found by its name everywhere */
+	bool		local;			/* can be found by its name in its procedure */
+	char	   *query;
+	RawParseMode parse_mode;
+	char	   *search_path;	/* to look up the tables of the query with */
+	ParamListInfo params;		/* the variables have the values they had at
+								 * the DECLARE, as in SQL Server */
+	int			nvars;
+	CursorParam *vars;
+	int			ncolumns;
+	List	   *temp_rels;		/* temporary tables and table variables */
+	bool		check_temp_rels;	/* some of them may be gone */
+	bool		reads_inserted; /* or deleted, gone when the trigger ends */
+	SPIPlanPtr	plan;			/* made when it is opened by another procedure
+								 * than the one that declared it */
+	uint64		declared_by;	/* its expression can be used by this one */
+	uint64		opened_by;		/* the portal uses the query environment of
+								 * this one */
+	uint64		owner;			/* if this one fails the cursor goes with it */
+	bool		in_transaction; /* opened in the current transaction */
+} CursorDef;
 
 /* cursor information hashtab */
 typedef struct cursorhashent
@@ -64,6 +104,7 @@ typedef struct cursorhashent
 	TupleDesc	tupdesc;
 	Tuplestorestate *fetch_buffer;
 	char	   *textptr_only_bitmap;
+	CursorDef  *def;			/* NULL for an api cursor */
 } CursorHashEnt;
 
 static HTAB *CursorHashTable = NULL;
@@ -80,6 +121,10 @@ static HTAB *CursorPreparedHandleHashTable = NULL;
 
 static MemoryContext CursorHashtabContext = NULL;
 
+/* the cursors that are not api cursors, the newest last */
+static List *language_cursors = NIL;
+static uint64 cursor_serial = 0;
+
 /* cursor hashtab operations */
 void		pltsql_create_cursor_htab(void);
 CursorHashEnt *pltsql_insert_cursor_entry(char *curname, PLtsql_expr *explicit_expr, int cursor_options, int *cursor_handle);
@@ -89,7 +134,6 @@ void		pltsql_update_cursor_fetch_status(char *curname, int fetch_status);
 void		pltsql_update_cursor_row_count(char *curname, int64 row_count);
 void		pltsql_update_cursor_last_operation(char *curname, int last_operation);
 
-static const char *LOCAL_CURSOR_INFIX = "##sys_gen##";
 
 bool		is_cursor_datatype(Oid oid);
 static Oid	tsql_cursor_oid = InvalidOid;
@@ -99,6 +143,8 @@ static Oid	lookup_tsql_cursor_oid(void);
 static char last_opened_cursor[NAMEDATALEN + 1];
 
 /* implementation function shared between cursor functions and procedures */
+static CursorHashEnt *find_global_cursor(const char *name);
+static void destroy_cursor(CursorHashEnt *hentry);
 static int	cursor_status_impl(PLtsql_var *var);
 static int	cursor_status_impl2(const char *curname);
 static int	cursor_rows_impl(const char *curname);
@@ -188,174 +234,744 @@ lookup_tsql_cursor_oid()
 	return typoid;
 }
 
-bool
+/*
+ * The cursors of the language.
+ *
+ * DECLARE and SET @v = CURSOR make an entry in the hash table.  Its key is a
+ * generated name, which is also the name of the portal when the cursor is open
+ * and the value of the variables that refer to it.  Three things can refer to
+ * an entry, and when the last of them is gone so is the cursor:
+ *
+ *	- the name of a LOCAL cursor: the variable (isconst) that the compiler makes
+ *	  for each cursor name in a procedure, until DEALLOCATE or the end of the
+ *	  procedure,
+ *	- the name of a GLOBAL cursor (def->global), until DEALLOCATE, the end of
+ *	  the connection, or an error that ends the procedure that declared it or
+ *	  one of its callers,
+ *	- cursor variables.  These are not counted, there are too many ways to set
+ *	  a variable.  They are looked for in the procedures being run.
+ */
+
+/* The portal of an open cursor */
+Portal
+pltsql_find_cursor_portal(const char *curname)
+{
+	Portal		portal = SPI_cursor_find(curname);
+
+	/* After an error while it was fetching a row it is of no use any more */
+	if (portal && portal->status == PORTAL_FAILED)
+	{
+		if (portal->portalPinned)
+			UnpinPortal(portal);
+		portal->autoHeld = false;
+		SPI_cursor_close(portal);
+		return NULL;
+	}
+	return portal;
+}
+
+/*
+ * Before the transaction is rolled back because of an error: the open cursors
+ * stay.  If the error came from one of them, that one does not.
+ */
+void
+pltsql_hold_cursors_after_error(void)
+{
+	HASH_SEQ_STATUS hash_seq;
+	CursorHashEnt *hentry;
+
+	hash_seq_init(&hash_seq, CursorHashTable);
+	while ((hentry = hash_seq_search(&hash_seq)) != NULL)
+	{
+		Portal		portal = SPI_cursor_find(hentry->curname);
+
+		if (portal && portal->portalPinned && !portal->autoHeld && portal->status != PORTAL_READY)
+			UnpinPortal(portal);
+	}
+	HoldPinnedPortals();
+}
+
+/* Find the entry of a cursor.  NULL for a portal made by something else */
+static CursorHashEnt *
+find_cursor_entry(const char *curname)
+{
+	CursorHashEnt *hentry = (CursorHashEnt *) hash_search(CursorHashTable, curname, HASH_FIND, NULL);
+
+	return (hentry && hentry->def) ? hentry : NULL;
+}
+
+static void
+close_cursor_portal(const char *curname)
+{
+	Portal		portal = pltsql_find_cursor_portal(curname);
+
+	if (portal == NULL)
+		return;
+	if (portal->portalPinned)
+		UnpinPortal(portal);
+	SPI_cursor_close(portal);
+}
+
+static void
+destroy_cursor(CursorHashEnt *hentry)
+{
+	CursorDef  *def = hentry->def;
+
+	close_cursor_portal(hentry->curname);
+	if (def->plan)
+		SPI_freeplan(def->plan);
+	language_cursors = list_delete_ptr(language_cursors, hentry);
+	pltsql_delete_cursor_entry(hentry->curname, false);
+	MemoryContextDelete(def->cxt);
+}
+
+/* Is there a cursor variable that refers to it, other than in this estate? */
+static bool
+is_cursor_referenced(const char *curname, PLtsql_execstate *except)
+{
+	size_t		len = strlen(curname);
+
+	for (PLExecStateCallStack *cur = exec_state_call_stack; cur != NULL; cur = cur->next)
+	{
+		PLtsql_execstate *estate = cur->estate;
+
+		if (estate == NULL || estate == except)
+			continue;
+		for (int i = 0; i < estate->ndatums; i++)
+		{
+			PLtsql_var *var = (PLtsql_var *) estate->datums[i];
+			text	   *value;
+
+			if (var == NULL || var->dtype != PLTSQL_DTYPE_VAR || var->isnull || var->isconst ||
+				!is_cursor_datatype(var->datatype->typoid))
+				continue;
+			value = DatumGetTextPP(var->value);
+			if (VARSIZE_ANY_EXHDR(value) == len && memcmp(VARDATA_ANY(value), curname, len) == 0)
+				return true;
+		}
+	}
+	return false;
+}
+
+/*
+ * Drop the cursors that nothing refers to.  A variable that gets another value
+ * leaves one behind, so this is done before a new one is made: a loop has no
+ * more than one of them.
+ */
+static void
+drop_orphaned_cursors(void)
+{
+	for (int i = list_length(language_cursors) - 1; i >= 0; i--)
+	{
+		CursorHashEnt *hentry = (CursorHashEnt *) list_nth(language_cursors, i);
+
+		if (!hentry->def->global && !hentry->def->local &&
+			!is_cursor_referenced(hentry->curname, NULL))
+			destroy_cursor(hentry);
+	}
+}
+
+/*
+ * A cursor goes with the temporary tables that it reads, when they go because
+ * the procedure or batch that made them has ended.  Only a STATIC one that is
+ * open has its own copy of the rows.
+ */
+static void
+drop_cursors_of_dropped_tables(void)
+{
+	for (int i = list_length(language_cursors) - 1; i >= 0; i--)
+	{
+		CursorHashEnt *hentry = (CursorHashEnt *) list_nth(language_cursors, i);
+		CursorDef  *def = hentry->def;
+		ListCell   *lc;
+
+		if (!def->check_temp_rels)
+			continue;
+		def->check_temp_rels = false;
+		if ((hentry->cursor_options & TSQL_CURSOR_OPT_STATIC) != 0 &&
+			pltsql_find_cursor_portal(hentry->curname) != NULL)
+			continue;
+		foreach(lc, def->temp_rels)
+		{
+			if (!SearchSysCacheExists1(RELOID, ObjectIdGetDatum(lfirst_oid(lc))))
+			{
+				destroy_cursor(hentry);
+				break;
+			}
+		}
+	}
+}
+
+static CursorHashEnt *
+find_global_cursor(const char *name)
+{
+	ListCell   *lc;
+
+	drop_cursors_of_dropped_tables();
+	foreach(lc, language_cursors)
+	{
+		CursorHashEnt *hentry = (CursorHashEnt *) lfirst(lc);
+
+		if (hentry->def->global && pg_strcasecmp(hentry->def->refname, name) == 0)
+			return hentry;
+	}
+	return NULL;
+}
+
+/* In a function all cursors are LOCAL */
+static bool
+only_local_cursors(PLtsql_execstate *estate)
+{
+	return estate->func->fn_prokind == PROKIND_FUNCTION &&
+		estate->func->fn_is_trigger == PLTSQL_NOT_TRIGGER &&
+		strcmp(estate->func->fn_signature, "inline_code_block") != 0;
+}
+
+/* Does the query read inserted or deleted? */
+static bool
+reads_transition_table(Node *node, void *context)
+{
+	if (node == NULL)
+		return false;
+	if (IsA(node, RangeTblEntry))
+		return ((RangeTblEntry *) node)->rtekind == RTE_NAMEDTUPLESTORE;
+	if (IsA(node, Query))
+		return query_tree_walker((Query *) node, reads_transition_table, context, QTW_EXAMINE_RTES_BEFORE);
+	return expression_tree_walker(node, reads_transition_table, context);
+}
+
+static void
+add_cursor_def(CursorHashEnt *hentry, CursorDef *def)
+{
+	MemoryContext oldcontext = MemoryContextSwitchTo(CursorHashtabContext);
+
+	hentry->def = def;
+	language_cursors = lappend(language_cursors, hentry);
+	MemoryContextSetParent(def->cxt, CursorHashtabContext);
+	MemoryContextSwitchTo(oldcontext);
+}
+
+/* Make a cursor and return its entry, which nothing refers to yet */
+static CursorHashEnt *
+create_cursor(PLtsql_execstate *estate, const char *refname, PLtsql_expr *expr, int cursor_options)
+{
+	static uint64 cursor_number = 0;
+	CursorHashEnt *hentry;
+	CursorDef  *def;
+	MemoryContext cxt;
+	MemoryContext oldcontext;
+	ParamListInfo params;
+	char		curname[NAMEDATALEN];
+	int			dno = -1;
+	ListCell   *lc;
+
+	drop_cursors_of_dropped_tables();
+	drop_orphaned_cursors();
+
+	/* This is also where SQL Server finds out that a table does not exist */
+	if (expr->plan == NULL)
+		exec_prepare_plan(estate, expr, cursor_options, true);
+	params = pltsql_setup_param_list(estate, expr);
+
+	/*
+	 * A plan kept from an earlier call still names the table variables and
+	 * temporary tables of that call.  This analyzes it again if it has to.
+	 */
+	foreach(lc, SPI_plan_get_plan_sources(expr->plan))
+		(void) CachedPlanGetTargetList((CachedPlanSource *) lfirst(lc), NULL);
+
+	cxt = AllocSetContextCreate(CurrentMemoryContext, "PLtsql cursor", ALLOCSET_SMALL_SIZES);
+	oldcontext = MemoryContextSwitchTo(cxt);
+	def = palloc0(sizeof(CursorDef));
+	def->cxt = cxt;
+	def->refname = pstrdup(refname);
+	def->query = pstrdup(expr->query);
+	def->parse_mode = RAW_PARSE_DEFAULT;
+	def->search_path = pstrdup(namespace_search_path);
+	def->params = copyParamList(params);
+	def->vars = palloc0(sizeof(CursorParam) * (bms_num_members(expr->paramnos) + 1));
+	while ((dno = bms_next_member(expr->paramnos, dno)) >= 0)
+	{
+		PLtsql_variable *var = (PLtsql_variable *) estate->datums[dno];
+		CursorParam *cp = &def->vars[def->nvars];
+
+		if (var->dtype != PLTSQL_DTYPE_VAR)
+			continue;
+		cp->name = pstrdup(var->refname);
+		cp->paramid = dno + 1;
+		pltsql_exec_get_datum_type_info(estate, (PLtsql_datum *) var, &cp->type, &cp->typmod, &cp->collation);
+		def->nvars++;
+	}
+	foreach(lc, SPI_plan_get_plan_sources(expr->plan))
+	{
+		CachedPlanSource *source = (CachedPlanSource *) lfirst(lc);
+		ListCell   *lr;
+
+		if (estate->trigdata != NULL &&
+			reads_transition_table((Node *) linitial(source->query_list), NULL))
+			def->reads_inserted = true;
+		if (source->resultDesc)
+			def->ncolumns = source->resultDesc->natts;
+		foreach(lr, source->relationOids)
+			if (get_rel_persistence(lfirst_oid(lr)) == RELPERSISTENCE_TEMP)
+				def->temp_rels = lappend_oid(def->temp_rels, lfirst_oid(lr));
+	}
+	def->declared_by = def->owner = estate->cursor_owner;
+
+	/* Something readable is in the error messages of the engine */
+	snprintf(curname, NAMEDATALEN, "%.*s##sys_gen##" UINT64_FORMAT,
+			 pg_mbcliplen(refname, strlen(refname), 30), refname, ++cursor_number);
+
+	MemoryContextSwitchTo(oldcontext);
+	add_cursor_def(hentry = pltsql_insert_cursor_entry(curname, expr, cursor_options, NULL), def);
+
+	return hentry;
+}
+
+/*
+ * A portal that came in the variable and is not from here, like that of
+ * sp_cursor_list: now it is a cursor too, which stays open when a statement
+ * commits and is gone when nothing refers to it.
+ */
+static CursorHashEnt *
+adopt_portal(PLtsql_execstate *estate, PLtsql_var *var, Portal portal)
+{
+	MemoryContext cxt = AllocSetContextCreate(CurrentMemoryContext, "PLtsql cursor", ALLOCSET_SMALL_SIZES);
+	CursorDef  *def = MemoryContextAllocZero(cxt, sizeof(CursorDef));
+	CursorHashEnt *hentry;
+
+	def->cxt = cxt;
+	def->refname = MemoryContextStrdup(cxt, var->refname);
+	def->owner = def->opened_by = estate->cursor_owner;
+	def->ncolumns = portal->tupDesc ? portal->tupDesc->natts : -1;
+	hentry = pltsql_insert_cursor_entry(pstrdup(portal->name), NULL, portal->cursorOptions, NULL);
+	add_cursor_def(hentry, def);
+
+	/* the query environment was that of the procedure that has returned */
+	portal->queryEnv = NULL;
+	if (!portal->portalPinned)
+		PinPortal(portal);
+	return hentry;
+}
+
+/* DECLARE name CURSOR FOR ... */
+void
 pltsql_declare_cursor(PLtsql_execstate *estate, PLtsql_var *var, PLtsql_expr *explicit_expr, int cursor_options)
 {
-	char	   *curname;
+	bool		global = (cursor_options & TSQL_CURSOR_OPT_LOCAL) == 0 &&
+		!only_local_cursors(estate);
 	CursorHashEnt *hentry;
-	Portal		portal;
-	char		mangled_name[NAMEDATALEN];
 
-	if (!var->isnull)
-	{
-		curname = TextDatumGetCString(var->value);
-
-		hentry = (CursorHashEnt *) hash_search(CursorHashTable, curname, HASH_FIND, NULL);
-		if (hentry != NULL)		/* already declared */
-		{
-			portal = SPI_cursor_find(hentry->curname);
-			if (portal != NULL)
-				return false;	/* already opened portal */
-
-			if (hentry->last_operation != 7)
-				return false;	/* not dealloc'd */
-
-			pltsql_delete_cursor_entry(curname, false);
-		}
-	}
-
-	/*
-	 * For local cursor, the same cursor name may be already taken by parent
-	 * function/procedure To avoid conflict, generate a unique name by using
-	 * var pointer.
-	 *
-	 * SPI proc memory context is used here intentionally. It will be
-	 * destoryed at the end of function/procedure call. It has the same
-	 * lifecycle with LOCAL cursor by its definition. When we implement GLOBAL
-	 * cursor, its lifespan is longer so we have to use different memory
-	 * context.
-	 */
-	Assert(var->refname != NULL);
-	if (strlen(var->refname) + strlen(LOCAL_CURSOR_INFIX) + 19 > NAMEDATALEN)
+	if (var->refname[0] == '@')
+		global = false;
+	if (global ? find_global_cursor(var->refname) != NULL : !var->isnull)
 		ereport(ERROR,
-				(errcode(ERRCODE_INTERNAL_ERROR),
-				 errmsg("internal cursor name is too long: %s", var->refname)));
+				(errcode(ERRCODE_DUPLICATE_CURSOR),
+				 errmsg("A cursor with the name '%s' already exists.", var->refname)));
 
-	snprintf(mangled_name, NAMEDATALEN, "%s%s%p", var->refname, LOCAL_CURSOR_INFIX, var);
-
-	assign_text_var(estate, var, mangled_name);
-	var->cursor_explicit_expr = explicit_expr;
-	var->cursor_options = cursor_options;
-
-	curname = TextDatumGetCString(var->value);
-	pltsql_insert_cursor_entry(mangled_name, explicit_expr, cursor_options, NULL);
-
-	return true;
+	hentry = create_cursor(estate, var->refname, explicit_expr, cursor_options);
+	if (global)
+		hentry->def->global = true;
+	else
+	{
+		hentry->def->local = true;
+		assign_text_var(estate, var, hentry->curname);
+	}
 }
 
+/*
+ * SET @v = CURSOR FOR ...: source has the query.
+ * SET @v = name: a name that does not exist sets it to NULL.
+ */
 void
-pltsql_init_anonymous_cursors(PLtsql_execstate *estate)
+pltsql_set_cursor_variable(PLtsql_execstate *estate, PLtsql_var *var, PLtsql_var *source)
 {
-	/*
-	 * This a rountine to handle anonymous (impliicitly declaring cursor via
-	 * SET @curvar = CURSOR FOR <query>)
-	 */
-
 	char	   *curname;
-	int			cursor_options;
-	int			i;
 
-	/*
-	 * find cursor variables, assign cursor name and put cursor information to
-	 * cursor hash.
-	 */
-	for (i = 0; i < estate->ndatums; ++i)
+	if (source->cursor_options & PGTSQL_CURSOR_ANONYMOUS)
+		curname = create_cursor(estate, var->refname, source->cursor_explicit_expr,
+								source->cursor_options & ~PGTSQL_CURSOR_ANONYMOUS)->curname;
+	else
+		curname = pltsql_find_cursor(estate, source, false, true);
+
+	if (curname)
+		assign_text_var(estate, var, curname);
+	else
+		assign_simple_var(estate, var, (Datum) 0, true, false);
+}
+
+/*
+ * The name of the portal for what OPEN, FETCH, CLOSE and DEALLOCATE name: a
+ * cursor variable, or a cursor, where a LOCAL one hides a GLOBAL one.  The
+ * result is valid until the variable changes or the cursor goes.
+ */
+char *
+pltsql_find_cursor(PLtsql_execstate *estate, PLtsql_var *var, bool global, bool missing_ok)
+{
+	CursorHashEnt *hentry = NULL;
+
+	if (!var->isnull && !global)
 	{
-		if (estate->datums[i]->dtype == PLTSQL_DTYPE_VAR)
+		MemoryContext oldcontext;
+		char	   *curname;
+
+		/* Use eval_mcontext for short-lived string */
+		oldcontext = MemoryContextSwitchTo(get_eval_mcontext(estate));
+		curname = TextDatumGetCString(var->value);
+		MemoryContextSwitchTo(oldcontext);
+		hentry = find_cursor_entry(curname);
+		if (hentry == NULL && IS_TDS_CLIENT())
 		{
-			PLtsql_var *var = (PLtsql_var *) estate->datums[i];
+			Portal		portal = pltsql_find_cursor_portal(curname);
 
-			if (is_cursor_datatype(var->datatype->typoid) &&
-				var->isconst && /* if cursor variable, it means it just refers
-								 * to another constant cursor. skip it */
-				!(var->cursor_options & TSQL_CURSOR_OPT_GLOBAL) &&	/* GLOBAL cursor is not
-																	 * supported yet */
-				var->cursor_options & PGTSQL_CURSOR_ANONYMOUS)
-			{
-				Assert(var->isnull);
-
-				/* Anonymous cursor already has sys-generated name. Use it */
-				assign_text_var(estate, var, var->refname);
-				curname = TextDatumGetCString(var->value);
-
-				/*
-				 * remove PGTSQL_ANONYMOUS_CURSOR from cursor option since the
-				 * entry can be shared among with refcursor
-				 */
-				cursor_options = (var->cursor_options & ~PGTSQL_CURSOR_ANONYMOUS);
-				pltsql_insert_cursor_entry(curname, var->cursor_explicit_expr, cursor_options, NULL);
-			}
+			if (portal)
+				hentry = adopt_portal(estate, var, portal);
 		}
+		return hentry ? hentry->curname : curname;
+	}
+	if (!var->isconst)
+	{
+		if (missing_ok)
+			return NULL;
+		ereport(ERROR,
+				(errcode(ERRCODE_NULL_VALUE_NOT_ALLOWED),
+				 errmsg("The variable '%s' does not currently have a cursor allocated to it.", var->refname)));
+	}
+
+	if (!only_local_cursors(estate))
+		hentry = find_global_cursor(var->refname);
+	if (hentry)
+		return hentry->curname;
+	if (!missing_ok)
+		ereport(ERROR,
+				(errcode(ERRCODE_UNDEFINED_CURSOR),
+				 errmsg("A cursor with the name '%s' does not exist.", var->refname)));
+	return NULL;
+}
+
+/* DEALLOCATE */
+void
+pltsql_deallocate_cursor(PLtsql_execstate *estate, PLtsql_var *var, bool global)
+{
+	char	   *curname = pltsql_find_cursor(estate, var, global, false);
+	CursorHashEnt *hentry = find_cursor_entry(curname);
+
+	if (hentry && var->isconst)
+	{
+		if (hentry->def->global)
+			hentry->def->global = false;
+		else
+		{
+			hentry->def->local = false;
+			assign_simple_var(estate, var, (Datum) 0, true, false);
+		}
+	}
+	else
+	{
+		/* curname can be a copy of the value or not, but it is not the value */
+		assign_simple_var(estate, var, (Datum) 0, true, false);
+	}
+
+	if (hentry == NULL)
+		close_cursor_portal(curname);
+	else if (!hentry->def->global && !hentry->def->local &&
+			 !is_cursor_referenced(hentry->curname, NULL))
+		destroy_cursor(hentry);
+}
+
+/*
+ * The variables of the query of a cursor, when it is parsed again after the
+ * procedure that declared it has ended.
+ */
+static Node *
+cursor_def_column_ref(ParseState *pstate, ColumnRef *cref, Node *var)
+{
+	CursorDef  *def = (CursorDef *) pstate->p_ref_hook_state;
+	char	   *name;
+
+	if (var != NULL || list_length(cref->fields) != 1 || !IsA(linitial(cref->fields), String))
+		return NULL;
+	name = strVal(linitial(cref->fields));
+	for (int i = 0; i < def->nvars; i++)
+	{
+		CursorParam *cp = &def->vars[i];
+		Param	   *param;
+
+		if (pg_strcasecmp(cp->name, name) != 0)
+			continue;
+		param = makeNode(Param);
+		param->paramkind = PARAM_EXTERN;
+		param->paramid = cp->paramid;
+		param->paramtype = cp->type;
+		param->paramtypmod = cp->typmod;
+		param->paramcollid = cp->collation;
+		param->location = cref->location;
+		return (Node *) param;
+	}
+	return NULL;
+}
+
+static void
+cursor_def_parser_setup(ParseState *pstate, void *arg)
+{
+	pstate->p_post_columnref_hook = cursor_def_column_ref;
+	pstate->p_ref_hook_state = arg;
+}
+
+/* OPEN for a cursor with an entry; the caller has checked that it is closed */
+Portal
+pltsql_open_cursor(PLtsql_execstate *estate, char *curname)
+{
+	CursorHashEnt *hentry = find_cursor_entry(curname);
+	CursorDef  *def;
+	Portal		portal = NULL;
+	int			guc_nest = 0;
+
+	if (hentry == NULL || hentry->def->query == NULL)	/* not made here */
+		ereport(ERROR,
+				(errcode(ERRCODE_UNDEFINED_CURSOR),
+				 errmsg("Cursor is not open.")));
+	def = hentry->def;
+
+	if (def->declared_by == estate->cursor_owner)
+	{
+		PLtsql_expr *expr = hentry->explicit_expr;
+
+		if (expr->plan == NULL)
+			exec_prepare_plan(estate, expr, hentry->cursor_options, true);
+		(void) pltsql_setup_param_list(estate, expr);
+		portal = SPI_cursor_open_with_paramlist(hentry->curname, expr->plan, def->params,
+												estate->readonly_func);
+	}
+	else
+	{
+		if (strcmp(def->search_path, namespace_search_path) != 0)
+		{
+			guc_nest = NewGUCNestLevel();
+			(void) set_config_option("search_path", def->search_path, PGC_SUSET, PGC_S_SESSION,
+									 GUC_ACTION_SAVE, true, 0, false);
+		}
+		PG_TRY();
+		{
+			if (def->plan == NULL)
+			{
+				SPIPrepareOptions options;
+				SPIPlanPtr	plan;
+
+				memset(&options, 0, sizeof(options));
+				options.parserSetup = cursor_def_parser_setup;
+				options.parserSetupArg = def;
+				options.parseMode = def->parse_mode;
+				options.cursorOptions = hentry->cursor_options;
+				plan = SPI_prepare_extended(def->query, &options);
+				if (plan == NULL)
+					elog(ERROR, "SPI_prepare_extended failed for \"%s\": %s",
+						 def->query, SPI_result_code_string(SPI_result));
+				if (SPI_keepplan(plan) != 0)
+					elog(ERROR, "SPI_keepplan failed");
+				def->plan = plan;
+			}
+			portal = SPI_cursor_open_with_paramlist(hentry->curname, def->plan, def->params,
+													estate->readonly_func);
+		}
+		PG_FINALLY();
+		{
+			if (guc_nest > 0)
+				AtEOXact_GUC(false, guc_nest);
+		}
+		PG_END_TRY();
+	}
+
+	if (portal == NULL)
+		elog(ERROR, "could not open cursor: %s", SPI_result_code_string(SPI_result));
+	def->opened_by = estate->cursor_owner;
+	def->in_transaction = NestedTranCount > 0;
+	return portal;
+}
+
+/*
+ * The transaction ends.  With CURSOR_CLOSE_ON_COMMIT the cursors that were
+ * opened in it are closed, and that goes for ROLLBACK too.
+ */
+void
+pltsql_cursors_at_transaction_end(void)
+{
+	ListCell   *lc;
+
+	foreach(lc, language_cursors)
+	{
+		CursorHashEnt *hentry = (CursorHashEnt *) lfirst(lc);
+
+		if (hentry->def->in_transaction && pltsql_cursor_close_on_commit)
+			close_cursor_portal(hentry->curname);
+		hentry->def->in_transaction = false;
 	}
 }
 
 void
-pltsql_cleanup_local_cursors(PLtsql_execstate *estate)
+pltsql_init_cursor_owner(PLtsql_execstate *estate)
 {
-	Portal		portal;
-	char	   *curname;
-	int			i;
+	estate->cursor_owner = ++cursor_serial;
+	estate->callers_fetch_status = fetch_status_var;
+}
 
-	/* close local cursor made by this estate */
-	for (i = 0; i < estate->ndatums; ++i)
+/* Does the procedure return this cursor in an OUTPUT parameter? */
+static bool
+is_cursor_returned(PLtsql_execstate *estate, const char *curname)
+{
+	int			out = estate->func->out_param_varno;
+	int			n = 1;
+	int		   *varnos = &out;
+
+	if (out < 0 || out >= estate->ndatums)
+		return false;
+	if (estate->datums[out]->dtype == PLTSQL_DTYPE_ROW)
 	{
-		if (estate->datums[i]->dtype == PLTSQL_DTYPE_VAR)
+		n = ((PLtsql_row *) estate->datums[out])->nfields;
+		varnos = ((PLtsql_row *) estate->datums[out])->varnos;
+	}
+	for (int i = 0; i < n; i++)
+	{
+		PLtsql_var *var;
+
+		if (varnos[i] < 0)
+			continue;
+		var = (PLtsql_var *) estate->datums[varnos[i]];
+		if (var->dtype == PLTSQL_DTYPE_VAR && !var->isnull &&
+			is_cursor_datatype(var->datatype->typoid))
 		{
-			PLtsql_var *var = (PLtsql_var *) estate->datums[i];
+			text	   *value = DatumGetTextPP(var->value);
 
-			if (is_cursor_datatype(var->datatype->typoid) &&
-				var->isconst && /* if cursor variable, it means it just refers
-								 * to another constant cursor. skip it */
-				!var->isnull &&
-				!(var->cursor_options & TSQL_CURSOR_OPT_GLOBAL))
+			if (VARSIZE_ANY_EXHDR(value) == strlen(curname) &&
+				memcmp(VARDATA_ANY(value), curname, strlen(curname)) == 0)
+				return true;
+		}
+	}
+	return false;
+}
+
+/*
+ * The portal of a cursor that stays open must not need anything of the
+ * procedure that opened it, nor of the transaction.
+ */
+static void
+detach_cursor_portal(CursorHashEnt *hentry, bool failed)
+{
+	Portal		portal = pltsql_find_cursor_portal(hentry->curname);
+
+	if (portal == NULL)
+		return;
+	if (!portal->autoHeld && portal->holdStore == NULL)
+	{
+		ResourceOwner owner = portal->resowner;
+
+		if (failed)
+		{
+			/* no time to run a query, and a later commit does it */
+			portal->queryEnv = NULL;
+			if (portal->queryDesc)
 			{
-				curname = TextDatumGetCString(var->value);
-				portal = SPI_cursor_find(curname);
-				if (portal)
-				{
-					if (portal->portalPinned)	/* LOCAL cursor should be
-												 * closed/deallocated at the
-												 * end of block. unpin portal
-												 * if already pinned */
-						UnpinPortal(portal);
-
-					SPI_cursor_close(portal);
-				}
-				pltsql_delete_cursor_entry(curname, false);
+				portal->queryDesc->queryEnv = NULL;
+				if (portal->queryDesc->estate)
+					portal->queryDesc->estate->es_queryEnv = NULL;
 			}
+			return;
+		}
+		if (!portal->portalPinned)
+			PinPortal(portal);
+		HoldPinnedPortals();
+
+		/*
+		 * The portal has given up its resource owner, for the end of the
+		 * transaction to delete.  That can be far away: there is no commit
+		 * here, and a loop that calls the procedure would collect them.  Do
+		 * what PortalDrop() does, the locks go to the transaction.
+		 */
+		if (owner != NULL && portal->resowner == NULL)
+		{
+			ResourceOwnerRelease(owner, RESOURCE_RELEASE_BEFORE_LOCKS, true, false);
+			ResourceOwnerRelease(owner, RESOURCE_RELEASE_LOCKS, true, false);
+			ResourceOwnerRelease(owner, RESOURCE_RELEASE_AFTER_LOCKS, true, false);
+			ResourceOwnerDelete(owner);
+		}
+	}
+
+	/* From here on like a cursor WITH HOLD: an error must not drop it */
+	if (portal->autoHeld)
+	{
+		if (portal->portalPinned)
+			UnpinPortal(portal);
+		portal->autoHeld = false;
+	}
+}
+
+/* The procedure, function, trigger or batch ends, with an error or without */
+void
+pltsql_cleanup_local_cursors(PLtsql_execstate *estate, bool failed)
+{
+	PLtsql_execstate *caller = NULL;
+	uint64		id = estate->cursor_owner;
+
+	/* The FETCH of a function does not show outside */
+	if (only_local_cursors(estate))
+		fetch_status_var = estate->callers_fetch_status;
+
+	if (language_cursors == NIL)
+		return;
+
+	for (PLExecStateCallStack *cur = exec_state_call_stack; cur != NULL; cur = cur->next)
+	{
+		if (cur->estate == estate)
+		{
+			caller = cur->next ? cur->next->estate : NULL;
+			break;
+		}
+	}
+
+	for (int i = list_length(language_cursors) - 1; i >= 0; i--)
+	{
+		CursorHashEnt *hentry = (CursorHashEnt *) list_nth(language_cursors, i);
+		CursorDef  *def = hentry->def;
+
+		if (def->declared_by == id)
+		{
+			/* the name of a LOCAL cursor goes, and the expression */
+			def->local = false;
+			if (def->reads_inserted &&
+				((hentry->cursor_options & TSQL_CURSOR_OPT_STATIC) == 0 ||
+				 pltsql_find_cursor_portal(hentry->curname) == NULL))
+				def->global = false;
+			def->declared_by = 0;
+			hentry->explicit_expr = NULL;
+		}
+		if (def->owner == id)
+		{
+			if (failed)
+				def->global = false;
+			def->owner = caller ? caller->cursor_owner : 0;
+			if (def->temp_rels != NIL)
+				def->check_temp_rels = true;
+		}
+
+		if (!def->global && !def->local &&
+			!is_cursor_referenced(hentry->curname, estate) &&
+			(failed || caller == NULL || !is_cursor_returned(estate, hentry->curname)))
+			destroy_cursor(hentry);
+		else if (def->opened_by == id || (caller == NULL && !failed))
+		{
+			detach_cursor_portal(hentry, failed);
+			def->opened_by = 0;
 		}
 	}
 }
 
+/* The name that the user knows a cursor by */
 char *
 pltsql_demangle_curname(char *curname)
 {
-	char	   *infix_substr;
-	char	   *p;
-	char	   *p2;
-	Size		len;
+	CursorHashEnt *hentry = curname ? find_cursor_entry(curname) : NULL;
 
-	if (curname == NULL)
-		return NULL;
-
-	infix_substr = NULL;
-	p = curname;
-
-	/*
-	 * cursor name given from user may contain LOCAL_CURSOR_INFIX. find the
-	 * last LOCAL_CURSOR_INFIX
-	 */
-	while ((p2 = strstr(p, LOCAL_CURSOR_INFIX)) != NULL)
-	{
-		infix_substr = p2;
-		p = p2 + strlen(LOCAL_CURSOR_INFIX);
-	}
-
-	if (infix_substr == NULL)
-		return curname;			/* can't find LOCAL_CURSOR_INFIX */
-
-	len = infix_substr - curname;
-	return pnstrdup(curname, len);
+	return hentry ? hentry->def->refname : curname;
 }
 
 /*
@@ -505,8 +1121,6 @@ pltsql_insert_cursor_entry(char *curname, PLtsql_expr *explicit_expr, int cursor
 	if (found)
 		elog(ERROR, "duplicate cursor name");
 
-	curname[0] = '\0';
-	strncat(hentry->curname, curname, NAMEDATALEN);
 	hentry->explicit_expr = explicit_expr;
 	hentry->cursor_options = cursor_options;
 	hentry->fetch_status = -9;
@@ -521,6 +1135,7 @@ pltsql_insert_cursor_entry(char *curname, PLtsql_expr *explicit_expr, int cursor
 	hentry->tupdesc = NULL;
 	hentry->fetch_buffer = NULL;
 	hentry->textptr_only_bitmap = NULL;
+	hentry->def = NULL;
 
 	return hentry;
 }
@@ -639,8 +1254,9 @@ cursor_status(PG_FUNCTION_ARGS)
 
 	if (strcasecmp(curtype, "global") == 0)
 	{
-		/* GLOBAL cursor is not supported yet. We will find nothing */
-		PG_RETURN_INT32(-3);
+		CursorHashEnt *hentry = find_global_cursor(refname);
+
+		PG_RETURN_INT32(hentry ? cursor_status_impl2(hentry->curname) : -3);
 	}
 
 	if ((strcasecmp(curtype, "local") != 0) && (strcasecmp(curtype, "variable") != 0))
@@ -658,7 +1274,7 @@ cursor_status(PG_FUNCTION_ARGS)
 			if (is_cursor_datatype(var->datatype->typoid) && strcasecmp(var->refname, refname) == 0)
 			{
 				/* ignore cursor not matching with cursor source */
-				if ((strcasecmp(curtype, "local") == 0) && !var->isconst)
+				if ((strcasecmp(curtype, "local") == 0) && (!var->isconst || var->isnull))
 					continue;
 				if ((strcasecmp(curtype, "variable") == 0) && var->isconst)
 					continue;
@@ -698,10 +1314,7 @@ cursor_status_impl2(const char *curname)
 				(errcode(ERRCODE_INTERNAL_ERROR),
 				 errmsg("cursor_status() cannot find cursor entry")));
 
-	if (hentry->last_operation == 7)	/* dealloc'd */
-		return -3;
-
-	portal = SPI_cursor_find(curname);
+	portal = pltsql_find_cursor_portal(curname);
 	if (portal == NULL)
 	{
 		/* cursor is not opened or already closed */
@@ -727,7 +1340,7 @@ cursor_rows_impl(const char *curname)
 {
 	Portal		portal;
 
-	portal = SPI_cursor_find(curname);
+	portal = pltsql_find_cursor_portal(curname);
 	if (portal == NULL)
 	{
 		/* cursor is not opened or already closed */
@@ -750,7 +1363,7 @@ cursor_column_count_impl(const char *curname)
 {
 	Portal		portal;
 
-	portal = SPI_cursor_find(curname);
+	portal = pltsql_find_cursor_portal(curname);
 	if (portal == NULL || portal->tupDesc == NULL)
 	{
 		/* cursor is not opened or already closed */
@@ -760,6 +1373,33 @@ cursor_column_count_impl(const char *curname)
 	{
 		return portal->tupDesc->natts;
 	}
+}
+
+static void
+put_cursor_row(Tuplestorestate *tupstore, TupleDesc tupdesc, CursorHashEnt *hentry,
+			   const char *reference_name, int cursor_source)
+{
+	Datum		values[15];
+	bool		nulls[15];
+
+	MemSet(nulls, 0, sizeof(nulls));
+	values[0] = CStringGetTextDatum(reference_name);
+	values[1] = CStringGetTextDatum(hentry->def->refname);
+	values[2] = hentry->def->global ? 2 : 1;
+	values[3] = cursor_status_impl2(hentry->curname);
+	values[4] = 1;				/* model: always STATIC for now */
+	values[5] = 1;				/* concurreny: always READ_ONLY for now */
+	values[6] = (hentry->cursor_options & CURSOR_OPT_NO_SCROLL) ? 0 : 1;
+	values[7] = (pltsql_find_cursor_portal(hentry->curname) == NULL) ? 0 : 1; /* open status */
+	values[8] = cursor_rows_impl(hentry->curname);
+	values[9] = hentry->fetch_status;
+	values[10] = hentry->def->ncolumns;
+	values[11] = hentry->row_count;
+	values[12] = hentry->last_operation;
+	values[13] = hentry->cursor_handle; /* cursor handle */
+	values[14] = cursor_source;
+
+	tuplestore_putvalues(tupstore, tupdesc, values, nulls);
 }
 
 /* Find all available cursors */
@@ -775,6 +1415,7 @@ cursor_list(PG_FUNCTION_ARGS)
 	HASH_SEQ_STATUS hash_seq;
 	PLtsql_execstate *estate;
 	int			cursor_scope_required;
+	ListCell   *lc;
 	int			i;
 
 	cursor_scope_required = PG_GETARG_INT32(0);
@@ -856,6 +1497,14 @@ cursor_list(PG_FUNCTION_ARGS)
 				(errcode(ERRCODE_INTERNAL_ERROR),
 				 errmsg("cursor_list() cannot access execution state")));
 
+	/* the global cursors by their names */
+	foreach(lc, language_cursors)
+	{
+		hentry = (CursorHashEnt *) lfirst(lc);
+		if (hentry->def->global && (cursor_scope_required & 2) != 0)
+			put_cursor_row(tupstore, tupdesc, hentry, hentry->def->refname, 2);
+	}
+
 	/* scan all the variables in top estate */
 	for (i = 0; i < estate->ndatums; i++)
 	{
@@ -863,46 +1512,18 @@ cursor_list(PG_FUNCTION_ARGS)
 		{
 			PLtsql_var *var = (PLtsql_var *) estate->datums[i];
 
-			if (is_cursor_datatype(var->datatype->typoid)
-				&& !var->isnull
-				&& !(var->cursor_options & PGTSQL_CURSOR_ANONYMOUS))
+			if (is_cursor_datatype(var->datatype->typoid) && !var->isnull)
 			{
-				char	   *curname;
-				Datum		values[15];
-				bool		nulls[15];
-				int			cursor_scope;
+				char	   *curname = TextDatumGetCString(var->value);
 
-				MemSet(nulls, 0, sizeof(nulls));
-
-				curname = TextDatumGetCString(var->value);
 				hentry = (CursorHashEnt *) hash_search(CursorHashTable, curname, HASH_FIND, NULL);
 
-				if (hentry == NULL) /* This can happen for PG internal cursor.
-									 * skip it */
+				if (hentry == NULL || hentry->def == NULL)	/* This can happen for PG
+															 * internal cursor. skip it */
 					continue;
 
-				cursor_scope = 1;	/* cursor_scope: always LOCAL for now */
-
-				if (!(cursor_scope & cursor_scope_required))
-					continue;
-
-				values[0] = CStringGetTextDatum(var->refname);
-				values[1] = CStringGetTextDatum(pltsql_demangle_curname(curname));
-				values[2] = cursor_scope;
-				values[3] = cursor_status_impl(var);
-				values[4] = 1;	/* model: always STATIC for now */
-				values[5] = 1;	/* concurreny: always READ_ONLY for now */
-				values[6] = (var->cursor_options & CURSOR_OPT_NO_SCROLL) ? 0 : 1;
-				values[7] = (SPI_cursor_find(curname) == NULL) ? 0 : 1; /* open status */
-				values[8] = cursor_rows_impl(curname);
-				values[9] = hentry->fetch_status;
-				values[10] = cursor_column_count_impl(curname);
-				values[11] = hentry->row_count;
-				values[12] = hentry->last_operation;
-				values[13] = hentry->cursor_handle; /* cursor handle */
-				values[14] = var->isconst ? values[2] : 3;	/* cursor source */
-
-				tuplestore_putvalues(tupstore, tupdesc, values, nulls);
+				if (((hentry->def->global ? 2 : 1) & cursor_scope_required) != 0)
+					put_cursor_row(tupstore, tupdesc, hentry, var->refname, var->isconst ? 1 : 3);
 			}
 		}
 	}
@@ -935,7 +1556,7 @@ cursor_list(PG_FUNCTION_ARGS)
 		values[4] = 1;			/* model: always STATIC for now */
 		values[5] = 1;			/* concurreny: always READ_ONLY for now */
 		values[6] = (hentry->cursor_options & CURSOR_OPT_NO_SCROLL) ? 0 : 1;
-		values[7] = (SPI_cursor_find(hentry->curname) == NULL) ? 0 : 1; /* open status */
+		values[7] = (pltsql_find_cursor_portal(hentry->curname) == NULL) ? 0 : 1; /* open status */
 		values[8] = cursor_rows_impl(hentry->curname);
 		values[9] = hentry->fetch_status;
 		values[10] = cursor_column_count_impl(hentry->curname);
@@ -1062,7 +1683,7 @@ execute_sp_cursor(int cursor_handle, int opttype, int rownum, const char *tablen
 		if (hentry->fetch_buffer == NULL)
 			elog(ERROR, "cursor \"%s\" has no fetch buffer", curname);
 
-		portal = SPI_cursor_find(hentry->curname);
+		portal = pltsql_find_cursor_portal(hentry->curname);
 
 		receiver = CreateDestReceiver(DestRemote);
 		SetRemoteDestReceiverParams(receiver, portal);
@@ -1198,7 +1819,7 @@ execute_sp_cursorfetch(int cursor_handle, int *pfetchtype, int *prownum, int *pn
 	}
 
 	/* actual fetch */
-	portal = SPI_cursor_find(hentry->curname);
+	portal = pltsql_find_cursor_portal(hentry->curname);
 	if (portal == NULL)
 		elog(ERROR, "portal \"%s\" does not exist", hentry->curname);
 
@@ -1323,7 +1944,7 @@ execute_sp_cursoroption(int cursor_handle, int code, int value)
 	if (hentry == NULL)
 		elog(ERROR, "cursor \"%s\" does not exist", curname);
 
-	portal = SPI_cursor_find(hentry->curname);
+	portal = pltsql_find_cursor_portal(hentry->curname);
 	if (portal == NULL)
 		elog(ERROR, "portal \"%s\" does not exist", hentry->curname);
 	if (portal->tupDesc == NULL)
@@ -1419,7 +2040,7 @@ execute_sp_cursorclose(int cursor_handle)
 	if (hentry == NULL)
 		elog(ERROR, "cursor \"%s\" does not exist", curname);
 
-	portal = SPI_cursor_find(hentry->curname);
+	portal = pltsql_find_cursor_portal(hentry->curname);
 	if (portal == NULL)
 		elog(ERROR, "portal \"%s\" does not exist", hentry->curname);
 
@@ -1848,7 +2469,7 @@ pltsql_cursor_show_textptr_only_column_indexes(PG_FUNCTION_ARGS)
 		PG_RETURN_TEXT_P(cstring_to_text(""));
 	}
 
-	portal = SPI_cursor_find(hentry->curname);
+	portal = pltsql_find_cursor_portal(hentry->curname);
 	if (portal == NULL)
 		elog(ERROR, "portal \"%s\" does not exist", hentry->curname);
 	if (portal->tupDesc == NULL)
@@ -1899,6 +2520,9 @@ reset_cached_cursor(void)
 	HASH_SEQ_STATUS hash_seq;
 	CursorHashEnt *hentry;
 	CursorPreparedHandleHashEnt *phentry;
+
+	while (language_cursors != NIL)
+		destroy_cursor((CursorHashEnt *) llast(language_cursors));
 
 	/* Iterate through the CursorHashTable and clean up each cursor. */
 	hash_seq_init(&hash_seq, CursorHashTable);

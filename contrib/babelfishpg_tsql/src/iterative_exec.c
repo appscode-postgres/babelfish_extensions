@@ -1489,7 +1489,7 @@ dispatch_stmt_handle_error(PLtsql_execstate *estate,
 				{
 					HOLD_INTERRUPTS();
 					elog(DEBUG1, "TSQL TXN PG semantics : Rollback current transaction");
-					HoldPinnedPortals();
+					pltsql_hold_cursors_after_error();
 					AbortCurrentTransaction();
 					StartTransactionCommand();
 					MemoryContextSwitchTo(cur_ctxt);
@@ -1554,7 +1554,7 @@ dispatch_stmt_handle_error(PLtsql_execstate *estate,
 			HOLD_INTERRUPTS();
 			elog(DEBUG1, "TSQL TXN TSQL semantics : Rollback current transaction");
 			/* Hold portals to make sure that cursors work */
-			HoldPinnedPortals();
+			pltsql_hold_cursors_after_error();
 			AbortCurrentTransaction();
 			StartTransactionCommand();
 			MemoryContextSwitchTo(cur_ctxt);
@@ -1568,7 +1568,7 @@ dispatch_stmt_handle_error(PLtsql_execstate *estate,
 			 */
 			HOLD_INTERRUPTS();
 			elog(DEBUG1, "TSQL TXN TSQL semantics : Rollback internal transaction");
-			HoldPinnedPortals();
+			pltsql_hold_cursors_after_error();
 			pltsql_rollback_txn();
 			estate->tsql_trigger_flags &= ~TSQL_TRAN_STARTED;
 			MemoryContextSwitchTo(cur_ctxt);

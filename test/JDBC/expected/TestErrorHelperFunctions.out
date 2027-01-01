@@ -116,6 +116,12 @@ XX000#!#CREATE FUNCTION failed because a column name is not specified for column
 42P03#!#cursor "%s" already exists#!##!#16915
 42704#!#cursor %d doesn't exist#!##!#16916
 22004#!#cursor variable "%s" is null#!##!#16950
+22004#!#The variable '%s' does not currently have a cursor allocated to it.#!##!#16950
+42P03#!#A cursor with the name '%s' already exists.#!##!#16915
+42P03#!#The cursor is already open.#!##!#16905
+34000#!#A cursor with the name '%s' does not exist.#!##!#16916
+34000#!#Cursor is not open.#!##!#16917
+42601#!#Conflicting cursor options LOCAL and GLOBAL.#!##!#1048
 42P04#!#database "%s" already exists#!##!#1801
 3D000#!#database "%s" does not exist#!##!#911
 22008#!#data out of range for datetime#!##!#517

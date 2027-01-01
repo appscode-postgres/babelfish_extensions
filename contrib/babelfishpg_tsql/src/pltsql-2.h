@@ -229,6 +229,7 @@ typedef struct PLtsql_stmt_deallocate
 	PLtsql_stmt_type cmd_type;
 	int			lineno;
 	int			curvar;
+	bool		global;			/* DEALLOCATE GLOBAL */
 } PLtsql_stmt_deallocate;
 
 /*
@@ -244,6 +245,24 @@ typedef struct PLtsql_stmt_decl_cursor
 } PLtsql_stmt_decl_cursor;
 
 extern bool is_cursor_datatype(Oid oid);
+
+/* cursor.c */
+extern void pltsql_declare_cursor(PLtsql_execstate *estate, PLtsql_var *var, PLtsql_expr *explicit_expr, int cursor_options);
+extern void pltsql_set_cursor_variable(PLtsql_execstate *estate, PLtsql_var *var, PLtsql_var *source);
+extern char *pltsql_find_cursor(PLtsql_execstate *estate, PLtsql_var *var, bool global, bool missing_ok);
+extern Portal pltsql_open_cursor(PLtsql_execstate *estate, char *curname);
+extern Portal pltsql_find_cursor_portal(const char *curname);
+extern void pltsql_hold_cursors_after_error(void);
+extern void pltsql_deallocate_cursor(PLtsql_execstate *estate, PLtsql_var *var, bool global);
+extern void pltsql_init_cursor_owner(PLtsql_execstate *estate);
+extern void pltsql_cleanup_local_cursors(PLtsql_execstate *estate, bool failed);
+extern void pltsql_cursors_at_transaction_end(void);
+extern char *pltsql_demangle_curname(char *curname);
+
+/* pl_exec.c, for cursor.c */
+extern ParamListInfo pltsql_setup_param_list(PLtsql_execstate *estate, PLtsql_expr *expr);
+extern void exec_prepare_plan(PLtsql_execstate *estate, PLtsql_expr *expr, int cursorOptions, bool keepplan);
+extern void assign_simple_var(PLtsql_execstate *estate, PLtsql_var *var, Datum newvalue, bool isnull, bool freeable);
 
 /*
  * GOTO statement

@@ -12,7 +12,7 @@ AS
 BEGIN
 	DECLARE @var_i int;
 	DECLARE @cnt int = 0;
-	DECLARE cur CURSOR FOR SELECT i FROM babel_cursor_t1 ORDER BY i
+	DECLARE cur CURSOR LOCAL FOR SELECT i FROM babel_cursor_t1 ORDER BY i
 	OPEN cur
 
 	WHILE @cnt < @num_fetch
@@ -48,11 +48,19 @@ CREATE PROCEDURE babel_invalid_cursor_proc_2
 AS
 BEGIN
 	DECLARE @var_a int;
-	DECLARE cur_a CURSOR FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
+	DECLARE cur_a CURSOR LOCAL FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
 	OPEN cur_a;
 	FETCH NEXT FROM cur_a INTO @var_a;
 	CLOSE cur_b;
 END;
+GO
+
+-- the name is looked up when the statement runs, it could be a global cursor
+EXEC babel_invalid_cursor_proc_1;
+GO
+EXEC babel_invalid_cursor_proc_2;
+GO
+DROP PROCEDURE babel_invalid_cursor_proc_1; DROP PROCEDURE babel_invalid_cursor_proc_2;
 GO
 
 -- OPEN with non-cursor var
@@ -60,7 +68,7 @@ CREATE PROCEDURE babel_invalid_cursor_proc_3
 AS
 BEGIN
 	DECLARE @var_a int;
-	DECLARE cur_a CURSOR FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
+	DECLARE cur_a CURSOR LOCAL FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
 	OPEN @var_a;
 END;
 GO
@@ -70,14 +78,14 @@ CREATE PROCEDURE babel_invalid_cursor_proc_4
 AS
 BEGIN
 	DECLARE @var_a int;
-	DECLARE cur_a CURSOR FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
+	DECLARE cur_a CURSOR LOCAL FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
 	OPEN cur_a;
 	FETCH NEXT FROM cur_a INTO @var_a;
 	CLOSE @var_a;
 END;
 GO
 
--- global cursor is not supported yet (OPEN)
+-- global cursor (OPEN)
 CREATE PROCEDURE babel_cursor_global_open_proc
 AS
 BEGIN
@@ -91,7 +99,7 @@ BEGIN
 END;
 GO
 
--- global cursor is not supported yet (CLOSE)
+-- global cursor (CLOSE)
 CREATE PROCEDURE babel_cursor_global_close_proc
 AS
 BEGIN
@@ -103,13 +111,17 @@ BEGIN
 END;
 GO
 
+EXEC babel_cursor_global_open_proc; DEALLOCATE GLOBAL cur_a;
+EXEC babel_cursor_global_close_proc; SELECT CURSOR_STATUS('global', 'cur_a'); DEALLOCATE cur_a;
+GO
+
 
 -- double precision datatype
 CREATE PROCEDURE babel_cursor_double_precision_proc
 AS
 BEGIN
 	  DECLARE @var_a double precision;
-	  DECLARE cur_a CURSOR FOR SELECT d FROM babel_cursor_t1 ORDER BY d;
+	  DECLARE cur_a CURSOR LOCAL FOR SELECT d FROM babel_cursor_t1 ORDER BY d;
 	  OPEN cur_a;
 	  FETCH NEXT FROM cur_a INTO @var_a;
 	  SELECT '@@fetch_status: ' + CAST(@@fetch_status AS VARCHAR(10));
@@ -138,7 +150,7 @@ CREATE PROCEDURE babel_cursor_varchar_proc
 AS
 BEGIN
 	  DECLARE @var_a varchar(100);
-	  DECLARE cur_a CURSOR FOR SELECT c FROM babel_cursor_t1 ORDER BY c;
+	  DECLARE cur_a CURSOR LOCAL FOR SELECT c FROM babel_cursor_t1 ORDER BY c;
 	  OPEN cur_a;
 	  FETCH NEXT FROM cur_a INTO @var_a;
 	  SELECT '@@fetch_status: ' + CAST(@@fetch_status AS VARCHAR(10));
@@ -167,7 +179,7 @@ CREATE PROCEDURE babel_cursor_uniqueidentifier_proc
 AS
 BEGIN
 	  DECLARE @var_a uniqueidentifier;
-	  DECLARE cur_a CURSOR FOR SELECT u FROM babel_cursor_t1 ORDER BY u;
+	  DECLARE cur_a CURSOR LOCAL FOR SELECT u FROM babel_cursor_t1 ORDER BY u;
 	  OPEN cur_a;
 	  FETCH NEXT FROM cur_a INTO @var_a;
 	  SELECT '@@fetch_status: ' + CAST(@@fetch_status AS VARCHAR(10));
@@ -196,7 +208,7 @@ CREATE PROCEDURE babel_cursor_sql_variant_proc
 AS
 BEGIN
 	  DECLARE @var_a sql_variant;
-	  DECLARE cur_a CURSOR FOR SELECT v FROM babel_cursor_t1 ORDER BY v;
+	  DECLARE cur_a CURSOR LOCAL FOR SELECT v FROM babel_cursor_t1 ORDER BY v;
 	  OPEN cur_a;
 	  FETCH NEXT FROM cur_a INTO @var_a;
 	  SELECT '@@fetch_status: ' + CAST(@@fetch_status AS VARCHAR(10));
@@ -230,7 +242,7 @@ BEGIN
 	  DECLARE @var_c varchar(100);
 	  DECLARE @var_u uniqueidentifier;
 	  DECLARE @var_v sql_variant;
-	  DECLARE cur_a CURSOR FOR SELECT i+100, d+0.1, c+'_postfix', u, v FROM babel_cursor_t1 ORDER BY i;
+	  DECLARE cur_a CURSOR LOCAL FOR SELECT i+100, d+0.1, c+'_postfix', u, v FROM babel_cursor_t1 ORDER BY i;
 	  OPEN cur_a;
 
 	  FETCH NEXT FROM cur_a INTO @var_i, @var_d, @var_c, @var_u, @var_v;
@@ -322,7 +334,7 @@ AS
 BEGIN
 	  DECLARE @var_a int;
 	  DECLARE @cnt int = 0;
-	  DECLARE cur_a CURSOR FORWARD_ONLY FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
+	  DECLARE cur_a CURSOR LOCAL FORWARD_ONLY FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
 	  OPEN cur_a;
 
 	  WHILE @cnt < 3
@@ -353,7 +365,7 @@ AS
 BEGIN
 	  DECLARE @var_a int;
 	  DECLARE @cnt int = 0;
-	  DECLARE cur_a CURSOR SCROLL FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
+	  DECLARE cur_a CURSOR LOCAL SCROLL FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
 	  OPEN cur_a;
 
 	  WHILE @cnt < 3
@@ -383,7 +395,7 @@ AS
 BEGIN
 	  DECLARE @var_a int;
 	  DECLARE @cnt int = 0;
-	  DECLARE cur_a CURSOR STATIC FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
+	  DECLARE cur_a CURSOR LOCAL STATIC FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
 	  OPEN cur_a;
 
 	  WHILE @cnt < 5
@@ -409,7 +421,7 @@ CREATE PROCEDURE babel_keyset_cursor_proc
 AS
 BEGIN
 	  DECLARE @var_a int;
-	  DECLARE cur_a CURSOR KEYSET FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
+	  DECLARE cur_a CURSOR LOCAL KEYSET FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
 	  OPEN cur_a;
 	  CLOSE cur_a;
 END;
@@ -422,7 +434,7 @@ CREATE PROCEDURE babel_dynamic_cursor_proc
 AS
 BEGIN
 	  DECLARE @var_a int;
-	  DECLARE cur_a CURSOR DYNAMIC FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
+	  DECLARE cur_a CURSOR LOCAL DYNAMIC FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
 	  OPEN cur_a;
 	  CLOSE cur_a;
 END;
@@ -436,7 +448,7 @@ AS
 BEGIN
 	  DECLARE @var_a int;
 	  DECLARE @cnt int = 0;
-	  DECLARE cur_a CURSOR FAST_FORWARD FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
+	  DECLARE cur_a CURSOR LOCAL FAST_FORWARD FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
 	  OPEN cur_a;
 
 	  WHILE @cnt < 5
@@ -463,7 +475,7 @@ AS
 BEGIN
 	  DECLARE @var_a int;
 	  DECLARE @cnt int = 0;
-	  DECLARE cur_a CURSOR READ_ONLY FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
+	  DECLARE cur_a CURSOR LOCAL READ_ONLY FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
 	  OPEN cur_a;
 	  FETCH NEXT FROM cur_a INTO @var_a;
 
@@ -492,7 +504,7 @@ CREATE PROCEDURE babel_scroll_locks_cursor_proc
 AS
 BEGIN
 	  DECLARE @var_a int;
-	  DECLARE cur_a CURSOR SCROLL_LOCKS FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
+	  DECLARE cur_a CURSOR LOCAL SCROLL_LOCKS FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
 	  OPEN cur_a;
 	  FETCH NEXT FROM cur_a INTO @var_a;
 	  CLOSE cur_a;
@@ -506,7 +518,7 @@ CREATE PROCEDURE babel_optimistic_cursor_proc
 AS
 BEGIN
 	  DECLARE @var_a int;
-	  DECLARE cur_a CURSOR OPTIMISTIC FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
+	  DECLARE cur_a CURSOR LOCAL OPTIMISTIC FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
 	  OPEN cur_a;
 	  FETCH NEXT FROM cur_a INTO @var_a;
 	  CLOSE cur_a;
@@ -521,7 +533,7 @@ CREATE PROCEDURE babel_cursor_fetch_options_proc
 AS
 BEGIN
 	DECLARE @var_a int;
-	DECLARE cur_a CURSOR SCROLL FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
+	DECLARE cur_a CURSOR LOCAL SCROLL FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
 	OPEN cur_a;
 	-- row 1
 	FETCH FROM cur_a INTO @var_a;
@@ -589,7 +601,7 @@ AS
 BEGIN
 	  DECLARE @var_a int;
 	  DECLARE @cnt int = 0;
-	  DECLARE cur_a CURSOR FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
+	  DECLARE cur_a CURSOR LOCAL FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
 	  OPEN cur_a;
 	  FETCH NEXT FROM cur_a INTO @var_a;
 
@@ -619,7 +631,7 @@ CREATE PROCEDURE babel_cursor_fetch_unopened_proc
 AS
 BEGIN
 	  DECLARE @var_a int;
-	  DECLARE cur_a CURSOR FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
+	  DECLARE cur_a CURSOR LOCAL FOR SELECT i FROM babel_cursor_t1 ORDER BY i;
 	  FETCH NEXT FROM cur_a INTO @var_a;
 	  SELECT '@@fetch_status: ' + CAST(@@fetch_status AS VARCHAR(10));
 END;
@@ -838,8 +850,8 @@ AS
 BEGIN
 	  DECLARE @var_i int;
 	  DECLARE @var_c varchar(10);
-	  DECLARE cur_i CURSOR FOR SELECT i FROM babel_cursor_t1;
-	  DECLARE cur_c CURSOR FOR SELECT c FROM babel_cursor_t1;
+	  DECLARE cur_i CURSOR LOCAL FOR SELECT i FROM babel_cursor_t1;
+	  DECLARE cur_c CURSOR LOCAL FOR SELECT c FROM babel_cursor_t1;
 	  DECLARE @refcur CURSOR;
 
 	  OPEN cur_i;
@@ -992,7 +1004,7 @@ CREATE PROCEDURE babel_cursor_status_proc
 AS
 BEGIN
 	  DECLARE @var_a int;
-	  DECLARE cur_a CURSOR FOR SELECT i FROM babel_cursor_t1 ORDER BY i
+	  DECLARE cur_a CURSOR LOCAL FOR SELECT i FROM babel_cursor_t1 ORDER BY i
 	  SELECT 'cursor_status (after decl): ' + cast(cursor_status('local','cur_a') as varchar(10));
 
 	  OPEN cur_a
@@ -1026,7 +1038,7 @@ CREATE PROCEDURE babel_nested_cursor_status_proc_level_2
 AS
 BEGIN
 	  DECLARE @var_a int;
-	  DECLARE cur_a CURSOR FOR SELECT i FROM babel_cursor_t1 ORDER BY i
+	  DECLARE cur_a CURSOR LOCAL FOR SELECT i FROM babel_cursor_t1 ORDER BY i
 	  SELECT 'cursor_status lv2 (after decl): ' + cast(cursor_status('local','cur_a') as varchar(10));
 	  OPEN cur_a
 	  SELECT 'cursor_status lv2 (after open): ' + cast(cursor_status('local','cur_a') as varchar(10));
@@ -1043,7 +1055,7 @@ CREATE PROCEDURE babel_nested_cursor_status_proc_level_1
 AS
 BEGIN
 	  DECLARE @var_a int;
-	  DECLARE cur_a CURSOR FOR SELECT i FROM babel_cursor_t1 ORDER BY i
+	  DECLARE cur_a CURSOR LOCAL FOR SELECT i FROM babel_cursor_t1 ORDER BY i
 	  SELECT 'cursor_status lv1 (after decl): ' + cast(cursor_status('local','cur_a') as varchar(10));
 	  OPEN cur_a
 	  SELECT 'cursor_status lv1 (after open): ' + cast(cursor_status('local','cur_a') as varchar(10));
@@ -1065,7 +1077,7 @@ CREATE PROCEDURE babel_nested_cursor_status_proc
 AS
 BEGIN
 	  DECLARE @var_a int;
-	  DECLARE cur_a CURSOR FOR SELECT i FROM babel_cursor_t1 ORDER BY i
+	  DECLARE cur_a CURSOR LOCAL FOR SELECT i FROM babel_cursor_t1 ORDER BY i
 	  SELECT 'cursor_status lv0 (after decl): ' + cast(cursor_status('local','cur_a') as varchar(10));
 	  EXEC babel_nested_cursor_status_proc_level_1
 	  -- result should not be affected
@@ -1148,7 +1160,7 @@ CREATE PROCEDURE babel_cursor_status_non_literal_param_proc
 AS
 BEGIN
 	  DECLARE @var_a int;
-	  DECLARE cur_a CURSOR FOR SELECT i FROM babel_cursor_t1 ORDER BY i
+	  DECLARE cur_a CURSOR LOCAL FOR SELECT i FROM babel_cursor_t1 ORDER BY i
 
 	  DECLARE @cur_source varchar(10) = 'local';
 	  DECLARE @cur_name varchar(10) = 'cur_a';
@@ -1170,7 +1182,7 @@ CREATE PROCEDURE babel_cursor_auto_close_proc
 AS
 BEGIN
 	  DECLARE @var_a int;
-	  DECLARE cur_a CURSOR FOR SELECT i FROM babel_cursor_t1;
+	  DECLARE cur_a CURSOR LOCAL FOR SELECT i FROM babel_cursor_t1;
 
 	  OPEN cur_a;
 	  FETCH NEXT FROM cur_a INTO @var_a;
@@ -1754,7 +1766,7 @@ CREATE PROCEDURE babel_311_cusor_fetch_in_while_proc
 AS
 BEGIN
 	  DECLARE @var_a int;
-	  DECLARE cur_a CURSOR FOR SELECT i FROM babel_cursor_t1 ORDER BY i
+	  DECLARE cur_a CURSOR LOCAL FOR SELECT i FROM babel_cursor_t1 ORDER BY i
 	  OPEN cur_a
 
 	  FETCH FROM cur_a INTO @var_a;
@@ -1774,7 +1786,7 @@ AS
 BEGIN
 	  DECLARE @cnt int;
 	  DECLARE @var_a int;
-	  DECLARE cur_a CURSOR FOR SELECT i FROM babel_cursor_t1 ORDER BY i
+	  DECLARE cur_a CURSOR LOCAL FOR SELECT i FROM babel_cursor_t1 ORDER BY i
 	  OPEN cur_a
 
 	  SET @cnt = 0
@@ -1805,7 +1817,7 @@ GO
 
 -- BABEL-881
 CREATE PROCEDURE babel_881_proc AS
-  DECLARE cur CURSOR FOR SELECT * FROM sysobjects
+  DECLARE cur CURSOR LOCAL FOR SELECT * FROM sysobjects
   DECLARE @v int
   DEALLOCATE cur;
 GO
@@ -1820,7 +1832,7 @@ BEGIN
 	  insert into #t values (2)
 	  insert into #t values (3)
 
-	  DECLARE TranLockCursor CURSOR FOR (select n from #t)
+	  DECLARE TranLockCursor CURSOR LOCAL FOR (select n from #t)
 	  OPEN TranLockCursor
 	  select '@@fetch_status before fetch=  '+convert(varchar,@@fetch_status)
 	  while @@fetch_status = 0
@@ -1836,6 +1848,8 @@ EXEC babel_943_proc
 GO
 
 DROP PROCEDURE babel_cursor_proc;
+DROP PROCEDURE babel_cursor_global_open_proc;
+DROP PROCEDURE babel_cursor_global_close_proc;
 DROP PROCEDURE babel_cursor_double_precision_proc;
 DROP PROCEDURE babel_cursor_varchar_proc;
 DROP PROCEDURE babel_cursor_uniqueidentifier_proc;

@@ -2613,7 +2613,12 @@ TdsSendDone(int token, int status, int curcmd, uint64_t nprocessed)
 	TdsPendingDoneRowCnt = nprocessed;
 
 	if (markErrorFlag)
+	{
 		TdsPendingDoneStatus |= TDS_DONE_ERROR;
+
+		/* the rows were sent, and then the commit of the statement failed */
+		TdsPendingDoneRowCnt = 0;
+	}
 
 	markErrorFlag = false;
 }

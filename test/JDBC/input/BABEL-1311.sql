@@ -65,7 +65,7 @@ go
 
 create procedure babel_1311_proc_multiple_parethesis as
 begin
-  DECLARE cur1 cursor for ((((select c_w_id from babel_1311_t))));
+  DECLARE cur1 cursor local for ((((select c_w_id from babel_1311_t))));
   DECLARE @var_c_w_id int;
 
   OPEN cur1;
@@ -82,19 +82,19 @@ go
 
 create procedure babel_1311_proc_multiple_parethesis_mismatch1 as
 begin
-  DECLARE cur1 cursor for select c_w_id from babel_1311_t);
+  DECLARE cur1 cursor local for select c_w_id from babel_1311_t);
 end;
 go
 
 create procedure babel_1311_proc_multiple_parethesis_mismatch2 as
 begin
-  DECLARE cur1 cursor for select (c_w_id from babel_1311_t));
+  DECLARE cur1 cursor local for select (c_w_id from babel_1311_t));
 end;
 go
 
 create procedure babel_1311_proc_with_clause as
 begin
-  DECLARE cur1 cursor for with cte_a as (select c_w_id from babel_1311_t where c_w_id = 2) select * from cte_a;
+  DECLARE cur1 cursor local for with cte_a as (select c_w_id from babel_1311_t where c_w_id = 2) select * from cte_a;
   DECLARE @var_c_w_id int;
 
   OPEN cur1;

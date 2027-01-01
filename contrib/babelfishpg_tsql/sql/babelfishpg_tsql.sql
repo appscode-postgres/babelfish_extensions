@@ -3478,7 +3478,7 @@ BEGIN
 
 		-- Get max length for each column based on the data
 		DECLARE @colname sys.VARCHAR(63), @basetype sys.VARCHAR(63), @maxlen int
-		DECLARE c CURSOR FOR SELECT colname, basetype, maxlen FROM #sp_bbf_autoformat ORDER BY colid
+		DECLARE c CURSOR LOCAL FOR SELECT colname, basetype, maxlen FROM #sp_bbf_autoformat ORDER BY colid
 		OPEN c
 		WHILE 1=1
 		BEGIN
@@ -3488,7 +3488,6 @@ BEGIN
 			EXECUTE(@cmd)
 		END
 		CLOSE c
-		DEALLOCATE c
 
 		-- Generate the final SELECT
 		DECLARE @selectlist sys.VARCHAR(8000) = ''

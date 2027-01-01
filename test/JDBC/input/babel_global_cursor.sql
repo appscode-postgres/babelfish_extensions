@@ -1,0 +1,182 @@
+-- cursors of the connection: DECLARE CURSOR GLOBAL, which is also the default
+SET NOCOUNT ON
+GO
+
+CREATE TABLE ql(x int); CREATE TABLE src(a int PRIMARY KEY, s varchar(10)); INSERT src VALUES(1,'one'),(2,'two'),(3,'three')
+GO
+
+-- G1 default scope, next batch, EXEC string, sp_executesql
+DECLARE c CURSOR FOR SELECT a FROM src ORDER BY a; OPEN c; DECLARE @a int; FETCH c INTO @a; SELECT 'G1', @a
+GO
+
+DECLARE @a int; FETCH NEXT FROM c INTO @a; SELECT 'next batch', @a, @@FETCH_STATUS, CURSOR_STATUS('global','c'), CURSOR_STATUS('local','c'), CURSOR_STATUS('variable','c'); EXEC('FETCH c'); EXEC sp_executesql N'FETCH GLOBAL c; SELECT @@FETCH_STATUS'; CLOSE c; SELECT 'closed', CURSOR_STATUS('global','c'); EXEC('DEALLOCATE c'); SELECT 'gone', CURSOR_STATUS('global','c')
+GO
+
+-- G2 errors
+OPEN nosuch; SELECT 'OPEN', @@ERROR; FETCH nosuch; SELECT 'FETCH', @@ERROR, @@FETCH_STATUS; CLOSE nosuch; SELECT 'CLOSE', @@ERROR; DEALLOCATE nosuch; SELECT 'DEALLOCATE', @@ERROR
+GO
+
+BEGIN TRAN; BEGIN TRY OPEN nosuch END TRY BEGIN CATCH SELECT ERROR_NUMBER(), ERROR_SEVERITY(), ERROR_STATE(), XACT_STATE(), ERROR_MESSAGE() END CATCH; ROLLBACK
+GO
+
+DECLARE c CURSOR FOR SELECT 1; FETCH c; SELECT 'not open', @@ERROR, @@FETCH_STATUS; CLOSE c; SELECT 'close not open', @@ERROR; OPEN c; OPEN c; SELECT 'open twice', @@ERROR; DECLARE c CURSOR FOR SELECT 2; SELECT 'declare twice', @@ERROR; FETCH c; DECLARE c CURSOR LOCAL FOR SELECT 3; SELECT 'local beside it', @@ERROR; OPEN c; FETCH c; FETCH GLOBAL c; FETCH GLOBAL c; SELECT 'end', @@FETCH_STATUS; DEALLOCATE c; SELECT CURSOR_STATUS('global','c'), CURSOR_STATUS('local','c'); DEALLOCATE c; SELECT CURSOR_STATUS('global','c'), CURSOR_STATUS('local','c')
+GO
+
+BEGIN TRAN; BEGIN TRY DECLARE c CURSOR GLOBAL FOR SELECT 1; DECLARE c CURSOR GLOBAL FOR SELECT 1 END TRY BEGIN CATCH SELECT ERROR_NUMBER(), ERROR_SEVERITY(), ERROR_STATE(), XACT_STATE(), ERROR_MESSAGE() END CATCH; ROLLBACK; SELECT 'after rollback', CURSOR_STATUS('global','c'); DEALLOCATE c
+GO
+
+IF CURSOR_STATUS('global','c')>-3 DEALLOCATE c
+GO
+
+CREATE PROCEDURE gdecl AS BEGIN DECLARE @x int=2; DECLARE gc CURSOR GLOBAL FOR SELECT a FROM src WHERE a>=@x ORDER BY a; SET @x=3 END
+GO
+
+CREATE PROCEDURE gopen AS BEGIN DECLARE @x int=1, @a int; OPEN gc; FETCH gc INTO @a; SELECT 'gopen', @a END
+GO
+
+CREATE PROCEDURE gleft AS BEGIN DECLARE gl CURSOR FOR SELECT a FROM src ORDER BY a; OPEN gl; FETCH gl END
+GO
+
+CREATE PROCEDURE gleftl AS BEGIN DECLARE gl CURSOR LOCAL FOR SELECT a FROM src ORDER BY a; OPEN gl; FETCH gl END
+GO
+
+-- G3 declared in a procedure, opened in another, read here
+EXEC gdecl; EXEC gopen; FETCH gc; FETCH gc; SELECT @@FETCH_STATUS; CLOSE gc; OPEN gc; FETCH gc; DEALLOCATE gc
+GO
+
+-- G4 a procedure that never deallocates, called twice
+EXEC gleft; EXEC gleft; SELECT 'G4', @@ERROR, CURSOR_STATUS('global','gl'); DEALLOCATE gl; EXEC gleftl; EXEC gleftl; SELECT CURSOR_STATUS('global','gl')
+GO
+
+IF CURSOR_STATUS('global','gl')>-3 DEALLOCATE gl
+GO
+
+-- G5 when are variables read: LOCAL, GLOBAL, cursor variable
+DECLARE @x int=3, @v CURSOR; DECLARE l5 CURSOR LOCAL FOR SELECT a FROM src WHERE a>=@x ORDER BY a; DECLARE g5 CURSOR GLOBAL FOR SELECT a FROM src WHERE a>=@x ORDER BY a; SET @v=CURSOR FOR SELECT a FROM src WHERE a>=@x ORDER BY a; SET @x=2; OPEN l5; FETCH l5; OPEN g5; FETCH g5; OPEN @v; FETCH @v; DEALLOCATE g5
+GO
+
+-- G6 cursor variables and references
+DECLARE @v CURSOR, @a int; DECLARE g6 CURSOR GLOBAL SCROLL STATIC FOR SELECT a FROM src ORDER BY a; SET @v=g6; OPEN @v; FETCH g6 INTO @a; SELECT 'g6', @a; FETCH @v INTO @a; SELECT '@v', @a; DEALLOCATE g6; SELECT CURSOR_STATUS('global','g6'), CURSOR_STATUS('variable','@v'); FETCH @v INTO @a; SELECT '@v after DEALLOCATE', @a, @@FETCH_STATUS; DEALLOCATE @v; SELECT CURSOR_STATUS('variable','@v')
+GO
+
+DECLARE @v CURSOR; DECLARE g6 CURSOR GLOBAL STATIC FOR SELECT a FROM src ORDER BY a; OPEN g6; SET @v=g6; DEALLOCATE @v; FETCH g6; SELECT CURSOR_STATUS('global','g6')
+GO
+
+DECLARE @v CURSOR; SET @v=GLOBAL g6; FETCH @v; CLOSE g6; SELECT CURSOR_STATUS('variable','@v'); DEALLOCATE GLOBAL g6; SET @v=nosuch; SELECT 'SET', @@ERROR
+GO
+
+IF CURSOR_STATUS('global','g6')>-3 DEALLOCATE g6
+GO
+
+-- G7 COMMIT and ROLLBACK, CURSOR_CLOSE_ON_COMMIT OFF and ON
+DECLARE d7 CURSOR FOR SELECT a FROM src ORDER BY a; DECLARE s7 CURSOR STATIC FOR SELECT a FROM src ORDER BY a; DECLARE f7 CURSOR FAST_FORWARD FOR SELECT a FROM src ORDER BY a
+BEGIN TRAN; OPEN d7; OPEN s7; OPEN f7; FETCH d7; FETCH s7; FETCH f7; COMMIT; SELECT 'after COMMIT', CURSOR_STATUS('global','d7'), CURSOR_STATUS('global','s7'), CURSOR_STATUS('global','f7'); FETCH d7; CLOSE d7; CLOSE s7; CLOSE f7
+OPEN d7; OPEN s7; BEGIN TRAN; OPEN f7; ROLLBACK; SELECT 'after ROLLBACK', CURSOR_STATUS('global','d7'), CURSOR_STATUS('global','s7'), CURSOR_STATUS('global','f7')
+GO
+
+IF CURSOR_STATUS('global','d7')>-1 CLOSE d7; IF CURSOR_STATUS('global','s7')>-1 CLOSE s7; IF CURSOR_STATUS('global','f7')>-1 CLOSE f7
+SET CURSOR_CLOSE_ON_COMMIT ON; BEGIN TRAN; OPEN d7; OPEN s7; OPEN f7; COMMIT; SELECT 'ON, after COMMIT', CURSOR_STATUS('global','d7'), CURSOR_STATUS('global','s7'), CURSOR_STATUS('global','f7'); BEGIN TRY FETCH d7 END TRY BEGIN CATCH SELECT ERROR_NUMBER() END CATCH
+GO
+
+IF CURSOR_STATUS('global','d7')>-1 CLOSE d7; IF CURSOR_STATUS('global','s7')>-1 CLOSE s7; IF CURSOR_STATUS('global','f7')>-1 CLOSE f7
+OPEN d7; OPEN s7; SELECT 'ON, autocommit', CURSOR_STATUS('global','d7'), CURSOR_STATUS('global','s7'); INSERT ql VALUES(1); SELECT 'ON, after a statement', CURSOR_STATUS('global','d7'), CURSOR_STATUS('global','s7'); BEGIN TRAN; SAVE TRAN p; ROLLBACK TRAN p; SELECT 'ON, after ROLLBACK to a savepoint', CURSOR_STATUS('global','d7'), CURSOR_STATUS('global','s7'); ROLLBACK; SELECT 'ON, after ROLLBACK', CURSOR_STATUS('global','d7'), CURSOR_STATUS('global','s7')
+GO
+
+SET CURSOR_CLOSE_ON_COMMIT OFF; DEALLOCATE d7; DEALLOCATE s7; DEALLOCATE f7
+GO
+
+-- G8 things that go out of scope under a global cursor
+CREATE PROCEDURE g8t AS BEGIN CREATE TABLE #t(a int); INSERT #t VALUES(1),(2),(3); DECLARE g8 CURSOR GLOBAL FOR SELECT a FROM #t ORDER BY a; OPEN g8; FETCH g8 END
+GO
+
+EXEC g8t; FETCH g8; SELECT 'temp table', @@ERROR, @@FETCH_STATUS
+GO
+
+IF CURSOR_STATUS('global','g8')>-3 DEALLOCATE g8
+GO
+
+CREATE PROCEDURE g8s AS BEGIN CREATE TABLE #t(a int); INSERT #t VALUES(1),(2),(3); DECLARE g8 CURSOR GLOBAL STATIC FOR SELECT a FROM #t ORDER BY a; OPEN g8; FETCH g8 END
+GO
+
+EXEC g8s; FETCH g8; SELECT 'temp table, static', @@ERROR, @@FETCH_STATUS; CLOSE g8; OPEN g8; SELECT 'opened again', @@ERROR
+GO
+
+IF CURSOR_STATUS('global','g8')>-3 DEALLOCATE g8
+GO
+
+DECLARE @t TABLE(a int); INSERT @t VALUES(1),(2),(3); DECLARE g8 CURSOR FOR SELECT a FROM @t; OPEN g8; FETCH g8; SELECT 'table variable, same batch', @@ERROR
+GO
+
+FETCH g8; SELECT 'table variable, next batch', @@ERROR, @@FETCH_STATUS
+GO
+
+IF CURSOR_STATUS('global','g8')>-3 DEALLOCATE g8
+GO
+
+DECLARE @t TABLE(a int); INSERT @t VALUES(1),(2),(3); DECLARE g8 CURSOR FOR SELECT a FROM @t
+GO
+
+OPEN g8; SELECT 'table variable, opened in the next batch', @@ERROR; FETCH g8
+GO
+
+IF CURSOR_STATUS('global','g8')>-3 DEALLOCATE g8
+GO
+
+-- G9 missing table: when does it fail
+DECLARE g9 CURSOR FOR SELECT a FROM nosuchtable; SELECT 'DECLARE', @@ERROR; OPEN g9; SELECT 'OPEN', @@ERROR
+GO
+
+SELECT CURSOR_STATUS('global','g9'); IF CURSOR_STATUS('global','g9')>-3 DEALLOCATE g9
+GO
+
+-- G10 functions and triggers
+CREATE FUNCTION g10() RETURNS int AS BEGIN DECLARE @a int; DECLARE gf CURSOR FOR SELECT a FROM src ORDER BY a; OPEN gf; FETCH gf INTO @a; RETURN @a*10+CURSOR_STATUS('global','gf') END
+GO
+
+SELECT dbo.g10(); SELECT CURSOR_STATUS('global','gf'); SELECT dbo.g10()
+GO
+
+CREATE FUNCTION g10g() RETURNS int AS BEGIN DECLARE @a int; DECLARE gf CURSOR GLOBAL FOR SELECT a FROM src; RETURN 1 END
+GO
+
+CREATE FUNCTION g10r() RETURNS int AS BEGIN DECLARE @a int; FETCH gx INTO @a; RETURN @a END
+GO
+
+DECLARE gx CURSOR GLOBAL FOR SELECT a FROM src ORDER BY a; OPEN gx; SELECT dbo.g10r(); DEALLOCATE gx
+GO
+
+-- G11 sp_cursor_list, sp_describe_cursor
+DECLARE gg CURSOR GLOBAL SCROLL STATIC FOR SELECT a FROM src; OPEN gg; DECLARE ll CURSOR LOCAL STATIC FOR SELECT a FROM src; DECLARE @r CURSOR, @n1 sysname, @n2 sysname, @sc int, @st int, @m int, @cc int, @sb int, @os int, @cr decimal(10), @fs int, @col int, @rc decimal(10), @lo int, @h int
+DECLARE @k int=1; WHILE @k<4 BEGIN EXEC sp_cursor_list @cursor_return=@r OUTPUT, @cursor_scope=@k; FETCH NEXT FROM @r INTO @n1,@n2,@sc,@st,@m,@cc,@sb,@os,@cr,@fs,@col,@rc,@lo,@h; WHILE @@FETCH_STATUS=0 BEGIN SELECT 'list', @k, @n1,@n2,@sc,@st,@m,@cc,@sb,@os,@cr,@fs,@col,@rc,@lo; FETCH NEXT FROM @r INTO @n1,@n2,@sc,@st,@m,@cc,@sb,@os,@cr,@fs,@col,@rc,@lo,@h END; CLOSE @r; DEALLOCATE @r; SET @k+=1 END
+EXEC sp_describe_cursor @cursor_return=@r OUTPUT, @cursor_source=N'global', @cursor_identity=N'gg'; FETCH NEXT FROM @r INTO @n1,@n2,@sc,@st,@m,@cc,@sb,@os,@cr,@fs,@col,@rc,@lo,@h; SELECT 'describe', @n1,@n2,@sc,@st,@m,@cc,@sb,@os,@cr,@fs,@col,@rc,@lo
+GO
+
+DEALLOCATE gg
+GO
+
+-- G12 options
+DECLARE c12 CURSOR LOCAL GLOBAL FOR SELECT 1
+GO
+
+DECLARE [C 13] CURSOR FOR SELECT 13; OPEN [c 13]; FETCH "C 13"; DEALLOCATE [C 13]; DECLARE C14 CURSOR FOR SELECT 14; OPEN c14; FETCH C14; SELECT CURSOR_STATUS('global','C14'), CURSOR_STATUS('GLOBAL','c14'); DEALLOCATE c14
+GO
+
+-- G14 cursor OUTPUT parameter
+CREATE PROCEDURE g14 @c CURSOR VARYING OUTPUT AS BEGIN SET @c=CURSOR FORWARD_ONLY STATIC FOR SELECT a FROM src ORDER BY a; OPEN @c END
+GO
+
+DECLARE @v CURSOR, @a int; EXEC g14 @c=@v OUTPUT; FETCH @v INTO @a; SELECT 'G14', @a, @@FETCH_STATUS, CURSOR_STATUS('variable','@v'); CLOSE @v; DEALLOCATE @v
+GO
+
+-- G15 error in a procedure with an open global cursor
+CREATE PROCEDURE g15 AS BEGIN DECLARE g15c CURSOR FOR SELECT a FROM src ORDER BY a; OPEN g15c; FETCH g15c; RAISERROR('x',16,1); SELECT 1/0 END
+GO
+
+BEGIN TRY EXEC g15 END TRY BEGIN CATCH SELECT ERROR_NUMBER(), CURSOR_STATUS('global','g15c') END CATCH; FETCH g15c; SELECT @@ERROR, @@FETCH_STATUS; DEALLOCATE g15c
+GO
+
+DROP PROCEDURE gdecl,gopen,gleft,gleftl,g8t,g8s,g14,g15; DROP FUNCTION g10
+GO
+
+IF OBJECT_ID('g10r') IS NOT NULL DROP FUNCTION g10r; IF OBJECT_ID('g10g') IS NOT NULL DROP FUNCTION g10g; DROP TABLE ql,src
+GO

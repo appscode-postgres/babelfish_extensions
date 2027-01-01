@@ -58,6 +58,7 @@
 #include "utils/formatting.h"
 
 #include "pltsql.h"
+#include "pltsql-2.h"
 #include "hooks.h"
 #include "access/xact.h"
 #include "err_handler.h"
@@ -457,7 +458,7 @@ static void pltsql_free_orphaned_econtext(PLtsql_execstate *estate);
 static void pltsql_commit_not_required_impl_txn(PLtsql_execstate *estate);
 void		pltsql_destroy_econtext(PLtsql_execstate *estate);
 void		pltsql_estate_cleanup(void);
-static void assign_simple_var(PLtsql_execstate *estate, PLtsql_var *var,
+void assign_simple_var(PLtsql_execstate *estate, PLtsql_var *var,
 							  Datum newvalue, bool isnull, bool freeable);
  /* static */ void assign_text_var(PLtsql_execstate *estate, PLtsql_var *var,
 								   const char *str);
@@ -480,13 +481,10 @@ static void pltsql_init_exec_error_data(PLtsqlErrorData *error_data);
 static void pltsql_copy_exec_error_data(PLtsqlErrorData *src, PLtsqlErrorData *dst);
 PLtsql_estate_err *pltsql_clone_estate_err(PLtsql_estate_err *err);
 
-extern void pltsql_init_anonymous_cursors(PLtsql_execstate *estate);
-extern void pltsql_cleanup_local_cursors(PLtsql_execstate *estate);
 extern void pltsql_get_cursor_definition(char *curname, PLtsql_expr **explicit_expr, int *cursor_options);
 extern void pltsql_update_cursor_fetch_status(char *curname, int fetch_status);
 extern void pltsql_update_cursor_row_count(char *curname, int64 row_count);
 extern void pltsql_update_cursor_last_operation(char *curname, int last_operation);
-extern char *pltsql_demangle_curname(char *curname);
 
 extern bool called_from_tsql_insert_execute;
 
@@ -663,15 +661,13 @@ pltsql_exec_function(PLtsql_function *func, FunctionCallInfo fcinfo,
 		}
 	}
 
-	pltsql_init_anonymous_cursors(&estate);
-
 	estate.err_text = gettext_noop("during function entry");
 
 	/*
 	 * Set the magic variable FOUND to false
 	 */
 	exec_set_found(&estate, false);
-	exec_set_fetch_status(&estate, -9); /* not fetching */
+	/* @@FETCH_STATUS belongs to the connection, a call does not change it */
 
 	/*
 	 * Let the instrumentation plugin peek at this function
@@ -1168,15 +1164,13 @@ pltsql_exec_trigger(PLtsql_function *func,
 	rc = SPI_register_trigger_data(trigdata);
 	Assert(rc >= 0);
 
-	pltsql_init_anonymous_cursors(&estate);
-
 	estate.err_text = gettext_noop("during function entry");
 
 	/*
 	 * Set the magic variable FOUND to false
 	 */
 	exec_set_found(&estate, false);
-	exec_set_fetch_status(&estate, -9); /* not fetching */
+	/* @@FETCH_STATUS belongs to the connection, a call does not change it */
 
 	/*
 	 * Let the instrumentation plugin peek at this function
@@ -1331,7 +1325,7 @@ pltsql_exec_trigger(PLtsql_function *func,
 		 */
 
 		/* Close/Deallocate LOCAL cursors */
-		pltsql_cleanup_local_cursors(&estate);
+		pltsql_cleanup_local_cursors(&estate, true);
 
 		pltsql_estate_cleanup();
 		PG_RE_THROW();
@@ -1345,7 +1339,7 @@ pltsql_exec_trigger(PLtsql_function *func,
 		((*pltsql_plugin_ptr)->func_end) (&estate, func);
 
 	/* Close/Deallocate LOCAL cursors */
-	pltsql_cleanup_local_cursors(&estate);
+	pltsql_cleanup_local_cursors(&estate, false);
 
 	/* Clean up any leftover temporary memory */
 	pltsql_destroy_econtext(&estate);
@@ -1396,8 +1390,6 @@ pltsql_exec_event_trigger(PLtsql_function *func, EventTriggerData *trigdata)
 	estate.err_text = gettext_noop("during initialization of execution state");
 	copy_pltsql_datums(&estate, func);
 
-	pltsql_init_anonymous_cursors(&estate);
-
 	/*
 	 * Let the instrumentation plugin peek at this function
 	 */
@@ -1446,7 +1438,7 @@ pltsql_exec_event_trigger(PLtsql_function *func, EventTriggerData *trigdata)
 		 */
 
 		/* Close/Deallocate LOCAL cursors */
-		pltsql_cleanup_local_cursors(&estate);
+		pltsql_cleanup_local_cursors(&estate, true);
 
 		pltsql_estate_cleanup();
 		PG_RE_THROW();
@@ -1460,7 +1452,7 @@ pltsql_exec_event_trigger(PLtsql_function *func, EventTriggerData *trigdata)
 		((*pltsql_plugin_ptr)->func_end) (&estate, func);
 
 	/* Close/Deallocate LOCAL cursors */
-	pltsql_cleanup_local_cursors(&estate);
+	pltsql_cleanup_local_cursors(&estate, false);
 
 	/* Clean up any leftover temporary memory */
 	pltsql_destroy_econtext(&estate);
@@ -2391,7 +2383,11 @@ exec_stmt_assign(PLtsql_execstate *estate, PLtsql_stmt_assign *stmt)
 {
 	Assert(stmt->varno >= 0);
 
-	exec_assign_expr(estate, estate->datums[stmt->varno], stmt->expr);
+	if (stmt->is_cursor)
+		pltsql_set_cursor_variable(estate, (PLtsql_var *) estate->datums[stmt->varno],
+								   (PLtsql_var *) estate->datums[stmt->cursor_dno]);
+	else
+		exec_assign_expr(estate, estate->datums[stmt->varno], stmt->expr);
 
 	exec_set_rowcount(1);
 
@@ -4393,6 +4389,7 @@ pltsql_estate_setup(PLtsql_execstate *estate,
 		&& rsi;
 	estate->in_insert_exec = false;
 	estate->pending_insert = NULL;
+	pltsql_init_cursor_owner(estate);
 
 	estate->explain_infos = NIL;
 
@@ -6254,6 +6251,13 @@ exec_stmt_dynfors(PLtsql_execstate *estate, PLtsql_stmt_dynfors *stmt)
 }
 
 
+/* The variables that an expression uses, for cursor.c */
+ParamListInfo
+pltsql_setup_param_list(PLtsql_execstate *estate, PLtsql_expr *expr)
+{
+	return setup_param_list(estate, expr);
+}
+
 /* ----------
  * exec_stmt_open			Execute an OPEN cursor statement
  * ----------
@@ -6262,32 +6266,25 @@ static int
 exec_stmt_open(PLtsql_execstate *estate, PLtsql_stmt_open *stmt)
 {
 	PLtsql_var *curvar;
-	MemoryContext stmt_mcontext = NULL;
 	char	   *curname = NULL;
 	PLtsql_expr *query;
 	Portal		portal;
 	ParamListInfo paramLI;
 
 	/* ----------
-	 * Get the cursor variable and if it has an assigned name, check
-	 * that it's not in use currently.
+	 * Get the cursor and check that it's not in use currently.  Only
+	 * OPEN FOR sets the cursor variable itself.
 	 * ----------
 	 */
 	curvar = (PLtsql_var *) (estate->datums[stmt->curvar]);
-	if (!curvar->isnull)
+	if (!curvar->isnull || (stmt->query == NULL && stmt->dynquery == NULL))
 	{
-		MemoryContext oldcontext;
+		curname = pltsql_find_cursor(estate, curvar, stmt->global, false);
 
-		/* We only need stmt_mcontext to hold the cursor name string */
-		stmt_mcontext = get_stmt_mcontext(estate);
-		oldcontext = MemoryContextSwitchTo(stmt_mcontext);
-		curname = TextDatumGetCString(curvar->value);
-		MemoryContextSwitchTo(oldcontext);
-
-		if (SPI_cursor_find(curname) != NULL)
+		if (pltsql_find_cursor_portal(curname) != NULL)
 			ereport(ERROR,
 					(errcode(ERRCODE_DUPLICATE_CURSOR),
-					 errmsg("cursor \"%s\" already in use", curname)));
+					 errmsg("The cursor is already open.")));
 	}
 
 	/* ----------
@@ -6334,98 +6331,38 @@ exec_stmt_open(PLtsql_execstate *estate, PLtsql_stmt_open *stmt)
 	{
 		/* ----------
 		 * This is an OPEN cursor
-		 *
-		 * Note: parser should already have checked that statement supplies
-		 * args iff cursor needs them, but we check again to be safe.
 		 * ----------
 		 */
-		if (stmt->argquery != NULL)
-		{
-			/* ----------
-			 * OPEN CURSOR with args.  We fake a SELECT ... INTO ...
-			 * statement to evaluate the args and put 'em into the
-			 * internal row.
-			 * ----------
-			 */
-			PLtsql_stmt_execsql set_args;
-
-			if (curvar->cursor_explicit_argrow < 0)
-				ereport(ERROR,
-						(errcode(ERRCODE_SYNTAX_ERROR),
-						 errmsg("arguments given for cursor without arguments")));
-
-			memset(&set_args, 0, sizeof(set_args));
-			set_args.cmd_type = PLTSQL_STMT_EXECSQL;
-			set_args.lineno = stmt->lineno;
-			set_args.sqlstmt = stmt->argquery;
-			set_args.into = true;
-			/* XXX historically this has not been STRICT */
-			set_args.target = (PLtsql_variable *)
-				(estate->datums[curvar->cursor_explicit_argrow]);
-
-			if (exec_stmt_execsql(estate, &set_args) != PLTSQL_RC_OK)
-				elog(ERROR, "open cursor failed during argument processing");
-		}
-		else if (curvar->isconst)
-		{
-			if (curvar->cursor_explicit_argrow >= 0)
-				ereport(ERROR,
-						(errcode(ERRCODE_SYNTAX_ERROR),
-						 errmsg("arguments required for cursor")));
-		}
-
-		if (curvar->isconst)
-		{
-			query = curvar->cursor_explicit_expr;
-			if (query->plan == NULL)
-				exec_prepare_plan(estate, query, curvar->cursor_options, true);
-		}
-		else
-		{
-			/*
-			 * T-SQL cursor variable can refer to another constant cursor.
-			 * lookup cursor hash to get cursor definition.
-			 */
-			int			cursor_options;
-
-			pltsql_get_cursor_definition(TextDatumGetCString(curvar->value), &query, &cursor_options);
-			if (query == NULL)
-			{
-				ereport(ERROR,
-						(errcode(ERRCODE_INTERNAL_ERROR),
-						 errmsg("can't find corresponding cursor definition %s referring to", curvar->refname)));
-			}
-
-			if (query->plan == NULL)
-				exec_prepare_plan(estate, query, cursor_options, true);
-		}
+		portal = pltsql_open_cursor(estate, curname);
+		query = NULL;
 	}
 
-	/*
-	 * Set up ParamListInfo for this query
-	 */
-	paramLI = setup_param_list(estate, query);
+	if (query != NULL)
+	{
+		/*
+		 * Set up ParamListInfo for this query
+		 */
+		paramLI = setup_param_list(estate, query);
 
-	/*
-	 * Open the cursor (the paramlist will get copied into the portal)
-	 */
-	portal = SPI_cursor_open_with_paramlist(curname, query->plan,
-											paramLI,
-											estate->readonly_func);
-	if (portal == NULL)
-		elog(ERROR, "could not open cursor: %s",
-			 SPI_result_code_string(SPI_result));
+		/*
+		 * Open the cursor (the paramlist will get copied into the portal)
+		 */
+		portal = SPI_cursor_open_with_paramlist(curname, query->plan,
+												paramLI,
+												estate->readonly_func);
+		if (portal == NULL)
+			elog(ERROR, "could not open cursor: %s",
+				 SPI_result_code_string(SPI_result));
 
-	/*
-	 * If cursor variable was NULL, store the generated portal name in it
-	 */
-	if (curname == NULL)
-		assign_text_var(estate, curvar, portal->name);
+		/*
+		 * If cursor variable was NULL, store the generated portal name in it
+		 */
+		if (curname == NULL)
+			assign_text_var(estate, curvar, portal->name);
+	}
 
 	/* If we had any transient data, clean it up */
 	exec_eval_cleanup(estate);
-	if (stmt_mcontext)
-		MemoryContextReset(stmt_mcontext);
 
 	exec_set_rowcount(0);
 
@@ -6435,8 +6372,8 @@ exec_stmt_open(PLtsql_execstate *estate, PLtsql_stmt_open *stmt)
 	 */
 	exec_set_fetch_status(estate, 0);
 
-	curname = TextDatumGetCString(curvar->value);
-	pltsql_update_cursor_fetch_status(curname, 0);
+	curname = pstrdup(portal->name);
+	pltsql_update_cursor_fetch_status(curname, -9); /* no FETCH yet */
 	pltsql_update_cursor_last_operation(curname, 1);
 	pfree(curname);
 
@@ -6461,28 +6398,22 @@ exec_stmt_fetch(PLtsql_execstate *estate, PLtsql_stmt_fetch *stmt)
 	Portal		portal;
 	char	   *curname;
 	uint64		n;
-	MemoryContext oldcontext;
 
 	/* ----------
 	 * Get the portal of the cursor by name
 	 * ----------
 	 */
 	curvar = (PLtsql_var *) (estate->datums[stmt->curvar]);
-	if (curvar->isnull)
-		ereport(ERROR,
-				(errcode(ERRCODE_NULL_VALUE_NOT_ALLOWED),
-				 errmsg("cursor variable \"%s\" is null", curvar->refname)));
 
-	/* Use eval_mcontext for short-lived string */
-	oldcontext = MemoryContextSwitchTo(get_eval_mcontext(estate));
-	curname = TextDatumGetCString(curvar->value);
-	MemoryContextSwitchTo(oldcontext);
+	/* A loop on @@FETCH_STATUS must end when the FETCH fails */
+	exec_set_fetch_status(estate, -1);
 
-	portal = SPI_cursor_find(curname);
+	curname = pltsql_find_cursor(estate, curvar, stmt->global, false);
+	portal = pltsql_find_cursor_portal(curname);
 	if (portal == NULL)
 		ereport(ERROR,
 				(errcode(ERRCODE_UNDEFINED_CURSOR),
-				 errmsg("cursor \"%s\" does not exist", pltsql_demangle_curname(curname))));
+				 errmsg("Cursor is not open.")));
 
 	/* Calculate position for FETCH_RELATIVE or FETCH_ABSOLUTE */
 	if (stmt->expr)
@@ -6520,9 +6451,8 @@ exec_stmt_fetch(PLtsql_execstate *estate, PLtsql_stmt_fetch *stmt)
 			 * ----------
 			 */
 			target = (PLtsql_variable *) estate->datums[stmt->target->dno];
-			if (n == 0)
-				exec_move_row(estate, target, NULL, tuptab->tupdesc);
-			else
+			/* without a row the variables keep their values */
+			if (n != 0)
 				exec_move_row(estate, target, tuptab->vals[0], tuptab->tupdesc);
 		}
 		else					/* no target. push the result to client */
@@ -6555,7 +6485,7 @@ exec_stmt_fetch(PLtsql_execstate *estate, PLtsql_stmt_fetch *stmt)
 	exec_set_found(estate, n != 0);
 	exec_set_fetch_status(estate, n == 0 ? -1 : 0);
 
-	curname = TextDatumGetCString(curvar->value);
+	curname = pstrdup(portal->name);
 	pltsql_update_cursor_fetch_status(curname, n == 0 ? -1 : 0);
 	pltsql_update_cursor_row_count(curname, n);
 	pltsql_update_cursor_last_operation(curname, 2);
@@ -6576,30 +6506,20 @@ exec_stmt_close(PLtsql_execstate *estate, PLtsql_stmt_close *stmt)
 	PLtsql_var *curvar;
 	Portal		portal;
 	char	   *curname;
-	MemoryContext oldcontext;
 
 	/* ----------
 	 * Get the portal of the cursor by name
 	 * ----------
 	 */
 	curvar = (PLtsql_var *) (estate->datums[stmt->curvar]);
-	if (curvar->isnull)
-		ereport(ERROR,
-				(errcode(ERRCODE_NULL_VALUE_NOT_ALLOWED),
-				 errmsg("cursor variable \"%s\" is null", curvar->refname)));
-
-	/* Use eval_mcontext for short-lived string */
-	oldcontext = MemoryContextSwitchTo(get_eval_mcontext(estate));
-	curname = TextDatumGetCString(curvar->value);
-	MemoryContextSwitchTo(oldcontext);
-
-	portal = SPI_cursor_find(curname);
+	curname = pltsql_find_cursor(estate, curvar, stmt->global, false);
+	portal = pltsql_find_cursor_portal(curname);
 	if (portal == NULL)
 		ereport(ERROR,
 				(errcode(ERRCODE_UNDEFINED_CURSOR),
-				 errmsg("cursor \"%s\" does not exist", pltsql_demangle_curname(curname))));
+				 errmsg("Cursor is not open.")));
 
-	if (IS_TDS_CLIENT() && portal->portalPinned)
+	if (portal->portalPinned)
 		UnpinPortal(portal);
 	/* ----------
 	 * And close it.
@@ -10415,7 +10335,7 @@ pltsql_subxact_cb(SubXactEvent event, SubTransactionId mySubid,
  * lest we do the release of the old value incorrectly (not to mention
  * the detoasting business).
  */
-static void
+void
 assign_simple_var(PLtsql_execstate *estate, PLtsql_var *var,
 				  Datum newvalue, bool isnull, bool freeable)
 {
@@ -10918,7 +10838,7 @@ pltsql_exec_function_cleanup(PLtsql_execstate *estate, PLtsql_function *func, Er
 	PG_TRY();
 	{
 		/* Close/Deallocate LOCAL cursors */
-		pltsql_cleanup_local_cursors(estate);
+		pltsql_cleanup_local_cursors(estate, plerrcontext == NULL);
 
 		/* Drop the tables linked to table variables */
 		pltsql_clean_table_variables(estate, func);
