@@ -88,6 +88,7 @@ rewrite_object_refs(Node *stmt)
 		case T_UpdateStmt:
 		case T_DeleteStmt:
 		case T_InsertStmt:
+		case T_MergeStmt:
 			{
 				/*
 				 * For INSERT ... EXECUTE, rewrite the schema name

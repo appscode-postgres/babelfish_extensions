@@ -64,7 +64,8 @@ override_txn_behaviour(PLtsql_stmt *stmt)
 					plansource->commandTag &&
 					(plansource->commandTag == CMDTAG_INSERT ||
 					 plansource->commandTag == CMDTAG_UPDATE ||
-					 plansource->commandTag == CMDTAG_DELETE))
+					 plansource->commandTag == CMDTAG_DELETE ||
+					 plansource->commandTag == CMDTAG_MERGE))
 				{
 					override_flag |= IGNORABLE_ERROR;
 				}

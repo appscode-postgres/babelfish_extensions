@@ -1206,6 +1206,9 @@ typedef struct PLtsql_stmt_execsql
 	bool		is_set_tran_isolation; /* SET TRANSACTION ISOLATION? */
 	char	   *original_query; /* Only for batch level statement. */
 	bool        is_schemabinding; /* Is schema binding? */
+	bool		is_merge_holdlock;	/* MERGE with a HOLDLOCK or SERIALIZABLE
+									 * hint on the target: a concurrent
+									 * unique violation is retried (pl_exec.c) */
 } PLtsql_stmt_execsql;
 
 /*

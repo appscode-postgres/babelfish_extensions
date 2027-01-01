@@ -152,6 +152,7 @@ std::string extractIndexValues(std::vector<TSqlParser::Index_valueContext *> ind
 static void *makeBatch(TSqlParser::Tsql_fileContext *ctx, tsqlBuilder &builder);
 
 static void process_execsql_destination(TSqlParser::Dml_statementContext *ctx, PLtsql_stmt_execsql *stmt);
+static void process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_execsql *stmt, ParserRuleContext *baseCtx);
 static void process_execsql_remove_unsupported_tokens(TSqlParser::Dml_statementContext *ctx, PLtsql_expr_query_mutator *exprMutator);
 static bool post_process_create_table(TSqlParser::Create_tableContext *ctx, PLtsql_stmt_execsql *stmt, TSqlParser::Ddl_statementContext *baseCtx);
 static bool post_process_alter_table(TSqlParser::Alter_tableContext *ctx, PLtsql_stmt_execsql *stmt, TSqlParser::Ddl_statementContext *baseCtx);
@@ -1949,6 +1950,9 @@ public:
 		}
 
 		process_execsql_remove_unsupported_tokens(ctx, statementMutator.get());
+
+		if (ctx->merge_statement())
+			process_execsql_merge(ctx->merge_statement(), stmt, ctx);
 
 		// record whether the stmt is an INSERT-EXEC stmt
 		stmt->insert_exec =
@@ -7553,6 +7557,248 @@ void process_execsql_destination(TSqlParser::Dml_statementContext *ctx, PLtsql_s
 	else if (ctx->update_statement())
 	{
 		process_execsql_destination_update(ctx->update_statement(), stmt);
+	}
+}
+
+
+/*
+ * MERGE.  T-SQL MERGE is translated, by rewriting the statement text, to the
+ * native PostgreSQL MERGE that the backend grammar accepts (MergeStmt):
+ *
+ *   MERGE [TOP (n)] [INTO] tgt [WITH (hints)] [[AS] a] USING src ON cond
+ *     WHEN [NOT] MATCHED [BY TARGET|SOURCE] [AND c] THEN UPDATE SET .. | DELETE | INSERT ..
+ *     [OUTPUT ..] [OPTION (..)] ;
+ *
+ * becomes
+ *
+ *   MERGE INTO tgt [a] USING src ON cond WHEN .. THEN ..
+ *     RETURNING WITH (OLD AS deleted, NEW AS inserted) ..
+ *
+ * What changes: INTO is added, table and query hints are removed (HOLDLOCK and
+ * SERIALIZABLE are remembered in stmt->is_merge_holdlock), the SET targets lose
+ * their qualifier (PostgreSQL wants bare column names), compound assignments
+ * (col += x) become col = tgt.col + (x), OUTPUT becomes RETURNING with
+ * deleted/inserted bound to OLD/NEW, $action becomes merge_action(), and
+ * OUTPUT ... INTO becomes a data-modifying CTE that feeds an INSERT.
+ *
+ * Every rewrite is registered in rewritten_query_fragment, which is applied
+ * together with the rewrites of the low-level rules (names, local ids).  The
+ * fragments must not overlap, so the ones that a removal covers are dropped.
+ */
+static void
+merge_erase_fragments(size_t start, size_t stop)
+{
+	rewritten_query_fragment.erase(rewritten_query_fragment.lower_bound(start), rewritten_query_fragment.upper_bound(stop));
+	local_id_positions.erase(local_id_positions.lower_bound(start), local_id_positions.upper_bound(stop));
+}
+
+static void
+merge_replace(size_t start, size_t stop, antlr4::Token *anyTok, const std::string &repl)
+{
+	std::string orig = anyTok->getInputStream()->getText(misc::Interval(start, stop));
+
+	merge_erase_fragments(start, stop);
+	rewritten_query_fragment.emplace(std::make_pair(start, std::make_pair(orig, repl)));
+}
+
+static void
+merge_replace_tok(tree::TerminalNode *t, const std::string &repl)
+{
+	merge_replace(t->getSymbol()->getStartIndex(), t->getSymbol()->getStopIndex(), t->getSymbol(), repl);
+}
+
+static void
+merge_insert_at(size_t pos, const std::string &text, ParserRuleContext *ctx)
+{
+	if (!rewritten_query_fragment.emplace(std::make_pair(pos, std::make_pair(std::string(""), text))).second)
+		throw PGErrorWrapperException(ERROR, ERRCODE_INTERNAL_ERROR, "can't rewrite the MERGE statement: overlapping rewrites", getLineAndPos(ctx));
+}
+
+static void
+process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_execsql *stmt, ParserRuleContext *baseCtx)
+{
+	PLtsql_expr *sqlstmt = stmt->sqlstmt;
+	std::string target_qualifier;	/* what a column of the target is qualified with */
+	std::string target_alias;		/* alias if given, lower-cased, unquoted */
+	std::string target_name;		/* unqualified table name, lower-cased, unquoted */
+	bool		output_to_table = false;
+	TSqlParser::Output_clauseContext *oc = mctx->output_clause();
+
+	/* Error 10713: a MERGE must end with a semicolon (a bracket inside INSERT ... SELECT FROM (MERGE ...)) */
+	if (!mctx->final_char)
+		throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "A MERGE statement must be terminated by a semi-colon (;).", getLineAndPos(mctx));
+
+	if (mctx->PERCENT())
+		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "MERGE TOP (n) PERCENT is not supported in Babelfish.", getLineAndPos(mctx->PERCENT()));
+
+	/* the target */
+	{
+		auto ddl = mctx->ddl_object();
+
+		if (mctx->as_table_alias())
+		{
+			auto ta = mctx->as_table_alias()->table_alias();
+
+			target_alias = stripQuoteFromId(ta->id());
+			target_qualifier = ::getFullText(ta->id());
+			if (ta->with_table_hints())
+			{
+				for (auto h : ta->with_table_hints()->table_hint())
+					if (h->HOLDLOCK() || h->SERIALIZABLE())
+						stmt->is_merge_holdlock = true;
+				merge_erase_fragments(ta->with_table_hints()->getStart()->getStartIndex(), ta->with_table_hints()->getStop()->getStopIndex());
+				removeCtxStringFromQuery(sqlstmt, ta->with_table_hints(), baseCtx);
+			}
+		}
+		if (ddl->local_id())
+		{
+			target_name = ::getFullText(ddl->local_id());
+			if (target_qualifier.empty())
+				target_qualifier = "\"" + target_name + "\"";
+		}
+		else if (ddl->full_object_name())
+		{
+			target_name = stripQuoteFromId(ddl->full_object_name()->object_name);
+			if (target_qualifier.empty())
+				target_qualifier = ::getFullText(ddl->full_object_name()->object_name);
+		}
+		std::transform(target_name.begin(), target_name.end(), target_name.begin(), ::tolower);
+		std::transform(target_alias.begin(), target_alias.end(), target_alias.begin(), ::tolower);
+
+		if (mctx->with_table_hints())
+		{
+			auto wh = mctx->with_table_hints();
+
+			if (wh->sample_clause())
+				throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "A TABLESAMPLE clause is not allowed on the target of a MERGE.", getLineAndPos(wh));
+			for (auto h : wh->table_hint())
+				if (h->HOLDLOCK() || h->SERIALIZABLE())
+					stmt->is_merge_holdlock = true;
+			if (ddl->full_object_name())
+				extractTableHints(wh, extractTableName(ddl, nullptr));
+			merge_erase_fragments(wh->getStart()->getStartIndex(), wh->getStop()->getStopIndex());
+			removeCtxStringFromQuery(sqlstmt, wh, baseCtx);
+		}
+	}
+
+	/* the source: one table source, whose hints go away */
+	if (mctx->table_sources())
+	{
+		auto items = mctx->table_sources()->table_source_item();
+
+		if (items.size() > 1)
+			throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "Incorrect syntax near ','. A MERGE statement takes exactly one table source in USING.", getLineAndPos(items[1]));
+		for (auto tctx : items)
+			post_process_table_source(tctx, sqlstmt, baseCtx);
+	}
+
+	/* WHEN clauses */
+	for (auto wm : mctx->when_matches())
+	{
+		auto mm = wm->merge_matched();
+
+		if (!mm || mm->DELETE())
+			continue;
+
+		for (auto e : mm->update_elem_merge())
+		{
+			TSqlParser::Full_column_nameContext *col = e->full_column_name();
+
+			if (!col || e->LOCAL_ID() || !e->expression())
+				throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "Only assignments to columns of the target are supported in the UPDATE action of MERGE.", getLineAndPos(e));
+			if (!col->column_name)
+				throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "Assignments to a column of a spatial or user-defined type member are not supported in the UPDATE action of MERGE.", getLineAndPos(e));
+
+			/* a qualifier of the SET target must name the target table, or its alias if it has one */
+			if (col->tablename)
+			{
+				std::string q = stripQuoteFromId(col->tablename);
+
+				std::transform(q.begin(), q.end(), q.begin(), ::tolower);
+				if (!(target_alias.empty() ? q == target_name : q == target_alias) || col->server || col->schema)
+					throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR,
+												  format_errmsg("The column reference \"%s\" is not allowed because it refers to a base table that is not being modified in this statement.", ::getFullText(col).c_str()),
+												  getLineAndPos(col));
+				/* PostgreSQL takes a bare column name here */
+				merge_replace(col->getStart()->getStartIndex(), col->column_name->getStart()->getStartIndex() - 1, col->getStart(), "");
+			}
+
+			if (e->assignment_operator())
+			{
+				/* col op= expr  ->  col = tgt.col op (expr) */
+				auto ao = e->assignment_operator();
+				tree::TerminalNode *anode = nullptr;
+
+				if (ao->PLUS_ASSIGN()) anode = ao->PLUS_ASSIGN();
+				else if (ao->MINUS_ASSIGN()) anode = ao->MINUS_ASSIGN();
+				else if (ao->MULT_ASSIGN()) anode = ao->MULT_ASSIGN();
+				else if (ao->DIV_ASSIGN()) anode = ao->DIV_ASSIGN();
+				else if (ao->MOD_ASSIGN()) anode = ao->MOD_ASSIGN();
+				else if (ao->AND_ASSIGN()) anode = ao->AND_ASSIGN();
+				else if (ao->XOR_ASSIGN()) anode = ao->XOR_ASSIGN();
+				else if (ao->OR_ASSIGN()) anode = ao->OR_ASSIGN();
+				else
+					throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "Unsupported assignment operator in MERGE.", getLineAndPos(e));
+
+				merge_replace_tok(anode, std::string("= ") + target_qualifier + "." + ::getFullText(col->column_name) + " " + rewrite_assign_operator(anode) + " (");
+				merge_insert_at(e->expression()->getStop()->getStopIndex() + 1, ")", e);
+			}
+		}
+	}
+
+	/* OUTPUT, and OUTPUT ... INTO */
+	if (oc)
+	{
+		if (oc->output_clause())
+			throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "A MERGE statement with both OUTPUT and OUTPUT INTO clauses is not supported in Babelfish.", getLineAndPos(oc->output_clause()));
+
+		output_to_table = oc->INTO() != nullptr;
+		merge_replace_tok(oc->OUTPUT(), "RETURNING WITH (OLD AS deleted, NEW AS inserted)");
+
+		for (auto el : oc->output_dml_list_elem())
+		{
+			if (el->output_column_name() && el->output_column_name()->DOLLAR_ACTION())
+			{
+				/* merge_action() is text: T-SQL says nvarchar(10), and the column is named $action */
+				merge_replace_tok(el->output_column_name()->DOLLAR_ACTION(),
+								  std::string("CAST(merge_action() AS sys.nvarchar(10))") + (el->as_column_alias() ? "" : " AS \"$action\""));
+			}
+		}
+
+		if (output_to_table)
+		{
+			/*
+			 * WITH bbf_merge_out AS (MERGE ... RETURNING ..) INSERT INTO t [(cols)] SELECT * FROM bbf_merge_out
+			 * The CTE is hoisted in front of the statement, which has a WITH clause of its own at times.
+			 */
+			if (oc->LOCAL_ID())
+				local_id_positions.emplace(std::make_pair(oc->LOCAL_ID()->getSymbol()->getStartIndex(), ::getFullText(oc->LOCAL_ID())));
+			merge_replace_tok(oc->INTO(), ") INSERT INTO");
+			merge_insert_at(oc->getStop()->getStopIndex() + 1, " SELECT * FROM bbf_merge_out", oc);
+		}
+		else
+			stmt->need_to_push_result = true;
+	}
+
+	/* the head: MERGE [TOP] [INTO] */
+	{
+		std::string head = "MERGE";
+
+		if (output_to_table)
+			head = std::string(mctx->with_expression() ? ", " : "WITH ") + "bbf_merge_out AS ( MERGE";
+		if (!mctx->INTO())
+			head += " INTO";
+		if (mctx->TOP())
+			throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "MERGE TOP (n) is not supported in Babelfish yet.", getLineAndPos(mctx->TOP()));
+		if (head != "MERGE")
+			merge_replace_tok(mctx->MERGE(), head);
+	}
+
+	if (mctx->option_clause())
+	{
+		merge_erase_fragments(mctx->option_clause()->getStart()->getStartIndex(), mctx->option_clause()->getStop()->getStopIndex());
+		removeCtxStringFromQuery(sqlstmt, mctx->option_clause(), baseCtx);
+		extractQueryHintsFromOptionClause(mctx->option_clause());
 	}
 }
 

@@ -2750,6 +2750,7 @@ tsql_stmt :
 			| tsql_IndexStmt
 			| tsql_InsertStmt
 			| ListenStmt
+			| MergeStmt
 			| RefreshMatViewStmt
 			| LoadStmt
 			| LockStmt
@@ -2847,6 +2848,35 @@ tsql_untruncated_IDENT:
 					$$ = extract_identifier(yyextra->core_yy_extra.scanbuf + @1, NULL);
 					
 				}
+		;
+
+/*
+ * MERGE.  MergeStmt is the PostgreSQL rule; the T-SQL scanner differs in two
+ * tokens, VALUES (TSQL_VALUES) and WITH followed by a parenthesis (WITH_paren),
+ * so the rules that contain them are repeated.  The ANTLR layer has already
+ * turned the T-SQL statement into this shape (see process_execsql_merge()).
+ */
+merge_values_clause:
+			TSQL_VALUES '(' expr_list ')'
+				{
+					$$ = $3;
+				}
+		;
+
+merge_insert:
+			INSERT DEFAULT TSQL_VALUES
+				{
+					MergeWhenClause *n = makeNode(MergeWhenClause);
+					n->commandType = CMD_INSERT;
+					n->override = OVERRIDING_NOT_SET;
+					n->targetList = NIL;
+					n->values = NIL;
+					$$ = n;
+				}
+		;
+
+returning_with_clause:
+			WITH_paren '(' returning_options ')'		{ $$ = $3; }
 		;
 
 tsql_opt_INTO:
