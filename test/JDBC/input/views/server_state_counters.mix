@@ -1,0 +1,80 @@
+-- tsql
+CREATE LOGIN ssc_login WITH PASSWORD = '12345678'
+GO
+CREATE DATABASE ssc_db
+GO
+USE ssc_db
+GO
+CREATE TABLE ssc_t (i int PRIMARY KEY)
+GO
+
+-- names, instances and types are those of SQL Server: tools compute from the type
+SELECT RTRIM(object_name) AS object_name, RTRIM(counter_name) AS counter_name, RTRIM(instance_name) AS instance_name, cntr_type
+FROM sys.dm_os_performance_counters WHERE object_name NOT LIKE '%:Databases%' OR instance_name IN ('ssc_db', '_Total') ORDER BY 1, 2, 3
+GO
+-- with the trailing blanks
+SELECT DISTINCT '[' + object_name + ']', '[' + counter_name + ']', '[' + instance_name + ']' FROM sys.dm_os_performance_counters WHERE counter_name = 'Batch Requests/sec'
+SELECT COUNT(*) - (SELECT COUNT(*) FROM sys.dm_os_performance_counters) AS sysperfinfo FROM sysperfinfo
+GO
+
+CREATE VIEW ssc_now AS SELECT RTRIM(counter_name) AS c, cntr_value AS v FROM sys.dm_os_performance_counters WHERE instance_name IN ('', '_Total')
+GO
+CREATE TABLE ssc_old (c nvarchar(128), v bigint)
+GO
+INSERT ssc_old SELECT * FROM ssc_now
+GO
+SELECT 1
+GO
+SELECT 2
+GO
+SELECT 3
+GO
+-- a batch counts once, each of its transactions by itself
+INSERT ssc_t VALUES (1); INSERT ssc_t VALUES (2); INSERT ssc_t VALUES (3); INSERT ssc_t VALUES (4); INSERT ssc_t VALUES (5)
+SELECT i FROM ssc_t WHERE i = 3
+SELECT COUNT(*) FROM ssc_t
+GO
+SELECT 1/0
+GO
+BEGIN TRY SELECT 1/0 END TRY BEGIN CATCH SELECT ERROR_NUMBER() END CATCH
+GO
+-- PostgreSQL hands over its statistics once in a second
+WAITFOR DELAY '00:00:01.500'
+GO
+SELECT 1
+GO
+SELECT o.c, CASE WHEN n.v - o.v >= w.least THEN 'grows' ELSE CAST(n.v - o.v AS varchar(20)) END AS result
+FROM ssc_old o JOIN ssc_now n ON n.c = o.c JOIN (VALUES ('Batch Requests/sec', 7), ('SQL Compilations/sec', 7), ('Transactions/sec', 7), ('Write Transactions/sec', 5), ('Errors/sec', 2),
+  ('Page lookups/sec', 5), ('Log Bytes Flushed/sec', 100), ('Full Scans/sec', 0), ('Index Searches/sec', 0), ('Logins/sec', 0), ('Logouts/sec', 0)) AS w(c, least) ON w.c = o.c ORDER BY o.c
+GO
+SELECT c, CASE WHEN c = 'Memory Grants Pending' AND v = 0 OR c = 'Processes blocked' AND v >= 0 OR v > 0 THEN 1 ELSE 0 END AS plausible FROM ssc_now
+WHERE c IN ('User Connections', 'Page life expectancy', 'Buffer cache hit ratio', 'Buffer cache hit ratio base', 'Total Server Memory (KB)', 'Target Server Memory (KB)', 'Memory Grants Pending', 'Processes blocked', 'Data File(s) Size (KB)', 'Log File(s) Size (KB)') ORDER BY c
+GO
+SELECT CASE WHEN h.v BETWEEN 0 AND b.v THEN 1 ELSE 0 END AS ratio, CASE WHEN t.v <= g.v THEN 1 ELSE 0 END AS memory, CASE WHEN p.v BETWEEN 0 AND 100 THEN 1 ELSE 0 END AS log_used
+FROM ssc_now h, ssc_now b, ssc_now t, ssc_now g, ssc_now p
+WHERE h.c = 'Buffer cache hit ratio' AND b.c = 'Buffer cache hit ratio base' AND t.c = 'Total Server Memory (KB)' AND g.c = 'Target Server Memory (KB)' AND p.c = 'Percent Log Used'
+GO
+-- each database by itself
+SELECT RTRIM(counter_name), CASE WHEN cntr_value > 0 THEN 1 ELSE 0 END FROM sys.dm_os_performance_counters WHERE instance_name = 'ssc_db' AND counter_name IN ('Transactions/sec', 'Write Transactions/sec', 'Data File(s) Size (KB)') ORDER BY 1
+GO
+
+-- tsql user=ssc_login password=12345678
+SELECT * FROM sys.dm_os_performance_counters
+GO
+SELECT * FROM sysperfinfo
+GO
+-- psql user=ssc_login password=12345678
+SELECT * FROM sys.babelfish_performance_counters(0, true)
+GO
+SELECT * FROM sys.babelfish_database_counters()
+GO
+-- psql
+SELECT bool_and(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE usename = 'ssc_login'
+GO
+-- tsql
+USE master
+GO
+DROP DATABASE ssc_db
+GO
+DROP LOGIN ssc_login
+GO

@@ -5361,4 +5361,58 @@ CROSS JOIN (VALUES (1, 'internal'), (2, 'default')) AS p(id, name)
 WHERE sys.babelfish_require_server_state();
 GRANT SELECT ON sys.dm_resource_governor_workload_groups TO PUBLIC;
 
+/*
+ * The names, types and instances are those of SQL Server, with their trailing
+ * blanks, as tools compare and compute with them.  A counter that PostgreSQL has no
+ * number for is not here: a 0 would say that everything is fine.
+ *
+ * Each row of the databases is only computed if somebody asks for it.
+ */
+CREATE OR REPLACE VIEW sys.dm_os_performance_counters AS
+SELECT
+  CAST(c.object_name AS sys.nchar(128)) AS object_name,
+  CAST(c.counter_name AS sys.nchar(128)) AS counter_name,
+  CAST(c.instance_name AS sys.nchar(128)) AS instance_name,
+  c.cntr_value,
+  c.cntr_type
+FROM sys.babelfish_performance_counters(sys.babelfish_max_server_memory(), true) c
+UNION ALL
+SELECT
+  CAST('SQLServer:Databases' AS sys.nchar(128)),
+  CAST(k.name AS sys.nchar(128)),
+  CAST(COALESCE(d.name, '_Total') AS sys.nchar(128)),
+  CAST(CASE k.id
+    WHEN 1 THEN COALESCE(n.transactions, 0)
+    WHEN 2 THEN COALESCE(n.write_transactions, 0)
+    WHEN 3 THEN CASE WHEN d.database_id IS NULL
+      THEN (SELECT CAST(SUM(sys.babelfish_file_pages(a.database_id, 1, 1)) AS BIGINT) FROM sys.databases a)
+      ELSE sys.babelfish_file_pages(d.database_id, 1, 1) END * 8
+    WHEN 4 THEN sys.babelfish_file_pages(1, 2, 1) * 8
+    WHEN 5 THEN sys.babelfish_file_pages(1, 2, 2) * 8
+    WHEN 6 THEN sys.babelfish_file_pages(1, 2, 2) * 100 / sys.babelfish_file_pages(1, 2, 1)
+  END AS BIGINT),
+  k.type
+FROM (
+  SELECT CAST(a.name AS TEXT) AS name, a.database_id FROM sys.databases a
+  UNION ALL
+  SELECT NULL, NULL
+) d
+LEFT JOIN (
+  SELECT x.database_id, CAST(SUM(x.transactions) AS BIGINT) AS transactions, CAST(SUM(x.write_transactions) AS BIGINT) AS write_transactions
+  FROM sys.babelfish_database_counters() x GROUP BY GROUPING SETS ((x.database_id), ())
+) n ON n.database_id IS NOT DISTINCT FROM d.database_id
+CROSS JOIN (VALUES
+  (1, 'Transactions/sec', 272696576),
+  (2, 'Write Transactions/sec', 272696576),
+  (3, 'Data File(s) Size (KB)', 65792),
+  (4, 'Log File(s) Size (KB)', 65792),
+  (5, 'Log File(s) Used Size (KB)', 65792),
+  (6, 'Percent Log Used', 65792)
+) AS k(id, name, type);
+GRANT SELECT ON sys.dm_os_performance_counters TO PUBLIC;
+
+CREATE OR REPLACE VIEW sys.sysperfinfo AS
+SELECT object_name, counter_name, instance_name, cntr_value, cntr_type FROM sys.dm_os_performance_counters;
+GRANT SELECT ON sys.sysperfinfo TO PUBLIC;
+
 /* End of server state: views */
