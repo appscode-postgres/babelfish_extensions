@@ -4138,6 +4138,25 @@ FROM sys.partitions p
 WHERE has_table_privilege(CAST(p.object_id AS oid), 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER');
 GRANT SELECT ON sys.dm_db_partition_stats TO PUBLIC;
 
+/*
+ * The allocation units of each row of sys.partitions: 1, IN_ROW_DATA, always, and
+ * 2, LOB_DATA, for a table that has a TOAST table. container_id is the partition_id.
+ */
+CREATE OR REPLACE VIEW sys.allocation_units AS
+SELECT
+  CAST(p.partition_id * 4 + k.type AS sys.BIGINT) AS allocation_unit_id,
+  CAST(k.type AS sys.TINYINT) AS type,
+  CAST(k.type_desc AS sys.NVARCHAR(60)) AS type_desc,
+  CAST(p.partition_id AS sys.BIGINT) AS container_id,
+  CAST(1 AS INT) AS data_space_id,
+  CAST(sys.babelfish_partition_pages(p.partition_id, p.index_id, CASE k.type WHEN 1 THEN 3 ELSE 5 END) AS sys.BIGINT) AS total_pages,
+  CAST(sys.babelfish_partition_pages(p.partition_id, p.index_id, CASE k.type WHEN 1 THEN 2 ELSE 4 END) AS sys.BIGINT) AS used_pages,
+  CAST(CASE k.type WHEN 1 THEN sys.babelfish_partition_pages(p.partition_id, p.index_id, 1) ELSE 0 END AS sys.BIGINT) AS data_pages
+FROM sys.partitions p
+CROSS JOIN (VALUES (1, 'IN_ROW_DATA'), (2, 'LOB_DATA')) AS k(type, type_desc)
+WHERE k.type = 1 OR sys.babelfish_partition_pages(p.partition_id, p.index_id, 5) > 0;
+GRANT SELECT ON sys.allocation_units TO PUBLIC;
+
 CREATE OR REPLACE VIEW sys.sp_statistics_view AS
 SELECT
 CAST(t3."TABLE_CATALOG" AS sys.sysname) AS TABLE_QUALIFIER,
