@@ -12,7 +12,7 @@ CREATE TABLE dbo.Cs2 (id int NOT NULL, v int);
 GO
 CREATE CLUSTERED COLUMNSTORE INDEX cci2 ON dbo.Cs2;
 GO
-INSERT INTO dbo.Cs2 SELECT TOP (1000) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)), 1 FROM sys.objects a CROSS JOIN sys.objects b;
+INSERT INTO dbo.Cs2 SELECT 1 + a.n + 10 * b.n + 100 * c.n, 1 FROM (VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9)) a(n) CROSS JOIN (VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9)) b(n) CROSS JOIN (VALUES (0),(1),(2),(3),(4),(5),(6),(7),(8),(9)) c(n);
 GO
 UPDATE dbo.Cs2 SET v = 2 WHERE id <= 10;
 DELETE FROM dbo.Cs2 WHERE id > 990;
