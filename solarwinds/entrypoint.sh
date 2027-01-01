@@ -73,6 +73,16 @@ ALTER DATABASE "$DB_NAME" SET babelfishpg_tsql.migration_mode = 'multi-db';
 SELECT pg_reload_conf();
 SQL
   "${P[@]}" -c "CALL sys.initialize_babelfish('$USER_NAME');"
+  # Report SQL Server 2022: SolarWinds requires 2017 or later, Babelfish says 2014 by default.
+  cat >> "$PGDATA/postgresql.conf" <<CONF
+babelfishpg_tds.product_version = '16.0.4135.4'
+babelfishpg_tsql.version = 'Microsoft SQL Server 2022 (RTM) - 16.0.4135.4'
+CONF
+  # Accept what the SolarWinds installer is expected to run. Each of these sends the client a message
+  # saying what is only recorded or emulated. Escape hatches cannot be set in postgresql.conf.
+  for h in database_alter_options sp_configure index_columnstore; do
+    "${P[@]}" -c "ALTER DATABASE \"$DB_NAME\" SET babelfishpg_tsql.escape_hatch_$h = 'ignore';"
+  done
   pg_ctl -D "$PGDATA" -w stop >/dev/null
   unset PGPASSWORD
   echo "[entrypoint] babelfish initialised (multi-db, sql_latin1_general_cp1_ci_as)"
