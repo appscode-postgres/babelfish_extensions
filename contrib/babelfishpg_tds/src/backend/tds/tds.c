@@ -316,7 +316,7 @@ tds_shmem_request()
 	 * resources in tds_status_shmem_startup().
 	 */
 	RequestAddinShmemSpace(tds_memsize());
-	RequestAddinShmemSpace(bbf_exec_shmem_size(NumBackendStatSlots, tds_sql_text_memory * 1024 / BBF_TEXT_BLOCK));
+	RequestAddinShmemSpace(bbf_exec_shmem_size(NumBackendStatSlots, tds_sql_text_memory * 1024 / BBF_TEXT_BLOCK, tds_query_stats_max));
 }
 
 /*
@@ -423,7 +423,7 @@ tds_status_shmem_startup(void)
 		}
 	}
 
-	exec_shared = bbf_exec_shmem_init(NumBackendStatSlots, tds_sql_text_memory * 1024 / BBF_TEXT_BLOCK);
+	exec_shared = bbf_exec_shmem_init(NumBackendStatSlots, tds_sql_text_memory * 1024 / BBF_TEXT_BLOCK, tds_query_stats_max);
 	*(BbfExecShared **) find_rendezvous_variable(BBF_EXEC_RENDEZVOUS) = exec_shared;
 
 	LWLockRelease(AddinShmemInitLock);

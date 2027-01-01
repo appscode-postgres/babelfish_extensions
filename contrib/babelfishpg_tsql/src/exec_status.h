@@ -14,6 +14,7 @@
 #include "datatype/timestamp.h"
 #include "port/atomics.h"
 #include "storage/lwlock.h"
+#include "storage/spin.h"
 #include "storage/shmem.h"
 
 /* the kind of request, for sys.dm_exec_input_buffer */
@@ -108,6 +109,55 @@ typedef struct BbfTextEntry
 	pg_atomic_uint32 usage;
 } BbfTextEntry;
 
+/*
+ * What statements cost, see exec_stats.c.  The times are in microseconds, the
+ * rest is pages, and rows.
+ */
+enum
+{
+	BBF_STAT_CPU,
+	BBF_STAT_ELAPSED,
+	BBF_STAT_LOGICAL_READS,
+	BBF_STAT_READS,
+	BBF_STAT_WRITES,
+	BBF_STAT_ROWS,
+	BBF_STAT_SPILLS,
+	BBF_STAT_COUNT
+};
+
+#define BBF_STAT_WHOLE	(-2)	/* start and end: the whole batch or procedure */
+
+typedef struct BbfStatKey
+{
+	uint64		hash[2];
+	Oid			objid;
+	uint32		version;		/* of the procedure: xmin of its row */
+	int			dbid;
+	int			is_trigger;
+	int			start;
+	int			end;
+} BbfStatKey;
+
+typedef struct BbfStatCounter
+{
+	int64		total;
+	int64		last;
+	int64		min;
+	int64		max;
+} BbfStatCounter;
+
+typedef struct BbfStatEntry
+{
+	BbfStatKey	key;
+	int			next;			/* in the bucket */
+	int			usage;
+	slock_t		mutex;			/* for what follows, and usage */
+	int64		calls;
+	TimestampTz created;
+	TimestampTz last_start;
+	BbfStatCounter counter[BBF_STAT_COUNT];
+} BbfStatEntry;
+
 typedef struct BbfExecShared
 {
 	Size		slot_size;		/* both libraries must come from one build */
@@ -124,12 +174,19 @@ typedef struct BbfExecShared
 	int		   *buckets;
 	BbfTextEntry *entries;
 	BbfTextBlock *blocks;
+
+	int			nstats;			/* and as many buckets; 0: switched off */
+	LWLock		stat_lock;
+	int			stat_fresh;		/* from here on no entry was ever used */
+	int			stat_hand;
+	int		   *stat_buckets;
+	BbfStatEntry *stats;
 } BbfExecShared;
 
 #define BBF_EXEC_RENDEZVOUS "BbfExecShared"
 
 static inline Size
-bbf_exec_shmem_size(int nslots, int nblocks)
+bbf_exec_shmem_size(int nslots, int nblocks, int nstats)
 {
 	Size		size = MAXALIGN(sizeof(BbfExecShared));
 
@@ -137,16 +194,18 @@ bbf_exec_shmem_size(int nslots, int nblocks)
 	size = add_size(size, MAXALIGN(mul_size(nslots, sizeof(BbfNetCounts))));
 	size = add_size(size, MAXALIGN(mul_size(nblocks, sizeof(int))));
 	size = add_size(size, MAXALIGN(mul_size(nblocks, sizeof(BbfTextEntry))));
+	size = add_size(size, MAXALIGN(mul_size(nstats, sizeof(int))));
+	size = add_size(size, MAXALIGN(mul_size(nstats, sizeof(BbfStatEntry))));
 	size = add_size(size, MAXALIGN(mul_size(nblocks, sizeof(BbfTextBlock))));
 	return size;
 }
 
 /* in the postmaster; the caller holds AddinShmemInitLock */
 static inline BbfExecShared *
-bbf_exec_shmem_init(int nslots, int nblocks)
+bbf_exec_shmem_init(int nslots, int nblocks, int nstats)
 {
 	bool		found;
-	char	   *ptr = ShmemInitStruct("Babelfish execution status", bbf_exec_shmem_size(nslots, nblocks), &found);
+	char	   *ptr = ShmemInitStruct("Babelfish execution status", bbf_exec_shmem_size(nslots, nblocks, nstats), &found);
 	BbfExecShared *shared = (BbfExecShared *) ptr;
 	int			i;
 
@@ -154,11 +213,13 @@ bbf_exec_shmem_init(int nslots, int nblocks)
 		return shared;
 
 	/* the blocks stay as they are, so that unused ones take no memory */
-	memset(ptr, 0, bbf_exec_shmem_size(nslots, 0));
-	shared->slot_size = sizeof(BbfExecSlot);
+	memset(ptr, 0, bbf_exec_shmem_size(nslots, 0, 0));
+	shared->slot_size = sizeof(BbfExecSlot) + sizeof(BbfStatEntry);
 	shared->nslots = nslots;
 	shared->nblocks = nblocks;
 	LWLockInitialize(&shared->text_lock, LWLockNewTrancheId());
+	shared->nstats = nstats;
+	LWLockInitialize(&shared->stat_lock, LWLockNewTrancheId());
 	ptr += MAXALIGN(sizeof(BbfExecShared));
 	shared->slots = (BbfExecSlot *) ptr;
 	ptr += MAXALIGN(nslots * sizeof(BbfExecSlot));
@@ -168,6 +229,10 @@ bbf_exec_shmem_init(int nslots, int nblocks)
 	ptr += MAXALIGN(nblocks * sizeof(int));
 	shared->entries = (BbfTextEntry *) ptr;
 	ptr += MAXALIGN(nblocks * sizeof(BbfTextEntry));
+	shared->stat_buckets = (int *) ptr;
+	ptr += MAXALIGN(nstats * sizeof(int));
+	shared->stats = (BbfStatEntry *) ptr;
+	ptr += MAXALIGN(nstats * sizeof(BbfStatEntry));
 	shared->blocks = (BbfTextBlock *) ptr;
 
 	for (i = 0; i < nblocks; i++)
@@ -181,6 +246,9 @@ bbf_exec_shmem_init(int nslots, int nblocks)
 		pg_atomic_init_u32(&entry->pins, 0);
 		pg_atomic_init_u32(&entry->usage, 0);
 	}
+
+	for (i = 0; i < nstats; i++)
+		shared->stat_buckets[i] = -1;
 
 	shared->free_block = -1;
 	shared->fresh_block = 0;

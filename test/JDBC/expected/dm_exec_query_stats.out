@@ -1,0 +1,386 @@
+-- tsql
+CREATE LOGIN dmvq_login WITH PASSWORD = '12345678'
+GO
+CREATE DATABASE dmvq_db
+GO
+USE dmvq_db
+GO
+CREATE USER dmvq_user FOR LOGIN dmvq_login
+GO
+CREATE TABLE dmvq_t (id int PRIMARY KEY, n int)
+INSERT dmvq_t VALUES (1, 0), (2, 0), (3, 0)
+SELECT GETDATE() AS t INTO dmvq_start
+GO
+~~ROW COUNT: 3~~
+
+-- the "top queries" page of a monitoring tool
+CREATE VIEW dmvq_v AS
+SELECT q.*, t.dbid, t.objectid, c.objtype, c.usecounts,
+  SUBSTRING(t.text, q.statement_start_offset/2+1, (CASE q.statement_end_offset WHEN -1 THEN DATALENGTH(t.text) ELSE q.statement_end_offset END - q.statement_start_offset)/2+1) AS statement
+FROM sys.dm_exec_query_stats q CROSS APPLY sys.dm_exec_sql_text(q.sql_handle) t LEFT JOIN sys.dm_exec_cached_plans c ON c.plan_handle = q.plan_handle
+WHERE q.creation_time >= (SELECT t FROM dmvq_start)
+GO
+CREATE TRIGGER dmvq_tr ON dmvq_t AFTER UPDATE AS SELECT COUNT(*) AS tr FROM inserted
+GO
+CREATE PROCEDURE dmvq_p @n int AS
+-- a comment é
+DECLARE @i int = 0, @x int
+SET @x = (SELECT MAX(id) FROM dmvq_t)
+WHILE @i < @n
+BEGIN
+  SELECT @x = n FROM dmvq_t WHERE id = 1; /* between */ SET @i = @i + 1
+END
+IF EXISTS (SELECT 1 FROM dmvq_t WHERE id = 9) PRINT 'no'
+UPDATE dmvq_t SET n += 1 WHERE id <= 2
+GO
+EXEC dmvq_p 10
+EXEC dmvq_p 20
+GO
+~~START~~
+int
+2
+~~END~~
+
+~~ROW COUNT: 2~~
+
+~~START~~
+int
+2
+~~END~~
+
+~~ROW COUNT: 2~~
+
+
+-- one row for each statement that reads or changes data
+SELECT execution_count, total_rows, last_rows, min_rows, max_rows, objtype, usecounts, dbid - DB_ID() AS dbid, OBJECT_NAME(objectid) AS object, statement FROM dmvq_v WHERE objectid IN (OBJECT_ID('dmvq_p'), OBJECT_ID('dmvq_tr')) ORDER BY objectid, statement_start_offset
+GO
+~~START~~
+bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#nvarchar#!#int#!#smallint#!#varchar#!#nvarchar
+2#!#2#!#1#!#1#!#1#!#Trigger#!#2#!#0#!#dmvq_tr#!#SELECT COUNT(*) AS tr FROM inserted
+2#!#2#!#1#!#1#!#1#!#Proc#!#2#!#0#!#dmvq_p#!#SET @x = (SELECT MAX(id) FROM dmvq_t)
+30#!#30#!#1#!#1#!#1#!#Proc#!#2#!#0#!#dmvq_p#!#SELECT @x = n FROM dmvq_t WHERE id = 1
+2#!#2#!#1#!#1#!#1#!#Proc#!#2#!#0#!#dmvq_p#!#IF EXISTS (SELECT 1 FROM dmvq_t WHERE id = 9)
+2#!#4#!#2#!#2#!#2#!#Proc#!#2#!#0#!#dmvq_p#!#UPDATE dmvq_t SET n += 1 WHERE id <= 2
+~~END~~
+
+-- and for the whole procedure and trigger
+SELECT DB_NAME(database_id), OBJECT_NAME(object_id, database_id), type, type_desc, execution_count,
+  CASE WHEN total_elapsed_time >= max_elapsed_time AND max_elapsed_time >= min_elapsed_time AND min_elapsed_time > 0 AND max_elapsed_time >= last_elapsed_time THEN 'elapsed' END,
+  CASE WHEN total_worker_time >= max_worker_time AND max_worker_time > 0 THEN 'worker' END,
+  CASE WHEN total_logical_reads >= max_logical_reads AND min_logical_reads > 0 THEN 'reads' END,
+  CASE WHEN last_execution_time >= cached_time AND cached_time > DATEADD(minute, -5, GETDATE()) THEN 'now' END
+FROM sys.dm_exec_procedure_stats WHERE database_id = DB_ID()
+SELECT OBJECT_NAME(object_id), type, type_desc, execution_count FROM sys.dm_exec_trigger_stats WHERE database_id = DB_ID()
+GO
+~~START~~
+nvarchar#!#varchar#!#char#!#nvarchar#!#bigint#!#varchar#!#varchar#!#varchar#!#varchar
+dmvq_db#!#dmvq_p#!#P #!#SQL_STORED_PROCEDURE#!#2#!#elapsed#!#worker#!#reads#!#now
+~~END~~
+
+~~START~~
+varchar#!#char#!#nvarchar#!#bigint
+dmvq_tr#!#TR#!#SQL_TRIGGER#!#2
+~~END~~
+
+
+-- batches that differ only in a constant, in white space and case: one query_hash
+SELECT n FROM dmvq_t WHERE id = 1
+GO
+~~START~~
+int
+2
+~~END~~
+
+SELECT n FROM dmvq_t WHERE id = 22
+GO
+~~START~~
+int
+~~END~~
+
+select   N from DMVQ_T where ID = 3 -- three
+GO
+~~START~~
+int
+0
+~~END~~
+
+SELECT n FROM dmvq_t WHERE n = 1
+GO
+~~START~~
+int
+~~END~~
+
+SELECT COUNT(DISTINCT query_hash), COUNT(DISTINCT sql_handle), SUM(execution_count), MAX(objtype) FROM dmvq_v WHERE objectid IS NULL AND statement LIKE 'select% n from dmvq_t where id = %'
+SELECT COUNT(DISTINCT query_hash) FROM dmvq_v WHERE objectid IS NULL AND statement LIKE 'select% n from dmvq_t where %'
+GO
+~~START~~
+int#!#int#!#bigint#!#nvarchar
+1#!#3#!#3#!#Adhoc
+~~END~~
+
+~~START~~
+int
+3
+~~END~~
+
+-- the same batch twice, with parameters; time that is spent waiting is not worker time
+EXEC sp_executesql N'SELECT @a + n AS prm FROM dmvq_t WHERE id = 1; WAITFOR DELAY ''00:00:00.2''; SELECT 1 AS one', N'@a int', 1
+GO
+~~START~~
+int
+3
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+EXEC sp_executesql N'SELECT @a + n AS prm FROM dmvq_t WHERE id = 1; WAITFOR DELAY ''00:00:00.2''; SELECT 1 AS one', N'@a int', 2
+GO
+~~START~~
+int
+4
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+SELECT execution_count, objtype, usecounts, statement FROM dmvq_v WHERE objtype = 'Prepared' AND (statement LIKE 'SELECT @a + n AS prm FROM dmvq_t%' OR statement = 'SELECT 1 AS one') ORDER BY statement_start_offset
+GO
+~~START~~
+bigint#!#nvarchar#!#int#!#nvarchar
+2#!#Prepared#!#2#!#SELECT @a + n AS prm FROM dmvq_t WHERE id = 1
+2#!#Prepared#!#2#!#SELECT 1 AS one
+~~END~~
+
+CREATE PROCEDURE dmvq_w AS WAITFOR DELAY '00:00:00.3'
+GO
+EXEC dmvq_w
+GO
+SELECT CASE WHEN total_elapsed_time BETWEEN 300000 AND 3000000 THEN 'elapsed' END, CASE WHEN total_worker_time < 200000 THEN 'worker' END FROM sys.dm_exec_procedure_stats WHERE object_id = OBJECT_ID('dmvq_w')
+GO
+~~START~~
+varchar#!#varchar
+elapsed#!#worker
+~~END~~
+
+-- a procedure with a statement that failed has run; one that an error ended has not
+CREATE PROCEDURE dmvq_e AS SELECT 1/0 AS e
+GO
+EXEC dmvq_e
+GO
+~~ERROR (Code: 8134)~~
+
+~~ERROR (Message: division by zero)~~
+
+CREATE PROCEDURE dmvq_f AS RAISERROR('end', 16, 1) ; THROW 50001, 'thrown', 1
+GO
+EXEC dmvq_f
+GO
+~~ERROR (Code: 50000)~~
+
+~~ERROR (Message: end)~~
+
+~~ERROR (Code: 50001)~~
+
+~~ERROR (Message: thrown)~~
+
+SELECT OBJECT_NAME(object_id), execution_count FROM sys.dm_exec_procedure_stats WHERE object_id IN (OBJECT_ID('dmvq_e'), OBJECT_ID('dmvq_f'))
+GO
+~~START~~
+varchar#!#bigint
+dmvq_e#!#1
+~~END~~
+
+
+-- the other functions
+SELECT p.dbid - DB_ID(), OBJECT_NAME(p.objectid), p.number, p.encrypted, p.query_plan FROM sys.dm_exec_procedure_stats s CROSS APPLY sys.dm_exec_query_plan(s.plan_handle) p WHERE s.object_id = OBJECT_ID('dmvq_p')
+SELECT OBJECT_NAME(p.objectid), p.query_plan FROM sys.dm_exec_procedure_stats s CROSS APPLY sys.dm_exec_text_query_plan(s.plan_handle, 0, -1) p WHERE s.object_id = OBJECT_ID('dmvq_p')
+SELECT a.attribute, CASE WHEN a.attribute = 'objectid' THEN OBJECT_NAME(CAST(a.value AS int)) WHEN a.attribute IN ('sql_handle') THEN 'x' WHEN a.attribute LIKE 'dbid%' THEN DB_NAME(CAST(a.value AS int)) ELSE CAST(a.value AS varchar(30)) END, a.is_cache_key
+FROM sys.dm_exec_procedure_stats s CROSS APPLY sys.dm_exec_plan_attributes(s.plan_handle) a WHERE s.object_id = OBJECT_ID('dmvq_p')
+GO
+~~START~~
+smallint#!#varchar#!#smallint#!#bit#!#xml
+0#!#dmvq_p#!#1#!#0#!#<NULL>
+~~END~~
+
+~~START~~
+varchar#!#nvarchar
+dmvq_p#!#<NULL>
+~~END~~
+
+~~START~~
+nvarchar#!#nvarchar#!#bit
+set_options#!#249#!#1
+objectid#!#dmvq_p#!#1
+dbid#!#dmvq_db#!#1
+dbid_execute#!#dmvq_db#!#1
+user_id#!#1#!#1
+language_id#!#0#!#1
+date_format#!#1#!#1
+date_first#!#7#!#1
+compat_level#!#160#!#1
+status#!#0#!#1
+required_cursor_options#!#0#!#1
+acceptable_cursor_options#!#0#!#1
+merge_action_type#!#0#!#1
+is_replication_specific#!#0#!#1
+optional_spid#!#0#!#1
+optional_clr_trigger_dbid#!#0#!#1
+optional_clr_trigger_objid#!#0#!#1
+parent_plan_handle#!#<NULL>#!#1
+inuse_exec_context#!#0#!#0
+free_exec_context#!#0#!#0
+hits_exec_context#!#0#!#0
+misses_exec_context#!#0#!#0
+removed_exec_context#!#0#!#0
+inuse_cursors#!#0#!#0
+free_cursors#!#0#!#0
+hits_cursors#!#0#!#0
+misses_cursors#!#0#!#0
+removed_cursors#!#0#!#0
+sql_handle#!#x#!#0
+~~END~~
+
+SELECT * FROM sys.dm_exec_query_plan(NULL)
+SELECT * FROM sys.dm_exec_text_query_plan(NULL, 0, -1)
+SELECT * FROM sys.dm_exec_plan_attributes(NULL)
+GO
+~~START~~
+smallint#!#int#!#smallint#!#bit#!#xml
+~~END~~
+
+~~START~~
+smallint#!#int#!#smallint#!#bit#!#nvarchar
+~~END~~
+
+~~START~~
+nvarchar#!#sql_variant#!#bit
+~~END~~
+
+SELECT * FROM sys.dm_exec_query_plan(0x06)
+GO
+~~START~~
+smallint#!#int#!#smallint#!#bit#!#xml
+~~ERROR (Code: 569)~~
+
+~~ERROR (Message: The handle that was passed to dm_exec_query_plan was invalid.)~~
+
+SELECT * FROM sys.dm_exec_text_query_plan(0x06, 0, -1)
+GO
+~~START~~
+smallint#!#int#!#smallint#!#bit#!#nvarchar
+~~ERROR (Code: 569)~~
+
+~~ERROR (Message: The handle that was passed to dm_exec_text_query_plan was invalid.)~~
+
+SELECT * FROM sys.dm_exec_plan_attributes(0x06)
+GO
+~~START~~
+nvarchar#!#sql_variant#!#bit
+~~ERROR (Code: 569)~~
+
+~~ERROR (Message: The handle that was passed to dm_exec_plan_attributes was invalid.)~~
+
+SELECT DATALENGTH(q.query_hash), CASE WHEN q.query_hash = r.query_hash THEN 'same' ELSE 'not yet' END FROM sys.dm_exec_requests r LEFT JOIN sys.dm_exec_query_stats q ON q.plan_handle = r.plan_handle WHERE r.session_id = @@SPID
+GO
+~~START~~
+int#!#varchar
+<NULL>#!#not yet
+~~END~~
+
+SELECT DATALENGTH(q.query_hash), CASE WHEN q.query_hash = r.query_hash THEN 'same' ELSE 'not yet' END FROM sys.dm_exec_requests r LEFT JOIN sys.dm_exec_query_stats q ON q.plan_handle = r.plan_handle WHERE r.session_id = @@SPID
+GO
+~~START~~
+int#!#varchar
+8#!#same
+~~END~~
+
+
+-- a procedure that was changed is a new one, and one that was dropped is gone
+ALTER PROCEDURE dmvq_p @n int AS SELECT n FROM dmvq_t WHERE id = @n
+GO
+SELECT COUNT(*) FROM sys.dm_exec_procedure_stats WHERE object_id = OBJECT_ID('dmvq_p')
+GO
+~~START~~
+int
+0
+~~END~~
+
+EXEC dmvq_p 1
+GO
+~~START~~
+int
+2
+~~END~~
+
+SELECT execution_count, statement FROM dmvq_v WHERE objectid = OBJECT_ID('dmvq_p')
+GO
+~~START~~
+bigint#!#nvarchar
+1#!#SELECT n FROM dmvq_t WHERE id = @n
+~~END~~
+
+DECLARE @o int = OBJECT_ID('dmvq_p'); DROP PROCEDURE dmvq_p; SELECT COUNT(*) FROM sys.dm_exec_procedure_stats WHERE object_id = @o
+GO
+~~START~~
+int
+0
+~~END~~
+
+-- a batch has one text and a plan for each database
+GRANT SELECT ON dmvq_v TO dmvq_user
+GO
+SELECT 1 AS dmvq_batch
+GO
+~~START~~
+int
+1
+~~END~~
+
+USE master
+GO
+SELECT 1 AS dmvq_batch
+GO
+~~START~~
+int
+1
+~~END~~
+
+SELECT COUNT(*), COUNT(DISTINCT q.sql_handle), COUNT(DISTINCT q.plan_handle), COUNT(c.usecounts) FROM sys.dm_exec_query_stats q LEFT JOIN sys.dm_exec_cached_plans c ON c.plan_handle = q.plan_handle
+CROSS APPLY sys.dm_exec_sql_text(q.sql_handle) t WHERE t.text LIKE 'SELECT 1 AS dmvq[_]batch%' AND q.last_execution_time > DATEADD(second, -2, GETDATE())
+GO
+~~START~~
+int#!#int#!#int#!#int
+2#!#1#!#2#!#2
+~~END~~
+
+
+-- tsql user=dmvq_login password=12345678 database=dmvq_db
+-- a login that is not a sysadmin sees nothing here: it is not about its own session
+SELECT (SELECT COUNT(*) FROM dmvq_v), (SELECT COUNT(*) FROM sys.dm_exec_query_stats), (SELECT COUNT(*) FROM sys.dm_exec_procedure_stats), (SELECT COUNT(*) FROM sys.dm_exec_trigger_stats), (SELECT COUNT(*) FROM sys.dm_exec_cached_plans)
+GO
+~~START~~
+int#!#int#!#int#!#int#!#int
+0#!#0#!#0#!#0#!#0
+~~END~~
+
+
+-- psql
+SELECT pg_terminate_backend(pid) FROM pg_stat_get_activity(NULL) WHERE sys.suser_name(usesysid) = 'dmvq_login'
+GO
+~~START~~
+bool
+t
+~~END~~
+
+-- tsql
+USE master
+GO
+DROP DATABASE dmvq_db
+GO
+DROP LOGIN dmvq_login
+GO

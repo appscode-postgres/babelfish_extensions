@@ -103,7 +103,7 @@ extern "C"
 
 	/* exec_status.c */
 	extern void bbf_stmt_positions_reset(void);
-	extern void bbf_stmt_position_note(PLtsql_stmt *stmt, int start, int end, const char **names);
+	extern void bbf_stmt_position_note(PLtsql_stmt *stmt, int start, int end, bool query, const char **names);
 }
 
 static void toDotRecursive(ParseTree *t, const std::vector<std::string> &ruleNames, const std::string &sourceText);
@@ -624,6 +624,7 @@ noteStatementPosition(ParseTree *node, PLtsql_stmt *fragment)
 	std::vector<std::string> words;
 	std::vector<std::string> names;
 	std::vector<const char *> pointers;
+	bool		query = false;
 	size_t		start;
 	size_t		stop;
 
@@ -640,11 +641,13 @@ noteStatementPosition(ParseTree *node, PLtsql_stmt *fragment)
 		if (auto stmt = dynamic_cast<TSqlParser::If_statementContext *>(inner))
 		{
 			stop = lastToken(stmt->search_condition())->getStopIndex();
+			query = containsRule(stmt->search_condition(), TSqlParser::RuleSubquery);
 			command = "CONDITIONAL";
 		}
 		else if (auto stmt = dynamic_cast<TSqlParser::While_statementContext *>(inner))
 		{
 			stop = lastToken(stmt->search_condition())->getStopIndex();
+			query = containsRule(stmt->search_condition(), TSqlParser::RuleSubquery);
 			command = "CONDITIONAL";
 		}
 		else if (dynamic_cast<TSqlParser::Select_statement_standaloneContext *>(inner))
@@ -696,7 +699,7 @@ noteStatementPosition(ParseTree *node, PLtsql_stmt *fragment)
 	pointers.push_back(nullptr);
 
 	/* two bytes for each character, as SUBSTRING counts them: see exec_status.c */
-	bbf_stmt_position_note(fragment, (int) start * 2, (int) stop * 2, pointers.data());
+	bbf_stmt_position_note(fragment, (int) start * 2, (int) stop * 2, query, pointers.data());
 }
 
 void

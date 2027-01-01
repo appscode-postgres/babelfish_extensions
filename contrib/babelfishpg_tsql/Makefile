@@ -87,6 +87,7 @@ OBJS += src/bbf_parallel_query.o
 OBJS += src/relation_stats.o
 OBJS += src/exec_status.o
 OBJS += src/exec_locks.o
+OBJS += src/exec_stats.o
 
 export ANTLR4_JAVA_BIN=java
 export ANTLR4_RUNTIME_LIB=-lantlr4-runtime

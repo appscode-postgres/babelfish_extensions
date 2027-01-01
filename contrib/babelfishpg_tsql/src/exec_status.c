@@ -84,14 +84,14 @@ static bool input_is_set;		/* of this request */
 /* texts above this do not stay pinned in an idle session */
 #define MAX_IDLE_TEXT (64 * 1024)
 
-static BbfExecShared *
-get_shared(void)
+BbfExecShared *
+bbf_exec_get_shared(void)
 {
 	if (shared == NULL)
 	{
 		shared = *(BbfExecShared **) find_rendezvous_variable(BBF_EXEC_RENDEZVOUS);
 		/* a babelfishpg_tds of another build, until the server starts again */
-		if (shared && shared->slot_size != sizeof(BbfExecSlot))
+		if (shared && shared->slot_size != sizeof(BbfExecSlot) + sizeof(BbfStatEntry))
 			shared = NULL;
 	}
 	return shared;
@@ -245,8 +245,8 @@ unpin_text(int i)
 }
 
 /* A copy of the text, NULL if it is not there (any more). */
-static char *
-read_text(const uint64 *hash)
+char *
+bbf_read_text(const uint64 *hash)
 {
 	char	   *result = NULL;
 	int			i;
@@ -338,7 +338,7 @@ bbf_exec_request_begin(int event, const char *text, const char *command)
 	int			cmd = CMD_PARSING;
 	int			i;
 
-	if (get_shared() == NULL || MyProcNumber < 0 || MyProcNumber >= shared->nslots)
+	if (bbf_exec_get_shared() == NULL || MyProcNumber < 0 || MyProcNumber >= shared->nslots)
 		return;
 	if (bbf_exec_slot == NULL)
 	{
@@ -416,6 +416,7 @@ bbf_exec_request_end(void)
 	}
 	cpu = my_cpu_us();
 	now = GetCurrentTimestamp();
+	bbf_stats_flush(now);
 	PGSTAT_BEGIN_WRITE_ACTIVITY(bbf_exec_slot);
 	bbf_exec_slot->running = false;
 	bbf_exec_slot->request_end = now;
@@ -469,6 +470,7 @@ bbf_exec_push(BbfExecFrame *frame, PLtsql_execstate *estate)
 		frame->text = pin_text(func->source_hash, func->source_text, strlen(func->source_text));
 	}
 	top_frame = frame;
+	bbf_stats_push(frame, func);
 
 	/* an RPC: what it runs is what the client has sent */
 	if (!input_is_set && BbfSqlIdIsValid(&frame->id))
@@ -489,11 +491,12 @@ bbf_exec_push(BbfExecFrame *frame, PLtsql_execstate *estate)
 }
 
 void
-bbf_exec_pop(BbfExecFrame *frame)
+bbf_exec_pop(BbfExecFrame *frame, bool error)
 {
 	/* a request that ended has cleared it */
 	if (top_frame != frame)
 		return;
+	bbf_stats_pop(frame, error);
 	top_frame = frame->prev;
 	unpin_text(frame->text);
 	if (top_frame)
@@ -502,14 +505,17 @@ bbf_exec_pop(BbfExecFrame *frame)
 
 /* A statement begins. */
 void
-bbf_exec_set_stmt(BbfExecFrame *frame, const BbfStmtInfo *stmt)
+bbf_exec_set_stmt(BbfExecFrame *frame, BbfStmtInfo *stmt)
 {
+	TimestampTz now = GetCurrentTimestamp();
+
+	bbf_stats_stmt(frame, stmt, now);
 	frame->stmt = *stmt;
 	PGSTAT_BEGIN_WRITE_ACTIVITY(bbf_exec_slot);
 	bbf_exec_slot->stmt_start = stmt->start;
 	bbf_exec_slot->stmt_end = stmt->end;
 	bbf_exec_slot->cmd = stmt->cmd;
-	bbf_exec_slot->stmt_start_time = GetCurrentTimestamp();
+	bbf_exec_slot->stmt_start_time = now;
 	write_buffer_usage();
 	PGSTAT_END_WRITE_ACTIVITY(bbf_exec_slot);
 }
@@ -565,10 +571,12 @@ bbf_stmt_positions_reset(void)
 
 /* names: the possible names of the command, the best one first, NULL at the end */
 void
-bbf_stmt_position_note(PLtsql_stmt *stmt, int start, int end, const char **names)
+bbf_stmt_position_note(PLtsql_stmt *stmt, int start, int end, bool query, const char **names)
 {
 	StmtPosition *pos = add_position(stmt);
 	int			i;
+
+	pos->info.counted = query;
 
 	pos->info.start = start;
 	pos->info.end = end;
@@ -578,6 +586,10 @@ bbf_stmt_position_note(PLtsql_stmt *stmt, int start, int end, const char **names
 			if (strcmp(*names, bbf_command_names[i]) == 0)
 			{
 				pos->info.cmd = i;
+				/* SELECT to MERGE, and the cursors */
+				if ((i >= 2 && i <= 7) || strcmp(*names, "BULK INSERT") == 0 ||
+					strcmp(*names, "OPEN CURSOR") == 0 || strcmp(*names, "FETCH CURSOR") == 0)
+					pos->info.counted = true;
 				return;
 			}
 }
@@ -669,8 +681,8 @@ bbf_exec_set_source(PLtsql_function *func, const char *source, InlineCodeBlockAr
 /* SQL Server's sql_handle: a batch has 2 and the hash, a module 3 and its ids */
 #define HANDLE_LEN 44
 
-static Datum
-make_handle(const BbfSqlId *id, bool *isnull)
+Datum
+bbf_make_handle(const BbfSqlId *id, bool *isnull)
 {
 	bytea	   *result;
 	unsigned char *p;
@@ -701,19 +713,24 @@ make_handle(const BbfSqlId *id, bool *isnull)
 }
 
 /* Shorter handles are taken, too: sysprocesses.sql_handle has 20 bytes. */
-static bool
-parse_handle(bytea *handle, BbfSqlId *id)
+bool
+bbf_parse_handle(bytea *handle, BbfSqlId *id)
 {
 	const unsigned char *p = (const unsigned char *) VARDATA_ANY(handle);
 	int			len = VARSIZE_ANY_EXHDR(handle);
 	int			i;
+	int			kind;
 
 	memset(id, 0, sizeof(BbfSqlId));
-	if (len < 20 || len > 64 || (p[0] != 2 && p[0] != 3) || p[1] != 0)
+	if (len < 20 || len > 64 || p[1] != 0)
 		return false;
-	if (p[0] == 3)
+	/* a plan handle has the same content: see sys.babelfish_plan_handle */
+	kind = p[0] == 5 ? 3 : p[0] == 6 ? 2 : p[0];
+	if (kind != 2 && kind != 3)
+		return false;
+	id->dbid = p[2] | (p[3] << 8);
+	if (kind == 3)
 	{
-		id->dbid = p[2] | (p[3] << 8);
 		for (i = 0; i < 4; i++)
 			id->objid |= (Oid) p[4 + i] << (8 * i);
 		id->is_trigger = p[8] == 1;
@@ -727,8 +744,8 @@ parse_handle(bytea *handle, BbfSqlId *id)
 }
 
 /* the byte at which an offset in UTF-16 is */
-static int
-utf16_to_byte(const char *s, int offset)
+int
+bbf_utf16_to_byte(const char *s, int offset)
 {
 	const char *p = s;
 
@@ -813,13 +830,32 @@ align_body(const char *body, const char *definition, int *pos, int npos)
 	return true;
 }
 
+/* the function that a trigger runs */
+Oid
+bbf_trigger_function(Oid trigger)
+{
+	Relation	rel = table_open(TriggerRelationId, AccessShareLock);
+	ScanKeyData key;
+	SysScanDesc scan;
+	HeapTuple	tup;
+	Oid			result;
+
+	ScanKeyInit(&key, Anum_pg_trigger_oid, BTEqualStrategyNumber, F_OIDEQ, ObjectIdGetDatum(trigger));
+	scan = systable_beginscan(rel, TriggerOidIndexId, true, NULL, 1, &key);
+	tup = systable_getnext(scan);
+	result = HeapTupleIsValid(tup) ? ((Form_pg_trigger) GETSTRUCT(tup))->tgfoid : InvalidOid;
+	systable_endscan(scan);
+	table_close(rel, AccessShareLock);
+	return result;
+}
+
 /*
  * The text of a module, NULL if it is gone: the CREATE statement as the client
  * sent it.  start and end, of a statement in the body, become those in this
  * text (bytes of UTF-16).
  */
-static char *
-module_text(Oid objid, bool is_trigger, int *start, int *end)
+char *
+bbf_module_text(Oid objid, bool is_trigger, int *pos, int npos)
 {
 	HeapTuple	proctup;
 	HeapTuple	exttup;
@@ -829,19 +865,7 @@ module_text(Oid objid, bool is_trigger, int *start, int *end)
 	char	   *definition = NULL;
 
 	if (is_trigger)
-	{
-		Relation	rel = table_open(TriggerRelationId, AccessShareLock);
-		ScanKeyData key;
-		SysScanDesc scan;
-		HeapTuple	tup;
-
-		ScanKeyInit(&key, Anum_pg_trigger_oid, BTEqualStrategyNumber, F_OIDEQ, ObjectIdGetDatum(objid));
-		scan = systable_beginscan(rel, TriggerOidIndexId, true, NULL, 1, &key);
-		tup = systable_getnext(scan);
-		objid = HeapTupleIsValid(tup) ? ((Form_pg_trigger) GETSTRUCT(tup))->tgfoid : InvalidOid;
-		systable_endscan(scan);
-		table_close(rel, AccessShareLock);
-	}
+		objid = bbf_trigger_function(objid);
 
 	proctup = SearchSysCache1(PROCOID, ObjectIdGetDatum(objid));
 	if (!HeapTupleIsValid(proctup))
@@ -861,24 +885,24 @@ module_text(Oid objid, bool is_trigger, int *start, int *end)
 
 	if (definition)
 	{
-		int			pos[2];
+		int		   *bytes = palloc((npos + 1) * sizeof(int));
+		int			i;
 
-		pos[0] = start ? utf16_to_byte(body, *start) : 0;
-		pos[1] = end && *end >= 0 ? utf16_to_byte(body, *end) : 0;
-		if (align_body(body, definition, pos, 2))
+		for (i = 0; i < npos; i++)
+			bytes[i] = pos[i] >= 0 ? bbf_utf16_to_byte(body, pos[i]) : 0;
+		if (align_body(body, definition, bytes, npos))
 		{
-			if (start)
-				*start = utf16_bytes(definition, pos[0]);
-			if (end && *end >= 0)
-				*end = utf16_bytes(definition, pos[1]);
+			for (i = 0; i < npos; i++)
+				if (pos[i] >= 0)
+					pos[i] = utf16_bytes(definition, bytes[i]);
 			return definition;
 		}
 	}
 	return body;
 }
 
-static bool
-is_sysadmin(void)
+bool
+bbf_is_sysadmin(void)
 {
 	return has_privs_of_role(GetSessionUserId(), get_role_oid("sysadmin", false));
 }
@@ -923,7 +947,7 @@ bbf_exec_slot_command(int slot, int pid, const char **command)
 {
 	BbfExecSlot copy;
 
-	if (get_shared() == NULL || slot < 0 || slot >= shared->nslots || !read_slot(slot, &copy) ||
+	if (bbf_exec_get_shared() == NULL || slot < 0 || slot >= shared->nslots || !read_slot(slot, &copy) ||
 		copy.pid != pid || !copy.running)
 		return false;
 	*command = bbf_command_names[copy.cmd];
@@ -978,14 +1002,14 @@ Datum
 bbf_exec_status(PG_FUNCTION_ARGS)
 {
 	ReturnSetInfo *rsinfo = (ReturnSetInfo *) fcinfo->resultinfo;
-	bool		all = is_sysadmin();
+	bool		all = bbf_is_sysadmin();
 	TimestampTz now = GetCurrentTimestamp();
 	List	   *locks = NIL;
 	bool		locks_read = false;
 	int			i;
 
 	InitMaterializedSRF(fcinfo, 0);
-	if (get_shared() == NULL)
+	if (bbf_exec_get_shared() == NULL)
 		return (Datum) 0;
 
 	/* as of now, and not as of the begin of the transaction */
@@ -1065,7 +1089,11 @@ bbf_exec_status(PG_FUNCTION_ARGS)
 				wait_ms = Max(0, (now - slot.stmt_start_time) / 1000);
 			if (slot.cur.objid != InvalidOid)
 			{
-				char	   *text = module_text(slot.cur.objid, slot.cur.is_trigger, &slot.stmt_start, &slot.stmt_end);
+				int			pos[2] = {slot.stmt_start, slot.stmt_end};
+				char	   *text = bbf_module_text(slot.cur.objid, slot.cur.is_trigger, pos, 2);
+
+				slot.stmt_start = pos[0];
+				slot.stmt_end = pos[1];
 
 				if (text)
 					pfree(text);
@@ -1084,11 +1112,11 @@ bbf_exec_status(PG_FUNCTION_ARGS)
 		values[n++] = TimestampTzGetDatum(slot.request_end);
 		values[n++] = Int64GetDatum(elapsed / 1000);
 		values[n++] = Int64GetDatum(wait_ms);
-		values[n] = make_handle(&slot.cur, &nulls[n]);
+		values[n] = bbf_make_handle(&slot.cur, &nulls[n]);
 		n++;
 		values[n++] = Int32GetDatum(slot.stmt_start);
 		values[n++] = Int32GetDatum(slot.stmt_end);
-		values[n] = make_handle(&slot.input, &nulls[n]);
+		values[n] = bbf_make_handle(&slot.input, &nulls[n]);
 		n++;
 		values[n++] = Int64GetDatum(cpu / 1000);
 		values[n++] = Int64GetDatum(slot.reads);
@@ -1156,12 +1184,12 @@ bbf_exec_status(PG_FUNCTION_ARGS)
 }
 
 /* may the caller read the text of this handle? */
-static bool
-may_read_text(const BbfSqlId *id)
+bool
+bbf_may_read_text(const BbfSqlId *id)
 {
 	BbfExecSlot slot;
 
-	if (is_sysadmin())
+	if (bbf_is_sysadmin())
 		return true;
 	/* what its own session runs, or ran last */
 	return MyProcNumber >= 0 && MyProcNumber < shared->nslots && read_slot(MyProcNumber, &slot) &&
@@ -1186,17 +1214,17 @@ bbf_sql_text(PG_FUNCTION_ARGS)
 	InitMaterializedSRF(fcinfo, 0);
 	if (PG_ARGISNULL(0))
 		return (Datum) 0;
-	if (!parse_handle(PG_GETARG_BYTEA_PP(0), &id))
+	if (!bbf_parse_handle(PG_GETARG_BYTEA_PP(0), &id))
 		ereport(ERROR,
 				(errcode(ERRCODE_INVALID_PARAMETER_VALUE),
 				 errmsg("The handle that was passed to %s was invalid.", "dm_exec_sql_text")));
-	if (get_shared() == NULL || !may_read_text(&id))
+	if (bbf_exec_get_shared() == NULL || !bbf_may_read_text(&id))
 		return (Datum) 0;
 
 	if (id.objid != InvalidOid)
-		text = module_text(id.objid, id.is_trigger, NULL, NULL);
+		text = bbf_module_text(id.objid, id.is_trigger, NULL, 0);
 	else
-		text = read_text(id.hash);
+		text = bbf_read_text(id.hash);
 	if (text == NULL)
 		return (Datum) 0;
 	nulls[0] = nulls[1] = id.objid == InvalidOid;
@@ -1237,7 +1265,7 @@ bbf_dbcc_opentran_db(PG_FUNCTION_ARGS)
 		ereport(ERROR,
 				(errcode(ERRCODE_UNDEFINED_DATABASE),
 				 errmsg("Could not find database '%s'. The database either does not exist, or was dropped before a statement tried to use it. Verify if the database exists by querying the sys.databases catalog view.", name)));
-	if (!is_sysadmin())
+	if (!bbf_is_sysadmin())
 		ereport(ERROR,
 				(errcode(ERRCODE_INSUFFICIENT_PRIVILEGE),
 				 errmsg("User '%s' does not have permission to run DBCC %s for database '%s'.",

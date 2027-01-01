@@ -1431,6 +1431,8 @@ typedef struct PLtsql_function
 	char	   *source_text;
 	int			source_shift;	/* bytes of UTF-16 before the batch in it */
 	uint64		source_hash[2];
+	int			stat_local;		/* see exec_stats.c */
+	uint32		stat_generation;
 
 	/* arguments for inline code block */
 	InlineCodeBlockArgs *inline_args;

@@ -1823,7 +1823,7 @@ exec_stmt_iterative(PLtsql_execstate *estate, ExecCodes *exec_codes, ExecConfig_
 		/* execution ends here */
 		finalize_trace(config->trace_mode, exec_codes, stat, &proc_begin);
 		if (bbf_exec_slot)
-			bbf_exec_pop(&frame);
+			bbf_exec_pop(&frame, true);
 		PG_RE_THROW();
 	}
 	PG_END_TRY();
@@ -1833,7 +1833,7 @@ exec_stmt_iterative(PLtsql_execstate *estate, ExecCodes *exec_codes, ExecConfig_
 		/* execution ends here */
 		finalize_trace(config->trace_mode, exec_codes, stat, &proc_begin);
 		if (bbf_exec_slot)
-			bbf_exec_pop(&frame);
+			bbf_exec_pop(&frame, false);
 	}
 
 	return rc;

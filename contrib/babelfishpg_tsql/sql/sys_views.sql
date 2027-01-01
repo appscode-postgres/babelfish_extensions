@@ -1164,12 +1164,14 @@ AS 'babelfishpg_tsql', 'bbf_sql_text'
 LANGUAGE C VOLATILE PARALLEL RESTRICTED ROWS 1;
 GRANT EXECUTE ON FUNCTION sys.babelfish_sql_text(bytea) TO PUBLIC;
 
--- The handle of a plan names the same batch or module as the one of the text:
--- in SQL Server they begin with 5 for a module and with 6 for a batch.
-CREATE OR REPLACE FUNCTION sys.babelfish_plan_handle(sql_handle bytea) RETURNS bytea
+-- The handle of a plan names the same batch or module as the one of the text. In
+-- SQL Server they begin with 5 for a module and with 6 for a batch, and a batch
+-- has a plan for each database: that is in the bytes that a module has it in.
+CREATE OR REPLACE FUNCTION sys.babelfish_plan_handle(sql_handle bytea, dbid int) RETURNS bytea
 LANGUAGE SQL IMMUTABLE STRICT PARALLEL SAFE
-RETURN pg_catalog.set_byte(sql_handle, 0, CASE pg_catalog.get_byte(sql_handle, 0) WHEN 3 THEN 5 ELSE 6 END);
-GRANT EXECUTE ON FUNCTION sys.babelfish_plan_handle(bytea) TO PUBLIC;
+RETURN CASE WHEN pg_catalog.get_byte(sql_handle, 0) = 3 THEN pg_catalog.set_byte(sql_handle, 0, 5)
+  ELSE pg_catalog.set_byte(pg_catalog.set_byte(pg_catalog.set_byte(sql_handle, 0, 6), 2, dbid % 256), 3, dbid / 256) END;
+GRANT EXECUTE ON FUNCTION sys.babelfish_plan_handle(bytea, int) TO PUBLIC;
 
 CREATE OR REPLACE FUNCTION sys.dm_exec_sql_text(
   IN "@handle" sys.varbinary,
@@ -1267,6 +1269,146 @@ CREATE OR REPLACE FUNCTION sys.babelfish_dbcc_opentran_db(db text) RETURNS int
 AS 'babelfishpg_tsql', 'bbf_dbcc_opentran_db'
 LANGUAGE C STABLE STRICT PARALLEL SAFE;
 GRANT EXECUTE ON FUNCTION sys.babelfish_dbcc_opentran_db(text) TO PUBLIC;
+
+-- What statements, batches and procedures cost (src/exec_stats.c). Times are in
+-- microseconds. No row for a caller who is not a sysadmin.
+CREATE OR REPLACE FUNCTION sys.babelfish_query_stats(
+  IN whole bool,
+  OUT sql_handle bytea,
+  OUT dbid int,
+  OUT objid int,
+  OUT is_trigger bool,
+  OUT statement_start int,
+  OUT statement_end int,
+  OUT created timestamptz,
+  OUT last_start timestamptz,
+  OUT calls bigint,
+  OUT query_hash bytea,
+  OUT text_size int,
+  OUT has_parameters bool,
+  OUT total_cpu bigint,
+  OUT last_cpu bigint,
+  OUT min_cpu bigint,
+  OUT max_cpu bigint,
+  OUT total_elapsed bigint,
+  OUT last_elapsed bigint,
+  OUT min_elapsed bigint,
+  OUT max_elapsed bigint,
+  OUT total_logical_reads bigint,
+  OUT last_logical_reads bigint,
+  OUT min_logical_reads bigint,
+  OUT max_logical_reads bigint,
+  OUT total_reads bigint,
+  OUT last_reads bigint,
+  OUT min_reads bigint,
+  OUT max_reads bigint,
+  OUT total_writes bigint,
+  OUT last_writes bigint,
+  OUT min_writes bigint,
+  OUT max_writes bigint,
+  OUT total_rows bigint,
+  OUT last_rows bigint,
+  OUT min_rows bigint,
+  OUT max_rows bigint,
+  OUT total_spills bigint,
+  OUT last_spills bigint,
+  OUT min_spills bigint,
+  OUT max_spills bigint)
+RETURNS SETOF RECORD
+AS 'babelfishpg_tsql', 'bbf_query_stats'
+LANGUAGE C VOLATILE STRICT PARALLEL RESTRICTED ROWS 1000;
+GRANT EXECUTE ON FUNCTION sys.babelfish_query_stats(bool) TO PUBLIC;
+
+-- Equal for statements that differ only in their constants. NULL for a text that
+-- the caller may not see.
+CREATE OR REPLACE FUNCTION sys.babelfish_query_hash(handle bytea, statement_start int, statement_end int) RETURNS bytea
+AS 'babelfishpg_tsql', 'bbf_query_hash'
+LANGUAGE C VOLATILE STRICT PARALLEL RESTRICTED;
+GRANT EXECUTE ON FUNCTION sys.babelfish_query_hash(bytea, int, int) TO PUBLIC;
+
+-- The object of a handle, or error 569 with the name of the function
+CREATE OR REPLACE FUNCTION sys.babelfish_handle_object(IN handle bytea, IN fname text, OUT dbid int, OUT objectid int, OUT sql_handle bytea)
+AS 'babelfishpg_tsql', 'bbf_handle_object'
+LANGUAGE C STABLE STRICT PARALLEL SAFE;
+GRANT EXECUTE ON FUNCTION sys.babelfish_handle_object(bytea, text) TO PUBLIC;
+
+-- A plan is NULL: the plans of PostgreSQL cannot be written as a showplan.
+CREATE OR REPLACE FUNCTION sys.dm_exec_query_plan(
+  IN plan_handle sys.varbinary(64),
+  OUT dbid smallint,
+  OUT objectid int,
+  OUT number smallint,
+  OUT encrypted sys.bit,
+  OUT query_plan xml)
+RETURNS SETOF RECORD
+LANGUAGE SQL STABLE PARALLEL SAFE ROWS 1
+BEGIN ATOMIC
+SELECT CAST(o.dbid AS smallint), o.objectid, CASE WHEN o.objectid IS NOT NULL THEN CAST(1 AS smallint) END, CAST(0 AS sys.bit), CAST(NULL AS xml)
+FROM sys.babelfish_handle_object(CAST(plan_handle AS bytea), 'dm_exec_query_plan') o WHERE plan_handle IS NOT NULL;
+END;
+GRANT EXECUTE ON FUNCTION sys.dm_exec_query_plan(sys.varbinary) TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.dm_exec_text_query_plan(
+  IN plan_handle sys.varbinary(64),
+  IN statement_start_offset int,
+  IN statement_end_offset int,
+  OUT dbid smallint,
+  OUT objectid int,
+  OUT number smallint,
+  OUT encrypted sys.bit,
+  OUT query_plan sys.nvarchar)
+RETURNS SETOF RECORD
+LANGUAGE SQL STABLE PARALLEL SAFE ROWS 1
+BEGIN ATOMIC
+SELECT CAST(o.dbid AS smallint), o.objectid, CASE WHEN o.objectid IS NOT NULL THEN CAST(1 AS smallint) END, CAST(0 AS sys.bit), CAST(NULL AS sys.nvarchar)
+FROM sys.babelfish_handle_object(CAST(plan_handle AS bytea), 'dm_exec_text_query_plan') o WHERE plan_handle IS NOT NULL;
+END;
+GRANT EXECUTE ON FUNCTION sys.dm_exec_text_query_plan(sys.varbinary, int, int) TO PUBLIC;
+
+-- The SET options and the language are those of the caller: one plan serves all here.
+CREATE OR REPLACE FUNCTION sys.dm_exec_plan_attributes(
+  IN plan_handle sys.varbinary(64),
+  OUT attribute sys.nvarchar(128),
+  OUT value sys.sql_variant,
+  OUT is_cache_key sys.bit)
+RETURNS SETOF RECORD
+LANGUAGE SQL STABLE PARALLEL RESTRICTED ROWS 29
+BEGIN ATOMIC
+SELECT CAST(a.name AS sys.nvarchar(128)), a.value, CAST(a.is_key AS sys.bit)
+FROM sys.babelfish_handle_object(CAST(plan_handle AS bytea), 'dm_exec_plan_attributes') o
+CROSS JOIN LATERAL (VALUES
+  (1, 'set_options', CAST(CAST(249 AS int) AS sys.sql_variant), 1),
+  (2, 'objectid', CAST(CAST(COALESCE(o.objectid, 0) AS int) AS sys.sql_variant), 1),
+  (3, 'dbid', CAST(CAST(COALESCE(o.dbid, 0) AS int) AS sys.sql_variant), 1),
+  (4, 'dbid_execute', CAST(CAST(COALESCE(o.dbid, 0) AS int) AS sys.sql_variant), 1),
+  (5, 'user_id', CAST(CAST(1 AS int) AS sys.sql_variant), 1),
+  (6, 'language_id', CAST(CAST(0 AS smallint) AS sys.sql_variant), 1),
+  (7, 'date_format', CAST(CAST(1 AS smallint) AS sys.sql_variant), 1),
+  (8, 'date_first', CAST(CAST(7 AS sys.tinyint) AS sys.sql_variant), 1),
+  (9, 'compat_level', CAST(CAST(160 AS sys.tinyint) AS sys.sql_variant), 1),
+  (10, 'status', CAST(CAST(0 AS int) AS sys.sql_variant), 1),
+  (11, 'required_cursor_options', CAST(CAST(0 AS int) AS sys.sql_variant), 1),
+  (12, 'acceptable_cursor_options', CAST(CAST(0 AS int) AS sys.sql_variant), 1),
+  (13, 'merge_action_type', CAST(CAST(0 AS smallint) AS sys.sql_variant), 1),
+  (14, 'is_replication_specific', CAST(CAST(0 AS int) AS sys.sql_variant), 1),
+  (15, 'optional_spid', CAST(CAST(0 AS int) AS sys.sql_variant), 1),
+  (16, 'optional_clr_trigger_dbid', CAST(CAST(0 AS int) AS sys.sql_variant), 1),
+  (17, 'optional_clr_trigger_objid', CAST(CAST(0 AS int) AS sys.sql_variant), 1),
+  (18, 'parent_plan_handle', CAST(NULL AS sys.sql_variant), 1),
+  (19, 'inuse_exec_context', CAST(CAST(0 AS int) AS sys.sql_variant), 0),
+  (20, 'free_exec_context', CAST(CAST(0 AS int) AS sys.sql_variant), 0),
+  (21, 'hits_exec_context', CAST(CAST(0 AS int) AS sys.sql_variant), 0),
+  (22, 'misses_exec_context', CAST(CAST(0 AS int) AS sys.sql_variant), 0),
+  (23, 'removed_exec_context', CAST(CAST(0 AS int) AS sys.sql_variant), 0),
+  (24, 'inuse_cursors', CAST(CAST(0 AS int) AS sys.sql_variant), 0),
+  (25, 'free_cursors', CAST(CAST(0 AS int) AS sys.sql_variant), 0),
+  (26, 'hits_cursors', CAST(CAST(0 AS int) AS sys.sql_variant), 0),
+  (27, 'misses_cursors', CAST(CAST(0 AS int) AS sys.sql_variant), 0),
+  (28, 'removed_cursors', CAST(CAST(0 AS int) AS sys.sql_variant), 0),
+  (29, 'sql_handle', CAST(CAST(o.sql_handle AS sys.varbinary(64)) AS sys.sql_variant), 0)) a(n, name, value, is_key)
+WHERE plan_handle IS NOT NULL ORDER BY a.n;
+END;
+GRANT EXECUTE ON FUNCTION sys.dm_exec_plan_attributes(sys.varbinary) TO PUBLIC;
 
 -- end: functions for running work
 
@@ -2683,7 +2825,7 @@ SELECT
   CAST(e.sql_handle AS sys.varbinary(64)) AS sql_handle,
   e.statement_start AS statement_start_offset,
   e.statement_end AS statement_end_offset,
-  CAST(sys.babelfish_plan_handle(e.sql_handle) AS sys.varbinary(64)) AS plan_handle,
+  CAST(sys.babelfish_plan_handle(e.sql_handle, e.dbid) AS sys.varbinary(64)) AS plan_handle,
   CAST(d.database_id AS smallint) AS database_id,
   COALESCE(sys.babelfish_login_user_id(CAST(e.login AS name), d.database_id), 1) AS user_id,
   e.connection_id AS connection_id,
@@ -2726,7 +2868,7 @@ SELECT
   0 AS granted_query_memory,
   CAST(0 AS sys.bit) AS executing_managed_code,
   2 AS group_id,
-  CAST(NULL AS sys.binary(8)) AS query_hash,
+  CAST(sys.babelfish_query_hash(e.sql_handle, e.statement_start, e.statement_end) AS sys.binary(8)) AS query_hash,
   CAST(NULL AS sys.binary(8)) AS query_plan_hash,
   CAST(NULL AS sys.varbinary(64)) AS statement_sql_handle,
   CAST(NULL AS bigint) AS statement_context_id,
@@ -2926,6 +3068,218 @@ FROM sys.babelfish_exec_status() e
 JOIN sys.tsql_stat_get_activity('sessions') d ON d.procid = e.pid
 WHERE e.transaction_id <> 0 AND (d.trancount > 0 AND NOT e.tran_internal) AND e.snapshot_xmin IS NOT NULL;
 GRANT SELECT ON sys.dm_tran_active_snapshot_database_transactions TO PUBLIC;
+
+-- One row for each statement that read or changed data. The spills are pages that went
+-- to temporary files. Memory grants, threads and columnstores do not exist here.
+CREATE OR REPLACE VIEW sys.dm_exec_query_stats AS
+SELECT
+  CAST(q.sql_handle AS sys.varbinary(64)) AS sql_handle,
+  q.statement_start AS statement_start_offset,
+  q.statement_end AS statement_end_offset,
+  CAST(1 AS bigint) AS plan_generation_num,
+  CAST(sys.babelfish_plan_handle(q.sql_handle, q.dbid) AS sys.varbinary(64)) AS plan_handle,
+  CAST(q.created AS sys.datetime) AS creation_time,
+  CAST(q.last_start AS sys.datetime) AS last_execution_time,
+  q.calls AS execution_count,
+  q.total_cpu AS total_worker_time,
+  q.last_cpu AS last_worker_time,
+  q.min_cpu AS min_worker_time,
+  q.max_cpu AS max_worker_time,
+  q.total_reads AS total_physical_reads,
+  q.last_reads AS last_physical_reads,
+  q.min_reads AS min_physical_reads,
+  q.max_reads AS max_physical_reads,
+  q.total_writes AS total_logical_writes,
+  q.last_writes AS last_logical_writes,
+  q.min_writes AS min_logical_writes,
+  q.max_writes AS max_logical_writes,
+  q.total_logical_reads AS total_logical_reads,
+  q.last_logical_reads AS last_logical_reads,
+  q.min_logical_reads AS min_logical_reads,
+  q.max_logical_reads AS max_logical_reads,
+  CAST(0 AS bigint) AS total_clr_time,
+  CAST(0 AS bigint) AS last_clr_time,
+  CAST(0 AS bigint) AS min_clr_time,
+  CAST(0 AS bigint) AS max_clr_time,
+  q.total_elapsed AS total_elapsed_time,
+  q.last_elapsed AS last_elapsed_time,
+  q.min_elapsed AS min_elapsed_time,
+  q.max_elapsed AS max_elapsed_time,
+  CAST(q.query_hash AS sys.binary(8)) AS query_hash,
+  CAST(NULL AS sys.binary(8)) AS query_plan_hash,
+  q.total_rows AS total_rows,
+  q.last_rows AS last_rows,
+  q.min_rows AS min_rows,
+  q.max_rows AS max_rows,
+  CAST(NULL AS sys.varbinary(64)) AS statement_sql_handle,
+  CAST(NULL AS bigint) AS statement_context_id,
+  q.calls AS total_dop,
+  CAST(1 AS bigint) AS last_dop,
+  CAST(1 AS bigint) AS min_dop,
+  CAST(1 AS bigint) AS max_dop,
+  CAST(0 AS bigint) AS total_grant_kb,
+  CAST(0 AS bigint) AS last_grant_kb,
+  CAST(0 AS bigint) AS min_grant_kb,
+  CAST(0 AS bigint) AS max_grant_kb,
+  CAST(0 AS bigint) AS total_used_grant_kb,
+  CAST(0 AS bigint) AS last_used_grant_kb,
+  CAST(0 AS bigint) AS min_used_grant_kb,
+  CAST(0 AS bigint) AS max_used_grant_kb,
+  CAST(0 AS bigint) AS total_ideal_grant_kb,
+  CAST(0 AS bigint) AS last_ideal_grant_kb,
+  CAST(0 AS bigint) AS min_ideal_grant_kb,
+  CAST(0 AS bigint) AS max_ideal_grant_kb,
+  CAST(0 AS bigint) AS total_reserved_threads,
+  CAST(0 AS bigint) AS last_reserved_threads,
+  CAST(0 AS bigint) AS min_reserved_threads,
+  CAST(0 AS bigint) AS max_reserved_threads,
+  CAST(0 AS bigint) AS total_used_threads,
+  CAST(0 AS bigint) AS last_used_threads,
+  CAST(0 AS bigint) AS min_used_threads,
+  CAST(0 AS bigint) AS max_used_threads,
+  CAST(0 AS bigint) AS total_columnstore_segment_reads,
+  CAST(0 AS bigint) AS last_columnstore_segment_reads,
+  CAST(0 AS bigint) AS min_columnstore_segment_reads,
+  CAST(0 AS bigint) AS max_columnstore_segment_reads,
+  CAST(0 AS bigint) AS total_columnstore_segment_skips,
+  CAST(0 AS bigint) AS last_columnstore_segment_skips,
+  CAST(0 AS bigint) AS min_columnstore_segment_skips,
+  CAST(0 AS bigint) AS max_columnstore_segment_skips,
+  q.total_spills AS total_spills,
+  q.last_spills AS last_spills,
+  q.min_spills AS min_spills,
+  q.max_spills AS max_spills,
+  q.total_reads AS total_num_physical_reads,
+  q.last_reads AS last_num_physical_reads,
+  q.min_reads AS min_num_physical_reads,
+  q.max_reads AS max_num_physical_reads,
+  CAST(0 AS bigint) AS total_page_server_reads,
+  CAST(0 AS bigint) AS last_page_server_reads,
+  CAST(0 AS bigint) AS min_page_server_reads,
+  CAST(0 AS bigint) AS max_page_server_reads,
+  CAST(0 AS bigint) AS total_num_page_server_reads,
+  CAST(0 AS bigint) AS last_num_page_server_reads,
+  CAST(0 AS bigint) AS min_num_page_server_reads,
+  CAST(0 AS bigint) AS max_num_page_server_reads
+FROM sys.babelfish_query_stats(false) q;
+GRANT SELECT ON sys.dm_exec_query_stats TO PUBLIC;
+
+CREATE OR REPLACE VIEW sys.dm_exec_procedure_stats AS
+SELECT
+  q.dbid AS database_id,
+  q.objid AS object_id,
+  CAST('P ' AS sys.bpchar(2)) AS type,
+  CAST('SQL_STORED_PROCEDURE' AS sys.nvarchar(60)) AS type_desc,
+  CAST(q.sql_handle AS sys.varbinary(64)) AS sql_handle,
+  CAST(sys.babelfish_plan_handle(q.sql_handle, q.dbid) AS sys.varbinary(64)) AS plan_handle,
+  CAST(q.created AS sys.datetime) AS cached_time,
+  CAST(q.last_start AS sys.datetime) AS last_execution_time,
+  q.calls AS execution_count,
+  q.total_cpu AS total_worker_time,
+  q.last_cpu AS last_worker_time,
+  q.min_cpu AS min_worker_time,
+  q.max_cpu AS max_worker_time,
+  q.total_reads AS total_physical_reads,
+  q.last_reads AS last_physical_reads,
+  q.min_reads AS min_physical_reads,
+  q.max_reads AS max_physical_reads,
+  q.total_writes AS total_logical_writes,
+  q.last_writes AS last_logical_writes,
+  q.min_writes AS min_logical_writes,
+  q.max_writes AS max_logical_writes,
+  q.total_logical_reads AS total_logical_reads,
+  q.last_logical_reads AS last_logical_reads,
+  q.min_logical_reads AS min_logical_reads,
+  q.max_logical_reads AS max_logical_reads,
+  q.total_elapsed AS total_elapsed_time,
+  q.last_elapsed AS last_elapsed_time,
+  q.min_elapsed AS min_elapsed_time,
+  q.max_elapsed AS max_elapsed_time,
+  q.total_spills AS total_spills,
+  q.last_spills AS last_spills,
+  q.min_spills AS min_spills,
+  q.max_spills AS max_spills,
+  q.total_reads AS total_num_physical_reads,
+  q.last_reads AS last_num_physical_reads,
+  q.min_reads AS min_num_physical_reads,
+  q.max_reads AS max_num_physical_reads,
+  CAST(0 AS bigint) AS total_page_server_reads,
+  CAST(0 AS bigint) AS last_page_server_reads,
+  CAST(0 AS bigint) AS min_page_server_reads,
+  CAST(0 AS bigint) AS max_page_server_reads,
+  CAST(0 AS bigint) AS total_num_page_server_reads,
+  CAST(0 AS bigint) AS last_num_page_server_reads,
+  CAST(0 AS bigint) AS min_num_page_server_reads,
+  CAST(0 AS bigint) AS max_num_page_server_reads
+FROM sys.babelfish_query_stats(true) q WHERE q.objid <> 0 AND NOT q.is_trigger;
+GRANT SELECT ON sys.dm_exec_procedure_stats TO PUBLIC;
+
+CREATE OR REPLACE VIEW sys.dm_exec_trigger_stats AS
+SELECT
+  q.dbid AS database_id,
+  q.objid AS object_id,
+  CAST('TR' AS sys.bpchar(2)) AS type,
+  CAST('SQL_TRIGGER' AS sys.nvarchar(60)) AS type_desc,
+  CAST(q.sql_handle AS sys.varbinary(64)) AS sql_handle,
+  CAST(sys.babelfish_plan_handle(q.sql_handle, q.dbid) AS sys.varbinary(64)) AS plan_handle,
+  CAST(q.created AS sys.datetime) AS cached_time,
+  CAST(q.last_start AS sys.datetime) AS last_execution_time,
+  q.calls AS execution_count,
+  q.total_cpu AS total_worker_time,
+  q.last_cpu AS last_worker_time,
+  q.min_cpu AS min_worker_time,
+  q.max_cpu AS max_worker_time,
+  q.total_reads AS total_physical_reads,
+  q.last_reads AS last_physical_reads,
+  q.min_reads AS min_physical_reads,
+  q.max_reads AS max_physical_reads,
+  q.total_writes AS total_logical_writes,
+  q.last_writes AS last_logical_writes,
+  q.min_writes AS min_logical_writes,
+  q.max_writes AS max_logical_writes,
+  q.total_logical_reads AS total_logical_reads,
+  q.last_logical_reads AS last_logical_reads,
+  q.min_logical_reads AS min_logical_reads,
+  q.max_logical_reads AS max_logical_reads,
+  q.total_elapsed AS total_elapsed_time,
+  q.last_elapsed AS last_elapsed_time,
+  q.min_elapsed AS min_elapsed_time,
+  q.max_elapsed AS max_elapsed_time,
+  q.total_spills AS total_spills,
+  q.last_spills AS last_spills,
+  q.min_spills AS min_spills,
+  q.max_spills AS max_spills,
+  q.total_reads AS total_num_physical_reads,
+  q.last_reads AS last_num_physical_reads,
+  q.min_reads AS min_num_physical_reads,
+  q.max_reads AS max_num_physical_reads,
+  CAST(0 AS bigint) AS total_page_server_reads,
+  CAST(0 AS bigint) AS last_page_server_reads,
+  CAST(0 AS bigint) AS min_page_server_reads,
+  CAST(0 AS bigint) AS max_page_server_reads,
+  CAST(0 AS bigint) AS total_num_page_server_reads,
+  CAST(0 AS bigint) AS last_num_page_server_reads,
+  CAST(0 AS bigint) AS min_num_page_server_reads,
+  CAST(0 AS bigint) AS max_num_page_server_reads
+FROM sys.babelfish_query_stats(true) q WHERE q.is_trigger;
+GRANT SELECT ON sys.dm_exec_trigger_stats TO PUBLIC;
+
+-- The batches, procedures and triggers that have run. The size is that of the text in
+-- pages of 8 KB: how much memory the plans take is not known, and each session has its own.
+CREATE OR REPLACE VIEW sys.dm_exec_cached_plans AS
+SELECT
+  pg_catalog.get_byte(q.sql_handle, 4) * 256 + pg_catalog.get_byte(q.sql_handle, 5) AS bucketid,
+  2 AS refcounts,
+  CAST(LEAST(q.calls, 2147483647) AS int) AS usecounts,
+  (q.text_size / 8192 + 1) * 8192 AS size_in_bytes,
+  CAST(pg_catalog.substring(sys.babelfish_plan_handle(q.sql_handle, q.dbid), 3, 8) AS sys.varbinary(8)) AS memory_object_address,
+  CAST('Compiled Plan' AS sys.nvarchar(50)) AS cacheobjtype,
+  CAST(CASE WHEN q.is_trigger THEN 'Trigger' WHEN q.objid <> 0 THEN 'Proc' WHEN q.has_parameters THEN 'Prepared' ELSE 'Adhoc' END AS sys.nvarchar(20)) AS objtype,
+  CAST(sys.babelfish_plan_handle(q.sql_handle, q.dbid) AS sys.varbinary(64)) AS plan_handle,
+  2 AS pool_id,
+  CAST(NULL AS sys.varbinary(64)) AS parent_plan_handle
+FROM sys.babelfish_query_stats(true) q;
+GRANT SELECT ON sys.dm_exec_cached_plans TO PUBLIC;
 
 -- end: running work
 

@@ -28,6 +28,7 @@
 /* Global variables */
 int			pe_port;
 int			tds_sql_text_memory = 8192;
+int			tds_query_stats_max = 10000;
 char	   *pe_listen_addrs = NULL;
 char	   *pe_unix_socket_directories = NULL;
 int			pe_unix_socket_permissions = 0;
@@ -240,6 +241,16 @@ TdsDefineGucs(void)
 							8192, 1024, 1024 * 1024,
 							PGC_POSTMASTER,
 							GUC_NOT_IN_SAMPLE | GUC_UNIT_KB,
+							NULL, NULL, NULL);
+
+	DefineCustomIntVariable(
+							"babelfishpg_tds.query_stats_max",
+							gettext_noop("Number of statements and batches in sys.dm_exec_query_stats and the views like it."),
+							gettext_noop("Those that were used least make room for new ones. 0 switches the counting off."),
+							&tds_query_stats_max,
+							10000, 0, 1000000,
+							PGC_POSTMASTER,
+							GUC_NOT_IN_SAMPLE,
 							NULL, NULL, NULL);
 
 	DefineCustomIntVariable(
