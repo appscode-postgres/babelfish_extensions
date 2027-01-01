@@ -158,6 +158,7 @@ ResetTDSConnectionInTransaction(void)
 
 		ResetAllOptions();
 		pltsql_plugin_handler_ptr->reset_session_properties();
+		reset_tds_context_info();
 		if (isolation != NULL)
 			SetConfigOption("default_transaction_isolation", isolation, PGC_BACKEND, PGC_S_CLIENT);
 
@@ -239,6 +240,7 @@ ResetTDSConnection(void)
 		StartTransactionCommand();
 		TdsDiscardAll();
 		pltsql_plugin_handler_ptr->reset_session_properties();
+		reset_tds_context_info();
 		CommitTransactionCommand();
 
 		/*

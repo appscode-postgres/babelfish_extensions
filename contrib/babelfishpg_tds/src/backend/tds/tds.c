@@ -1078,6 +1078,26 @@ get_tds_context_info(void)
 		PG_RETURN_VOID();
 }
 
+/*
+ * CONTEXT_INFO of the previous user of a pooled connection must not stay
+ * visible; SQL Server clears it on sp_reset_connection.
+ */
+void
+reset_tds_context_info(void)
+{
+	volatile TdsStatus *vtdsentry = MyTdsStatusEntry;
+
+	if (vtdsentry == NULL)
+		return;
+
+	PGSTAT_BEGIN_WRITE_ACTIVITY(vtdsentry);
+	memset(vtdsentry->st_context_info, 0, CONTEXTINFOLEN);
+	PGSTAT_END_WRITE_ACTIVITY(vtdsentry);
+
+	/* CONTEXT_INFO() is NULL again, as on a connection that never set it */
+	MyTdsContextInfo = NULL;
+}
+
 void
 set_tds_context_info(bytea *context_info)
 {

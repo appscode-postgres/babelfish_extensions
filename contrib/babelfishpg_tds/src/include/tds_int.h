@@ -357,6 +357,7 @@ extern char *get_tds_host_name(void);
 extern uint32_t get_tds_client_pid(void);
 extern Datum get_tds_context_info(void);
 extern void set_tds_context_info(bytea *context_info);
+extern void reset_tds_context_info(void);
 
 /* Functions in backend/tds/tdspostgres.c */
 pg_noreturn extern void TDSPostgresMain(int argc, char *argv[],
