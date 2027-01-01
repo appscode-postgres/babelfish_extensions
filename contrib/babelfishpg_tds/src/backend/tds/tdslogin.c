@@ -2383,6 +2383,20 @@ TdsSendLoginAck(Port *port)
 							   collationBytesNew, sizeof(collationBytesNew),
 							   NULL, 0);
 
+		/*
+		 * SQL Server tells the client which database the login landed in
+		 * (ENVCHANGE database, old value master).  Without it mssql-jdbc's
+		 * getCatalog() stays on master, and Liquibase, which compares that
+		 * catalog to the one in sys.indexes, could not see any index.
+		 */
+		if (pltsql_plugin_handler_ptr && pltsql_plugin_handler_ptr->get_cur_db_name)
+		{
+			char	   *login_db = pltsql_plugin_handler_ptr->get_cur_db_name();
+
+			if (login_db != NULL && login_db[0] != '\0')
+				TdsSendEnvChange(TDS_ENVID_DATABASE, login_db, "master");
+		}
+
 		/* Append the LOGINACK message */
 		TDS_DEBUG(TDS_DEBUG2, "TdsSendLoginAck: token=0x%02x", TDS_TOKEN_LOGINACK);
 		temp8 = TDS_TOKEN_LOGINACK;
