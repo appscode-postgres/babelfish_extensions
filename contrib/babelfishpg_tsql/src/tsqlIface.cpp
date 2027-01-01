@@ -9489,8 +9489,12 @@ post_process_alter_table(TSqlParser::Alter_tableContext *ctx, PLtsql_stmt_execsq
 	}
 
 	/*
-	 * DROP name (without COLUMN or CONSTRAINT) drops a constraint in T-SQL;
-	 * PostgreSQL would read the name as a column.
+	 * DROP name (without COLUMN or CONSTRAINT) drops a constraint in T-SQL,
+	 * and Babelfish has always let it drop a column as well: PostgreSQL would
+	 * read the name as a column only. The statement becomes DROP CONSTRAINT
+	 * name CASCADE. T-SQL has no CASCADE, so that marks the form for
+	 * bbf_map_default_constraint_drops, which looks at the table: a constraint
+	 * of that name is dropped, else a column of that name.
 	 */
 	if (ctx->DROP() && !ctx->alter_table_drop().empty())
 	{
@@ -9499,7 +9503,12 @@ post_process_alter_table(TSqlParser::Alter_tableContext *ctx, PLtsql_stmt_execsq
 		for (auto dctx : ctx->alter_table_drop())
 		{
 			if (dctx->alter_table_drop_constraint_id())
+			{
+				auto idctx = dctx->alter_table_drop_constraint_id();
+
 				merge_prepend_at(dctx->getStart()->getStartIndex(), first ? "CONSTRAINT " : "DROP CONSTRAINT ");
+				merge_insert_at(idctx->id()->getStop()->getStopIndex() + 1, " CASCADE", dctx);
+			}
 			first = false;
 		}
 	}

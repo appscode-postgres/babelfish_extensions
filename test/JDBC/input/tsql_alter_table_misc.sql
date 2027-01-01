@@ -14,6 +14,16 @@ GO
 INSERT atm_c VALUES (-1, 5)
 SELECT id, pid FROM atm_c
 GO
+-- the same form drops a column when no constraint has that name
+ALTER TABLE atm_c ADD z int NULL
+GO
+ALTER TABLE atm_c DROP z
+GO
+SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'atm_c') AND name = N'z'
+GO
+-- a name that is neither
+ALTER TABLE atm_c DROP no_such_thing
+GO
 -- several added items in one statement
 ALTER TABLE atm_c ADD x int NULL, y varchar(10) NOT NULL DEFAULT 'yy', CONSTRAINT UQ_atm_c_x UNIQUE (x)
 GO

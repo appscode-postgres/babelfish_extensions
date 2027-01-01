@@ -1,5 +1,7 @@
 -- DROP COLUMN of a column that a view reads: the view stays (T-SQL allows it) and fails when it is used;
 -- sp_refreshview and sp_refreshsqlmodule bind "SELECT *" again.
+EXEC sp_babelfish_configure 'babelfishpg_tsql.weak_view_binding', 'on'
+GO
 CREATE TABLE dcw_t (id int PRIMARY KEY, a int, b int)
 INSERT dcw_t VALUES (1, 10, 100)
 GO
@@ -43,4 +45,6 @@ GO
 DROP VIEW dcw_v
 DROP VIEW dcw_star
 DROP TABLE dcw_t
+GO
+EXEC sp_babelfish_configure 'babelfishpg_tsql.weak_view_binding', 'off'
 GO
