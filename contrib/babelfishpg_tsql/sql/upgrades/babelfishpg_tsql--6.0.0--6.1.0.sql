@@ -1843,12 +1843,10 @@ END AS NON_UNIQUE,
 CAST(t1.relname AS sys.sysname) AS INDEX_QUALIFIER,
 -- the index name created by CREATE INDEX is re-mapped, find it (by checking
 -- the ones not in pg_constraint) and restoring it back before display
-CASE 
-WHEN t8.oid > 0 THEN CAST(t6.relname AS sys.sysname)
-ELSE CAST(COALESCE((SELECT pg_catalog.string_agg(CASE WHEN option LIKE 'bbf_original_rel_name=%' THEN substring(option, 23) END, ',')
+CAST(COALESCE((SELECT pg_catalog.string_agg(CASE WHEN option LIKE 'bbf_original_rel_name=%' THEN substring(option, 23) END, ',')
                     FROM unnest(t6.reloptions) AS option),
-                   pg_catalog.SUBSTRING(t6.relname,1,LENGTH(t6.relname)-32-LENGTH(t1.relname))) AS sys.sysname)
-END AS INDEX_NAME,
+              CASE WHEN t8.oid > 0 THEN t6.relname
+                   ELSE pg_catalog.SUBSTRING(t6.relname,1,LENGTH(t6.relname)-32-LENGTH(t1.relname)) END) AS sys.sysname) AS INDEX_NAME,
 CASE
 WHEN t5.indisclustered = 't' THEN CAST(1 AS smallint)
 ELSE CAST(3 AS smallint)
@@ -2578,18 +2576,44 @@ select
  CROSS JOIN LATERAL (SELECT NULLIF(d.properties, '')::pg_catalog.jsonb AS options) AS o;
 GRANT SELECT ON sys.databases TO PUBLIC;
 
--- the primary key is the clustered index (sys.indexes, index_columns, partitions, sp_statistics)
+-- the clustered index of a table is the one its statement declared (sys.indexes, index_columns, partitions, sp_statistics)
+/*
+ * Is this the clustered index of its table?  The statement decides: CLUSTERED
+ * and NONCLUSTERED are kept as the bbf_clustered storage parameter (1 or 0).
+ * Without either keyword a PRIMARY KEY is clustered, unless the table declares
+ * another clustered index (or has a clustered columnstore index), and every
+ * other index is not.  Only one index of a table is the clustered one.
+ */
+CREATE OR REPLACE FUNCTION sys.babelfish_index_is_clustered(idx pg_catalog.oid)
+RETURNS pg_catalog.bool
+LANGUAGE sql STABLE PARALLEL SAFE STRICT AS
+$$
+  SELECT CASE
+    WHEN 'bbf_columnstore=clustered' = ANY(c.reloptions) THEN true
+    WHEN 'bbf_clustered=1' = ANY(c.reloptions) THEN
+      NOT EXISTS (SELECT 1 FROM pg_catalog.pg_index o JOIN pg_catalog.pg_class oc ON oc.oid = o.indexrelid
+                  WHERE o.indrelid = i.indrelid AND o.indexrelid < i.indexrelid
+                    AND ('bbf_clustered=1' = ANY(oc.reloptions) OR 'bbf_columnstore=clustered' = ANY(oc.reloptions)))
+    WHEN 'bbf_clustered=0' = ANY(c.reloptions) THEN false
+    ELSE i.indisprimary AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_index o JOIN pg_catalog.pg_class oc ON oc.oid = o.indexrelid
+                  WHERE o.indrelid = i.indrelid
+                    AND ('bbf_clustered=1' = ANY(oc.reloptions) OR 'bbf_columnstore=clustered' = ANY(oc.reloptions)))
+  END
+  FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid
+  WHERE i.indexrelid = idx
+$$;
+GRANT EXECUTE ON FUNCTION sys.babelfish_index_is_clustered(pg_catalog.oid) TO PUBLIC;
+
 create or replace view sys.indexes as
 -- Get all indexes from all system and user tables
 with index_id_map as MATERIALIZED(
   select
     indexrelid,
     case
-      /* SQL Server makes the primary key the clustered index unless another index was declared clustered */
-      when indisclustered OR (indisprimary AND NOT pg_catalog.bool_or(indisclustered) OVER (PARTITION BY indrelid)) then 1
-      else 1+row_number() over(partition by indrelid order by indexrelid)
+      when c then 1
+      else 1+row_number() over(partition by indrelid, c order by indexrelid)
     end as index_id
-  from pg_index
+  from (select indexrelid, indrelid, sys.babelfish_index_is_clustered(indexrelid) as c from pg_index) t
 )
 select
   cast(X.indrelid as int) as object_id
@@ -2684,6 +2708,8 @@ left join sys.babelfish_partition_depend pd on
    and CAST(t.relname AS sys.nvarchar(128)) = pd.table_name COLLATE sys.database_default and pd.dbid = sys.db_id())
 left join sys.babelfish_partition_scheme ps on (ps.partition_scheme_name = pd.partition_scheme_name and ps.dbid = sys.db_id())
 where (t.relkind = 'r' or t.relkind = 'p')
+/* a table with a clustered index is not a heap */
+and not exists (select 1 from pg_index ci where ci.indrelid = t.oid and sys.babelfish_index_is_clustered(ci.indexrelid))
 and t.relispartition = false
 -- filter to get all the objects that belong to sys or babelfish schemas
 and (nsp.nspname = 'sys' or ext.nspname is not null)
@@ -2703,10 +2729,10 @@ WITH index_id_map AS MATERIALIZED (
   SELECT
     indexrelid,
     CASE
-      WHEN indisclustered OR (indisprimary AND NOT pg_catalog.bool_or(indisclustered) OVER (PARTITION BY indrelid)) THEN 1
-      ELSE 1+row_number() OVER(PARTITION BY indrelid ORDER BY indexrelid)
+      WHEN c THEN 1
+      ELSE 1+row_number() OVER(PARTITION BY indrelid, c ORDER BY indexrelid)
     END AS index_id
-  FROM pg_index
+  FROM (SELECT indexrelid, indrelid, sys.babelfish_index_is_clustered(indexrelid) AS c FROM pg_index) t
 )
 SELECT
     CAST(i.indrelid AS INT) AS object_id,
@@ -2797,12 +2823,12 @@ GRANT SELECT ON sys.index_columns TO PUBLIC;
 CREATE OR REPLACE VIEW sys.partitions AS
 with index_id_map as MATERIALIZED(
   select
-    *,
+    t.*,
     case
-      when indisclustered OR (indisprimary AND NOT pg_catalog.bool_or(indisclustered) OVER (PARTITION BY indrelid)) then 1
-      else 1+row_number() over(partition by indrelid order by indexrelid)
+      when t.c then 1
+      else 1+row_number() over(partition by t.indrelid, t.c order by t.indexrelid)
     end as index_id
-  from pg_index
+  from (select pg_index.*, sys.babelfish_index_is_clustered(indexrelid) as c from pg_index) t
 ),
 tt_internal as MATERIALIZED
 (
@@ -2926,14 +2952,12 @@ END AS NON_UNIQUE,
 CAST(t1.relname AS sys.sysname) AS INDEX_QUALIFIER,
 -- the index name created by CREATE INDEX is re-mapped, find it (by checking
 -- the ones not in pg_constraint) and restoring it back before display
-CASE 
-WHEN t8.oid > 0 THEN CAST(t6.relname AS sys.sysname)
-ELSE CAST(COALESCE((SELECT pg_catalog.string_agg(CASE WHEN option LIKE 'bbf_original_rel_name=%' THEN substring(option, 23) END, ',')
+CAST(COALESCE((SELECT pg_catalog.string_agg(CASE WHEN option LIKE 'bbf_original_rel_name=%' THEN substring(option, 23) END, ',')
                     FROM unnest(t6.reloptions) AS option),
-                   pg_catalog.SUBSTRING(t6.relname,1,LENGTH(t6.relname)-32-LENGTH(t1.relname))) AS sys.sysname)
-END AS INDEX_NAME,
+              CASE WHEN t8.oid > 0 THEN t6.relname
+                   ELSE pg_catalog.SUBSTRING(t6.relname,1,LENGTH(t6.relname)-32-LENGTH(t1.relname)) END) AS sys.sysname) AS INDEX_NAME,
 CASE
-WHEN t5.indisclustered OR (t5.indisprimary AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_index x WHERE x.indrelid = t5.indrelid AND x.indisclustered)) THEN CAST(1 AS smallint)
+WHEN sys.babelfish_index_is_clustered(t5.indexrelid) THEN CAST(1 AS smallint)
 ELSE CAST(3 AS smallint)
 END AS TYPE,
 CAST(seq + 1 AS smallint) AS SEQ_IN_INDEX,
