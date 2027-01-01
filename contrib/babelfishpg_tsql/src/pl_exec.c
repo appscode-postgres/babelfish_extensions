@@ -6251,6 +6251,7 @@ exec_stmt_open(PLtsql_execstate *estate, PLtsql_stmt_open *stmt)
 	curname = TextDatumGetCString(curvar->value);
 	pltsql_update_cursor_fetch_status(curname, 0);
 	pltsql_update_cursor_last_operation(curname, 1);
+	pfree(curname);
 
 	/* Pin portal to handle transaction commands for open cursor */
 	if (IS_TDS_CLIENT())
@@ -6371,6 +6372,9 @@ exec_stmt_fetch(PLtsql_execstate *estate, PLtsql_stmt_fetch *stmt)
 	pltsql_update_cursor_fetch_status(curname, n == 0 ? -1 : 0);
 	pltsql_update_cursor_row_count(curname, n);
 	pltsql_update_cursor_last_operation(curname, 2);
+
+	/* a copy made in the batch-lifetime context: free it or a FETCH loop grows it */
+	pfree(curname);
 
 	return PLTSQL_RC_OK;
 }

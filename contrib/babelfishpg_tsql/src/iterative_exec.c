@@ -255,6 +255,16 @@ restore_ctx_full(PLtsql_execstate *estate)
 
 	vec_pop_back(estate->err_ctx_stack);
 
+	/*
+	 * No error happened, so nothing else refers to this context or to the
+	 * copy of cur_error taken when the block was entered (its procedure
+	 * pointer is shared with the live cur_error and must stay).  Without this
+	 * every TRY block that finished normally left both behind for the rest of
+	 * the batch.
+	 */
+	pfree(cur_err_ctx->save_cur_error);
+	pfree(cur_err_ctx);
+
 	/* find next active error context index */
 	for (i = (int) (estate->cur_err_ctx_idx) - 1; i >= 0; i--)
 	{
@@ -2290,16 +2300,24 @@ set_search_path_for_pltsql_stmt(PLtsql_execstate *estate, PLtsql_stmt *stmt)
 		pltsql_check_search_path = false;
 
 		if (new_search_path && strcmp(new_search_path, namespace_search_path) != 0)
-		{
 			SetConfigOption("search_path", new_search_path,
 							PGC_SUSET, PGC_S_SESSION);
-			pfree(new_search_path);
-		}
 	}
 	PG_FINALLY();
 	{
 		pltsql_check_search_path = true;
 		pfree(cur_dbname);
+
+		/*
+		 * new_search_path is a copy made above, whether or not it differed
+		 * from the current search_path.  It used to be freed only when
+		 * SetConfigOption() ran, so the usual case (no change) leaked one
+		 * copy per statement into the calling context, which is the
+		 * function-lifetime SPI Proc context: a WHILE loop grew by ~200 bytes
+		 * per iteration until the batch ended.
+		 */
+		if (new_search_path)
+			pfree(new_search_path);
 	}
 	PG_END_TRY();
 }
