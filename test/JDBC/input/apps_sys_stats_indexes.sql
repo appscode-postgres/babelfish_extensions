@@ -1,7 +1,7 @@
 -- every index has a statistics row of the same name (mssql-jdbc getIndexInfo joins on it)
 CREATE TABLE apps_st (a int, b int)
 GO
-CREATE INDEX apps_st_long_index_name_that_does_not_fit_after_the_hash ON apps_st (a, b)
+CREATE INDEX Apps_St_Long_Index_Name_That_Does_Not_Fit_After_The_Hash ON apps_st (a, b)
 GO
 SELECT s.name, s.auto_created, s.user_created
 FROM sys.stats s WHERE s.object_id = OBJECT_ID('apps_st') ORDER BY s.name

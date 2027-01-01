@@ -450,6 +450,62 @@ bbf_rename_table_indexes(RenameStmt *stmt, bool from_psql)
 	list_free(indexes);
 }
 
+/*
+ * The parser downcases the index name before it reaches ProcessUtility, but
+ * SQL Server keeps the case it was given (mssql-jdbc and Liquibase compare
+ * index names from sys.indexes case-sensitively).  Take the spelling from the
+ * statement text: CREATE [UNIQUE] [CLUSTERED] INDEX <name> ON ...
+ * Returns NULL unless the text agrees with the parsed name apart from case.
+ */
+static char *
+bbf_original_index_name(const char *query, const char *parsed)
+{
+	const char *p = query;
+	StringInfoData buf;
+
+	while (*p)
+	{
+		if ((p == query || isspace((unsigned char) p[-1])) &&
+			pg_strncasecmp(p, "index", 5) == 0 && isspace((unsigned char) p[5]))
+			break;
+		p++;
+	}
+	if (*p == '\0')
+		return NULL;
+	p += 5;
+	while (isspace((unsigned char) *p))
+		p++;
+
+	initStringInfo(&buf);
+	if (*p == '[')
+	{
+		for (p++; *p; p++)
+		{
+			if (*p == ']' && p[1] == ']')
+				p++;
+			else if (*p == ']')
+				break;
+			appendStringInfoChar(&buf, *p);
+		}
+	}
+	else if (*p == '"')
+	{
+		for (p++; *p && *p != '"'; p++)
+			appendStringInfoChar(&buf, *p);
+	}
+	else
+	{
+		while (*p && !isspace((unsigned char) *p) && *p != '(' && *p != ';' && *p != ',')
+			appendStringInfoChar(&buf, *p++);
+	}
+	if (buf.len == 0 || pg_strcasecmp(buf.data, parsed) != 0)
+	{
+		pfree(buf.data);
+		return NULL;
+	}
+	return buf.data;
+}
+
 static void
 set_procid(Oid oid)
 {
@@ -3864,64 +3920,6 @@ bbf_record_default_names(RangeVar *relation, List *names, const char *query)
 	}
 }
 
-/*
- * The scanner shortens an identifier longer than NAMEDATALEN - 1 bytes (with
- * a hash, so that two of them differ), and the statement only carries the
- * shortened name. SQL Server allows 128 characters and scripts compare the
- * name in sys.indexes with the full one, so find the full one in the text of
- * the statement: the identifier that is shortened into "truncated".
- */
-static char *
-bbf_recover_long_identifier(const char *query, const char *truncated)
-{
-	const char *p = query;
-
-	if (query == NULL || truncated == NULL || strlen(truncated) < NAMEDATALEN - 1)
-		return NULL;
-
-	while (*p)
-	{
-		const char *start;
-		const char *end;
-		char	   *plain;
-		char	   *cut;
-		size_t		len;
-
-		if (*p == '[' || *p == '"')
-		{
-			char		close = (*p == '[') ? ']' : '"';
-
-			start = ++p;
-			while (*p && *p != close)
-				p++;
-			end = p;
-			if (*p)
-				p++;
-		}
-		else if (isalpha((unsigned char) *p) || *p == '_')
-		{
-			start = p;
-			while (isalnum((unsigned char) *p) || *p == '_' || *p == '$' || *p == '#')
-				p++;
-			end = p;
-		}
-		else
-		{
-			p++;
-			continue;
-		}
-
-		len = end - start;
-		if (len < NAMEDATALEN)
-			continue;
-		plain = pnstrdup(start, len);
-		cut = downcase_truncate_identifier(plain, len, false);
-		if (strcmp(cut, truncated) == 0)
-			return downcase_identifier(plain, len, false, false);
-	}
-	return NULL;
-}
-
 static void
 bbf_ProcessUtility(PlannedStmt *pstmt,
 				   const char *queryString,
@@ -6356,6 +6354,8 @@ bbf_ProcessUtility_inner(PlannedStmt *pstmt,
 					strcmp(queryString, CREATE_FULLTEXT_INDEX) != 0) /* Skip fulltext indexes since they don't even have an original name */
 				{
 					char    	*original_name = stmt->idxname != NULL ? stmt->idxname : NULL;
+
+					char	   *cased_name = original_name != NULL ? bbf_original_index_name(queryString, original_name) : NULL;
 					List    	*partition_schemes = stmt->excludeOpNames;
 
 					stmt->excludeOpNames = NIL;
@@ -6385,10 +6385,7 @@ bbf_ProcessUtility_inner(PlannedStmt *pstmt,
 					if (original_name && !stmt->isconstraint)
 					{
 						/* Store the original index name in reloptions */
-						char	   *full_name = bbf_recover_long_identifier(queryString, original_name);
-
-						exec_add_original_index_name(stmt->idxname, stmt->relation->schemaname,
-													 full_name ? full_name : original_name);
+						exec_add_original_index_name(stmt->idxname, stmt->relation->schemaname, cased_name != NULL ? cased_name : original_name);
 						/* Restore the original index name so that cached plan remains valid */
 						stmt->idxname = original_name;
 					}
