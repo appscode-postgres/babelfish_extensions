@@ -4263,6 +4263,104 @@ WHERE CAST(t4."ORDINAL_POSITION" AS smallint) = ANY (t5.indkey)
     AND CAST(t4."ORDINAL_POSITION" AS smallint) = t5.indkey[seq];
 GRANT SELECT on sys.sp_statistics_view TO PUBLIC;
 
+-- sp_spaceused: the numbers of sys.dm_db_partition_stats. data is the table with its LOB
+-- data, index_size the rest that is used, unused what is reserved and not used.
+CREATE OR REPLACE PROCEDURE sys.sp_spaceused(
+	IN "@objname" sys.nvarchar(776) DEFAULT NULL,
+	IN "@updateusage" sys.varchar(5) DEFAULT 'false',
+	IN "@mode" sys.varchar(11) DEFAULT 'ALL',
+	IN "@oneresultset" sys.bit DEFAULT 0,
+	IN "@include_total_xtp_storage" sys.bit DEFAULT 0)
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+	SET NOCOUNT ON;
+	DECLARE @msg sys.nvarchar(1000);
+	DECLARE @id int, @type sys.varchar(2);
+	DECLARE @reserved bigint, @used bigint, @data bigint, @rows bigint;
+
+	-- There is no counter to correct: the pages are always those of the files.
+	IF @updateusage IS NOT NULL AND LOWER(@updateusage) NOT IN ('true', 'false')
+	BEGIN
+		SET @msg = FORMATMESSAGE('''%s'' is not a valid option for the @updateusage parameter. Enter either ''true'' or ''false''.', @updateusage);
+		RAISERROR(@msg, 16, 1);
+		RETURN 1;
+	END
+	IF @mode IS NOT NULL AND UPPER(@mode) NOT IN ('ALL', 'LOCAL_ONLY', 'REMOTE_ONLY')
+	BEGIN
+		SET @msg = FORMATMESSAGE('''%s'' is not a valid option for the @mode parameter. Enter  ''ALL'', ''LOCAL_ONLY'' or ''REMOTE_ONLY''.', @mode);
+		RAISERROR(@msg, 16, 1);
+		RETURN 1;
+	END
+
+	IF @objname IS NOT NULL
+	BEGIN
+		IF PARSENAME(@objname, 3) IS NOT NULL AND PARSENAME(@objname, 3) <> DB_NAME()
+		BEGIN
+			RAISERROR('The database name component of the object qualifier must be the name of the current database.', 16, 1);
+			RETURN 1;
+		END
+		SET @id = OBJECT_ID(@objname);
+		SELECT @type = RTRIM(type) FROM sys.all_objects WHERE object_id = @id;
+		IF @type IS NULL OR @type NOT IN ('U', 'S', 'V')
+		BEGIN
+			SET @msg = FORMATMESSAGE('The object ''%s'' does not exist in database ''%s'' or is invalid for this operation.', @objname, DB_NAME());
+			RAISERROR(@msg, 16, 1);
+			RETURN 1;
+		END
+	END
+	IF UPPER(@mode) = 'REMOTE_ONLY'
+	BEGIN
+		RAISERROR('Cannot execute in REMOTE_ONLY mode since remote part does not exist or is invalid for this operation.', 16, 1);
+		RETURN 1;
+	END
+
+	IF @objname IS NOT NULL
+	BEGIN
+		SELECT @reserved = SUM(reserved_page_count), @used = SUM(used_page_count),
+			@data = SUM(CASE WHEN index_id < 2 THEN in_row_data_page_count + lob_used_page_count + row_overflow_used_page_count ELSE 0 END)
+		FROM sys.dm_db_partition_stats WHERE object_id = @id;
+		SELECT @rows = sys.babelfish_table_rows(object_id) FROM sys.all_objects WHERE object_id = @id;
+
+		SELECT CAST(OBJECT_NAME(@id) AS sys.nvarchar(128)) AS name,
+			CAST(@rows AS char(20)) AS rows,
+			CAST(CAST(@reserved * 8 AS sys.varchar(15)) + ' KB' AS sys.varchar(18)) AS reserved,
+			CAST(CAST(@data * 8 AS sys.varchar(15)) + ' KB' AS sys.varchar(18)) AS data,
+			CAST(CAST(COALESCE(@used - @data, 0) * 8 AS sys.varchar(15)) + ' KB' AS sys.varchar(18)) AS index_size,
+			CAST(CAST(COALESCE(@reserved - @used, 0) * 8 AS sys.varchar(15)) + ' KB' AS sys.varchar(18)) AS unused;
+		RETURN 0;
+	END
+
+	-- The databases share the files of one PostgreSQL database, and there is no log of their own.
+	-- So the size of a database is what its tables and indexes have, and nothing is unallocated.
+	SELECT @reserved = COALESCE(SUM(sys.babelfish_partition_pages(partition_id, index_id, 3) + sys.babelfish_partition_pages(partition_id, index_id, 5)), 0),
+		@used = COALESCE(SUM(sys.babelfish_partition_pages(partition_id, index_id, 2) + sys.babelfish_partition_pages(partition_id, index_id, 4)), 0),
+		@data = COALESCE(SUM(CASE WHEN index_id < 2 THEN sys.babelfish_partition_pages(partition_id, index_id, 1) + sys.babelfish_partition_pages(partition_id, index_id, 4) ELSE 0 END), 0)
+	FROM sys.partitions;
+
+	IF @oneresultset = 1
+		SELECT CAST(DB_NAME() AS sys.nvarchar(128)) AS database_name,
+			CAST(CAST(CAST(@reserved / 128.0 AS decimal(15, 2)) AS sys.varchar(15)) + ' MB' AS sys.varchar(18)) AS database_size,
+			CAST('0.00 MB' AS sys.varchar(18)) AS "unallocated space",
+			CAST(CAST(@reserved * 8 AS sys.varchar(15)) + ' KB' AS sys.varchar(18)) AS reserved,
+			CAST(CAST(@data * 8 AS sys.varchar(15)) + ' KB' AS sys.varchar(18)) AS data,
+			CAST(CAST((@used - @data) * 8 AS sys.varchar(15)) + ' KB' AS sys.varchar(18)) AS index_size,
+			CAST(CAST((@reserved - @used) * 8 AS sys.varchar(15)) + ' KB' AS sys.varchar(18)) AS unused;
+	ELSE
+	BEGIN
+		SELECT CAST(DB_NAME() AS sys.nvarchar(128)) AS database_name,
+			CAST(CAST(CAST(@reserved / 128.0 AS decimal(15, 2)) AS sys.varchar(15)) + ' MB' AS sys.varchar(18)) AS database_size,
+			CAST('0.00 MB' AS sys.varchar(18)) AS "unallocated space";
+		SELECT CAST(CAST(@reserved * 8 AS sys.varchar(15)) + ' KB' AS sys.varchar(18)) AS reserved,
+			CAST(CAST(@data * 8 AS sys.varchar(15)) + ' KB' AS sys.varchar(18)) AS data,
+			CAST(CAST((@used - @data) * 8 AS sys.varchar(15)) + ' KB' AS sys.varchar(18)) AS index_size,
+			CAST(CAST((@reserved - @used) * 8 AS sys.varchar(15)) + ' KB' AS sys.varchar(18)) AS unused;
+	END
+	RETURN 0;
+END;
+$$;
+GRANT EXECUTE ON PROCEDURE sys.sp_spaceused(sys.nvarchar, sys.varchar, sys.varchar, sys.bit, sys.bit) TO PUBLIC;
+
 -- replaced by sys.babelfish_index_map
 DROP FUNCTION sys.babelfish_index_is_clustered(pg_catalog.oid);
 

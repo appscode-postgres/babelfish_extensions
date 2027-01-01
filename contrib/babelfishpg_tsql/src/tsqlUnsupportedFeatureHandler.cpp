@@ -1823,7 +1823,6 @@ const char *unsupported_sp_procedures[] = {
 	"sp_sequence_get_range",
 	"sp_setnetname",
 	"sp_settriggerorder",
-	"sp_spaceused",
 	"sp_tableoption",
 	"sp_unbindefault",
 	"sp_unbindrule",
