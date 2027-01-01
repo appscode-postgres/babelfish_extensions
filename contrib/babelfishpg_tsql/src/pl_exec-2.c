@@ -70,7 +70,7 @@ static int	exec_stmt_deallocate(PLtsql_execstate *estate, PLtsql_stmt_deallocate
 static int	exec_stmt_decl_cursor(PLtsql_execstate *estate, PLtsql_stmt_decl_cursor *stmt);
 static int	exec_run_dml_with_output(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt,
 									 Portal portal, PLtsql_expr *expr, CmdType cmd, ParamListInfo paramLI);
-static void exec_lock_rows_first(PLtsql_execstate *estate, PLtsql_expr *lock_expr);
+static void exec_lock_rows_first(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt);
 static int	exec_merge_holdlock(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt,
 								PLtsql_expr *expr, CmdType cmd, ParamListInfo paramLI,
 								bool is_returning, long tcount);
@@ -879,19 +879,104 @@ exec_run_dml_with_output(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt
  * committed row. Under REPEATABLE READ and SERIALIZABLE the lock fails with the
  * serialization error that the statement would have raised.
  */
-static void
-exec_lock_rows_first(PLtsql_execstate *estate, PLtsql_expr *lock_expr)
+static int
+bbf_tid_cmp(const void *a, const void *b)
+{
+	return ItemPointerCompare((ItemPointer) a, (ItemPointer) b);
+}
+
+/* run a query that returns the ctid of rows; the ctids, sorted, in *tids (palloc'd) */
+static int
+exec_lock_query(PLtsql_execstate *estate, PLtsql_expr *expr, ItemPointerData **tids)
 {
 	ParamListInfo paramLI;
 	int			rc;
+	int			n;
+	int			i;
 
-	if (lock_expr->plan == NULL)
-		exec_prepare_plan(estate, lock_expr, CURSOR_OPT_PARALLEL_OK, true);
-	paramLI = setup_param_list(estate, lock_expr);
-	rc = SPI_execute_plan_with_paramlist(lock_expr->plan, paramLI, false, 0);
+	if (expr->plan == NULL)
+		exec_prepare_plan(estate, expr, CURSOR_OPT_PARALLEL_OK, true);
+	paramLI = setup_param_list(estate, expr);
+	rc = SPI_execute_plan_with_paramlist(expr->plan, paramLI, false, 0);
 	if (rc != SPI_OK_SELECT)
 		elog(ERROR, "could not lock the rows of a statement: %s", SPI_result_code_string(rc));
+	n = (int) SPI_processed;
+	if (tids != NULL)
+	{
+		*tids = (ItemPointerData *) palloc((n > 0 ? n : 1) * sizeof(ItemPointerData));
+		for (i = 0; i < n; i++)
+		{
+			bool		isnull;
+			Datum		d = SPI_getbinval(SPI_tuptable->vals[i], SPI_tuptable->tupdesc, 1, &isnull);
+
+			if (isnull)
+				elog(ERROR, "a row without a ctid in the lock step");
+			(*tids)[i] = *DatumGetItemPointer(d);
+		}
+		qsort(*tids, n, sizeof(ItemPointerData), bbf_tid_cmp);
+	}
 	SPI_freetuptable(SPI_tuptable);
+	return n;
+}
+
+/*
+ * Under READ COMMITTED the statement runs with the snapshot that the lock
+ * step ran with (the engine keeps it, BbfPinSnapshot), provided that every row
+ * of the statement was locked at the version that snapshot sees: the count
+ * query and the lock query run with it, and the lock query returns a row only
+ * when it could lock the version that the snapshot sees (a row that another
+ * session changed while this one waited is followed by the lock to its new
+ * version, which fails the test on its ctid and is left out). If the counts
+ * differ, the rows have changed: the locks taken stay, a new snapshot is
+ * taken, and the two queries run again, until the snapshot shows no row in
+ * the statement that was not locked at its current version. No session can
+ * change a row of the statement in between: this one holds its lock.
+ */
+static void
+exec_lock_rows_first(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt)
+{
+	int			tries;
+
+	if (stmt->count_expr == NULL || stmt->lock_volatile || IsolationUsesXactSnapshot())
+	{
+		(void) exec_lock_query(estate, stmt->lock_expr, NULL);
+		return;
+	}
+
+	for (tries = 0;; tries++)
+	{
+		ItemPointerData *want = NULL;
+		ItemPointerData *got = NULL;
+		int			nwant = 0;
+		int			ngot = 0;
+		bool		same;
+
+		CHECK_FOR_INTERRUPTS();
+		BbfPinSnapshot();
+		PG_TRY();
+		{
+			nwant = exec_lock_query(estate, stmt->count_expr, &want);
+			ngot = exec_lock_query(estate, stmt->lock_expr, &got);
+		}
+		PG_CATCH();
+		{
+			BbfUnpinSnapshot();
+			PG_RE_THROW();
+		}
+		PG_END_TRY();
+
+		/* the same rows, each at the version the snapshot sees */
+		same = (nwant == ngot && (nwant == 0 || memcmp(want, got, nwant * sizeof(ItemPointerData)) == 0));
+		pfree(want);
+		pfree(got);
+		if (same)
+			return;				/* the statement runs with this snapshot */
+		BbfUnpinSnapshot();
+		if (tries >= 10000)
+			ereport(ERROR,
+					(errcode(ERRCODE_T_R_SERIALIZATION_FAILURE),
+					 errmsg("could not serialize access due to concurrent update")));
+	}
 }
 
 static int

@@ -5292,6 +5292,15 @@ CREATE OR REPLACE FUNCTION sys.pltsql_assign_var(dno INT, val ANYELEMENT)
 RETURNS ANYELEMENT
 AS 'babelfishpg_tsql', 'pltsql_assign_var' LANGUAGE C PARALLEL UNSAFE;
 
+/* Guards of the UPDATE, DELETE and MERGE of a common table expression: see bbf_tid_current in pltsql_utils.c */
+CREATE OR REPLACE FUNCTION sys.bbf_tid_current(tid, tid)
+RETURNS boolean
+AS 'babelfishpg_tsql', 'bbf_tid_current' LANGUAGE C VOLATILE PARALLEL UNSAFE COST 100000;
+
+CREATE OR REPLACE FUNCTION sys.bbf_merge_source_only(tid)
+RETURNS boolean
+AS 'babelfishpg_tsql', 'bbf_merge_source_only' LANGUAGE C VOLATILE PARALLEL UNSAFE COST 100000;
+
 /* Helpers of MERGE TOP (n): see bbf_merge_top_begin in pltsql_utils.c */
 CREATE OR REPLACE FUNCTION sys.bbf_merge_top_begin(bigint)
 RETURNS bigint

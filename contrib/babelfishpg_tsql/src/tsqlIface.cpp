@@ -8474,6 +8474,26 @@ merge_cte_prepare(MergeCteTarget &ct, TSqlParser::Ddl_objectContext *ddl, Parser
 	}
 }
 
+/*
+ * The statements that lock the rows before MERGE, UPDATE and DELETE run (see
+ * exec_lock_rows_first): the locking SELECT returns the ctid of each row it
+ * locked, the other counts the rows it has to lock. A volatile function in
+ * the text (NEWID, RAND) can give another set of rows each time it is
+ * evaluated: no snapshot can be shared then.
+ */
+static void
+merge_set_lock(PLtsql_stmt_execsql *stmt, const std::string &with, const std::string &base, const std::string &sub)
+{
+	stmt->lock_expr = makeTsqlExpr(with + " SELECT bbf_lk.ctid FROM " + base + " AS bbf_lk WHERE bbf_lk.ctid IN (" + sub + ") FOR UPDATE OF bbf_lk", false);
+	stmt->count_expr = makeTsqlExpr(with + " SELECT DISTINCT bbf_k.bbf_ctid FROM (" + sub + ") AS bbf_k", false);
+
+	std::string lc = merge_lc(with + sub);
+
+	stmt->lock_volatile = lc.find("newid") != std::string::npos || lc.find("rand") != std::string::npos ||
+		lc.find("crypt_gen_random") != std::string::npos || lc.find("nextval") != std::string::npos ||
+		lc.find("next value for") != std::string::npos;
+}
+
 static void
 merge_cte_finish(TSqlParser::Merge_statementContext *mctx, MergeCteTarget &ct, ParserRuleContext *baseCtx, PLtsql_stmt_execsql *stmt)
 {
@@ -8504,11 +8524,10 @@ merge_cte_finish(TSqlParser::Merge_statementContext *mctx, MergeCteTarget &ct, P
 		for (auto wm : mctx->when_matches())
 			if (wm->NOT() && wm->SOURCE())
 				by_source = true;
-		stmt->lock_expr = makeTsqlExpr((mctx->with_expression() ? merge_render_sql(mctx->with_expression()) : std::string()) +
-									   " SELECT 1 FROM " + base + " AS bbf_lk WHERE bbf_lk.ctid IN (SELECT " + ct.tq + ".bbf_ctid FROM " +
-									   cte_name + " AS " + ct.tq + (by_source ? " LEFT JOIN" : " JOIN") +
-									   " ( SELECT TRUE AS bbf_s_present, " + ct.sq + ".* FROM " + merge_render_sql(mctx->table_sources()) +
-									   " ) AS " + ct.sq + " ON " + merge_render_sql(mctx->search_condition()) + ") FOR UPDATE OF bbf_lk", false);
+		merge_set_lock(stmt, mctx->with_expression() ? merge_render_sql(mctx->with_expression()) : std::string(), base,
+					   "SELECT " + ct.tq + ".bbf_ctid FROM " + cte_name + " AS " + ct.tq + (by_source ? " LEFT JOIN" : " JOIN") +
+					   " ( SELECT TRUE AS bbf_s_present, " + ct.sq + ".* FROM " + merge_render_sql(mctx->table_sources()) +
+					   " ) AS " + ct.sq + " ON " + merge_render_sql(mctx->search_condition()));
 	}
 
 	merge_replace_tok(mctx->USING(),
@@ -8631,7 +8650,20 @@ process_execsql_cte_dml(ParserRuleContext *dml, PLtsql_stmt_execsql *stmt, Parse
 
 	std::unique_ptr<MergeCteTarget> ct_owner = merge_cte_begin_dml(we, ddl, ddl->full_object_name()->object_name);
 	MergeCteTarget *ct = ct_owner.get();
+
+	/* a CTE with the name of a table that it reads: the table being updated gets an alias of its own (bbf_b) */
+	bool		same_name = false;
+
+	for (auto &e : ct->ctes)
+		if (e.second)
+			for (auto &lf : e.second->leaves)
+				if (!lf.is_cte && lf.name_lc == ct->tq_lc)
+					same_name = true;
 	TSqlParser::Output_clauseContext *oc = upd ? upd->output_clause() : del->output_clause();
+
+	if (same_name && oc)
+		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
+									  format_errmsg("%s with an OUTPUT clause of a common table expression that has the name of a table it reads is not supported in Babelfish. Give the common table expression another name.", verb), getLineAndPos(dml));
 	TSqlParser::Search_conditionContext *where = upd ? upd->search_condition() : del->search_condition();
 	tree::TerminalNode *where_tok = upd ? upd->WHERE() : del->WHERE();
 	ParserRuleContext *last = oc;
@@ -8693,9 +8725,10 @@ process_execsql_cte_dml(ParserRuleContext *dml, PLtsql_stmt_execsql *stmt, Parse
 	 * The table has no alias: the inserted and deleted columns of OUTPUT are
 	 * bound to it by its name.
 	 */
-	std::string join = merge_id_text(ct->base.m->leaves[ct->base.leaf].obj->object_name) + ".ctid = " + ct->tq + ".bbf_ctid";
+	std::string tref = same_name ? std::string("bbf_b") : merge_id_text(ct->base.m->leaves[ct->base.leaf].obj->object_name);
+	std::string join = tref + ".ctid = " + ct->tq + ".bbf_ctid AND sys.bbf_tid_current(" + tref + ".ctid, " + ct->tq + ".bbf_ctid)";
 
-	merge_replace(ddl->getStart()->getStartIndex(), ddl->getStop()->getStopIndex(), ddl->getStart(), base);
+	merge_replace(ddl->getStart()->getStartIndex(), ddl->getStop()->getStopIndex(), ddl->getStart(), same_name ? base + " AS bbf_b" : base);
 
 	/* the CTE as the only table of the FROM clause, and the join with the table */
 	if (where)
@@ -8709,8 +8742,8 @@ process_execsql_cte_dml(ParserRuleContext *dml, PLtsql_stmt_execsql *stmt, Parse
 		merge_insert_at(last->getStop()->getStopIndex() + 1, " FROM " + ct->tq + " WHERE " + join + " ", baseCtx);
 
 	/* the rows are locked first: see merge_cte_finish */
-	stmt->lock_expr = makeTsqlExpr(merge_render_sql(we) + " SELECT 1 FROM " + base + " AS bbf_lk WHERE bbf_lk.ctid IN (SELECT bbf_ctid FROM " +
-								   ct->tq + (where ? " WHERE " + merge_render_sql(where) : std::string()) + ") FOR UPDATE OF bbf_lk", false);
+	merge_set_lock(stmt, merge_render_sql(we), base,
+				   "SELECT bbf_ctid FROM " + ct->tq + (where ? " WHERE " + merge_render_sql(where) : std::string()));
 }
 
 static void
@@ -8849,6 +8882,7 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 	for (auto wm : mctx->when_matches())
 	{
 		auto mm = wm->merge_matched();
+		bool		guard_wrapped = false;
 
 		if (ct)
 		{
@@ -8872,6 +8906,21 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 			{
 				merge_replace_tok(wm->AND(), "AND (");
 				merge_insert_at(cond->getStop()->getStopIndex() + 1, ")", wm);
+			}
+			else if (!matched && !by_source)
+			{
+				/*
+				 * A row of the CTE that the join with the table did not find is
+				 * not a row without a target: it changed after it was read. That
+				 * is an error, and never an insert of a second row.
+				 */
+				if (cond)
+				{
+					merge_replace_tok(wm->AND(), "AND (");
+					merge_insert_at(cond->getStop()->getStopIndex() + 1, ")", wm);
+					guard_wrapped = true;
+				}
+				merge_insert_at(wm->THEN()->getSymbol()->getStartIndex(), " AND sys.bbf_merge_source_only(" + ct->sq + ".bbf_ctid) ", wm);
 			}
 
 			if (wm->merge_not_matched())
@@ -8904,7 +8953,7 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 			auto		cond = wm->search_condition();
 			bool		wrapped = ct && cond && !wm->merge_not_matched();
 
-			if (cond && !wrapped)
+			if (cond && !wrapped && !guard_wrapped)
 			{
 				merge_replace_tok(wm->AND(), "AND (");
 				merge_insert_at(cond->getStop()->getStopIndex() + 1, ")", wm);
@@ -9018,11 +9067,14 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 		 * statement waited for is evaluated twice. The rows that match are locked
 		 * first, so that the statement has the final row to start with.
 		 */
-		stmt->lock_expr = makeTsqlExpr((mctx->with_expression() ? merge_render_sql(mctx->with_expression()) : std::string()) +
-									   " SELECT 1 FROM " + merge_render_sql(mctx->ddl_object()) +
-									   (mctx->as_table_alias() ? " " + merge_render_sql(mctx->as_table_alias()) : std::string()) +
-									   " WHERE EXISTS (SELECT 1 FROM " + merge_render_sql(mctx->table_sources()) + " WHERE " +
-									   merge_render_sql(mctx->search_condition()) + ") FOR UPDATE OF " + target_qualifier, false);
+		std::string with = mctx->with_expression() ? merge_render_sql(mctx->with_expression()) : std::string();
+		std::string from = merge_render_sql(mctx->ddl_object()) + (mctx->as_table_alias() ? " " + merge_render_sql(mctx->as_table_alias()) : std::string()) +
+			" WHERE EXISTS (SELECT 1 FROM " + merge_render_sql(mctx->table_sources()) + " WHERE " + merge_render_sql(mctx->search_condition()) + ")";
+		std::string lc = merge_lc(with + from);
+
+		stmt->lock_expr = makeTsqlExpr(with + " SELECT " + target_qualifier + ".ctid FROM " + from + " FOR UPDATE OF " + target_qualifier, false);
+		stmt->count_expr = makeTsqlExpr(with + " SELECT " + target_qualifier + ".ctid FROM " + from, false);
+		stmt->lock_volatile = lc.find("newid") != std::string::npos || lc.find("rand") != std::string::npos;
 	}
 
 	/* the head: MERGE [TOP] [INTO] */
