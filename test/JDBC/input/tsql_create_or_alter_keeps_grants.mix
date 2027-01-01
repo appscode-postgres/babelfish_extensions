@@ -1,0 +1,20 @@
+-- CREATE OR ALTER PROCEDURE keeps the privileges of the procedure, also when the parameter list changes
+-- (the new signature is a new object in PostgreSQL).
+-- tsql
+CREATE ROLE coag_role
+GO
+CREATE PROCEDURE coag_p @a int AS SELECT @a
+GO
+GRANT EXECUTE ON coag_p TO coag_role
+GO
+CREATE OR ALTER PROCEDURE coag_p @a int, @b int = 2 AS SELECT @a + @b
+GO
+EXEC coag_p 1
+GO
+-- psql
+SELECT p.proname, pg_get_function_identity_arguments(p.oid), p.proacl::text FROM pg_proc p WHERE p.pronamespace = 'master_dbo'::regnamespace AND p.proname = 'coag_p'
+GO
+-- tsql
+DROP PROCEDURE coag_p
+DROP ROLE coag_role
+GO
