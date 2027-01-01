@@ -4156,6 +4156,9 @@ antlr_parse_query(const char *sourceText, bool useSLLParsing) {
 	/* initialize line number. Correspoding to location_lineno_init() in non-antlr path */
 	CurrentLineNumber = 1;
 
+	/* a statement that was refused half way through its translation leaves its rewrites behind */
+	clear_rewritten_query_fragment();
+
 	try
 	{
 		// TSqlParser::Tsql_fileContext *tree = parser.tsql_file();
