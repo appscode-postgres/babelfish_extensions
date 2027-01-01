@@ -8129,6 +8129,17 @@ merge_cte_rewrite_refs(MergeCteTarget &ct, tree::ParseTree *part, bool output_li
 	merge_collect(part, fcs);
 	for (auto fc : fcs)
 	{
+		if (fc->column_name && !fc->tablename)
+		{
+			/* a column of the query that a subquery has of its own is not ours to bind */
+			bool		in_subquery = false;
+
+			for (tree::ParseTree *a = fc->parent; a && a != part; a = a->parent)
+				if (dynamic_cast<TSqlParser::Select_statementContext *>(a) || dynamic_cast<TSqlParser::SubqueryContext *>(a))
+					in_subquery = true;
+			if (in_subquery)
+				continue;
+		}
 		if (!fc->column_name || !fc->tablename)
 			throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, merge_cte_unqualified_msg, getLineAndPos(fc));
 		if (fc->schema || fc->server)
