@@ -2319,6 +2319,9 @@ void PLTsqlProcessTransaction(Node *parsetree,
 extern void PLTsqlStartTransaction(char *txnName);
 extern void PLTsqlCommitTransaction(QueryCompletion *qc, bool chain);
 extern void PLTsqlRollbackTransaction(char *txnName, QueryCompletion *qc, bool chain);
+extern bool pltsql_savepoint_in_insert_exec(const char *name);
+extern void pltsql_forget_savepoints(void);
+extern void pltsql_forget_savepoint(SubTransactionId subid);
 extern void pltsql_start_txn(void);
 extern void pltsql_commit_txn(void);
 extern void pltsql_rollback_txn(void);

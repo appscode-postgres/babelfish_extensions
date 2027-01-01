@@ -1,0 +1,487 @@
+-- SAVE TRANSACTION in a procedure run by INSERT ... EXEC: the savepoint can be set, and ROLLBACK TRANSACTION
+-- to it is refused with error 3915, as SQL Server does.
+SET NOCOUNT ON
+GO
+
+CREATE TABLE q1(a int CHECK(a<>3)); CREATE TABLE ql(x int); CREATE TABLE src(a int PRIMARY KEY, s varchar(10)); INSERT src VALUES(1,'one'),(2,'two'),(3,'three')
+GO
+
+CREATE PROCEDURE qs AS BEGIN INSERT ql VALUES(1); SAVE TRAN sp; INSERT ql VALUES(2); SELECT @@TRANCOUNT END
+GO
+
+CREATE PROCEDURE qs3 AS BEGIN SAVE TRAN sp; INSERT ql VALUES(2); SELECT 3 END
+GO
+
+CREATE PROCEDURE qserr AS BEGIN SAVE TRAN sp; INSERT ql VALUES(2); SELECT 1; SELECT 1/0; SELECT 2 END
+GO
+
+CREATE PROCEDURE qsrb AS BEGIN SELECT 1; SAVE TRAN sp; INSERT ql VALUES(2); BEGIN TRY ROLLBACK TRAN sp END TRY BEGIN CATCH SELECT ERROR_NUMBER()*10+XACT_STATE() END CATCH; SELECT 5 END
+GO
+
+CREATE PROCEDURE qsinner AS BEGIN SAVE TRAN sp; INSERT ql VALUES(7); ROLLBACK TRAN sp; SELECT 7 END
+GO
+
+CREATE PROCEDURE qsnest AS BEGIN SAVE TRAN o; INSERT ql VALUES(6); EXEC qs; SELECT 6 END
+GO
+
+CREATE PROCEDURE qstry AS BEGIN SAVE TRAN sp; BEGIN TRY INSERT ql VALUES(8); SELECT 1/0 END TRY BEGIN CATCH SELECT ERROR_NUMBER(); SELECT XACT_STATE() END CATCH; SELECT 9 END
+GO
+
+CREATE PROCEDURE qsbt AS BEGIN BEGIN TRAN; SAVE TRAN sp; INSERT ql VALUES(4); COMMIT; SELECT @@TRANCOUNT END
+GO
+
+-- S1 no outer transaction
+INSERT q1 EXEC qs; SELECT 'S1', @@ERROR, @@TRANCOUNT; SELECT 'rows', a FROM q1; SELECT 'log', x FROM ql
+GO
+~~START~~
+varchar#!#int#!#int
+S1#!#0#!#0
+~~END~~
+
+~~START~~
+varchar#!#int
+rows#!#1
+~~END~~
+
+~~START~~
+varchar#!#int
+log#!#1
+log#!#2
+~~END~~
+
+
+IF @@TRANCOUNT>0 ROLLBACK; DELETE q1; DELETE ql
+GO
+
+-- S2 rollback afterwards to the savepoint made inside
+BEGIN TRAN; INSERT q1 EXEC qs; ROLLBACK TRAN sp; SELECT 'S2', @@ERROR, @@TRANCOUNT; SELECT 'rows', a FROM q1; SELECT 'log', x FROM ql
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: ROLLBACK to savepoint "sp" is not supported, it was set within an INSERT-EXEC statement)~~
+
+
+IF @@TRANCOUNT>0 ROLLBACK; DELETE q1; DELETE ql
+GO
+
+-- S3 the same name outside and inside, rollback afterwards
+BEGIN TRAN; SAVE TRAN sp; INSERT ql VALUES(100); INSERT q1 EXEC qs; ROLLBACK TRAN sp; SELECT 'S3', @@ERROR, @@TRANCOUNT; SELECT 'rows', a FROM q1; SELECT 'log', x FROM ql; ROLLBACK TRAN sp; SELECT 'S3b', @@ERROR; SELECT 'log', x FROM ql
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: ROLLBACK to savepoint "sp" is not supported, it was set within an INSERT-EXEC statement)~~
+
+
+IF @@TRANCOUNT>0 ROLLBACK; DELETE q1; DELETE ql
+GO
+
+-- S4 outside savepoint, INSERT EXEC with another one, rollback to the outside one
+BEGIN TRAN; INSERT ql VALUES(99); SAVE TRAN o1; INSERT q1 EXEC qs; ROLLBACK TRAN o1; SELECT 'S4', @@ERROR, @@TRANCOUNT; SELECT 'rows', a FROM q1; SELECT 'log', x FROM ql
+GO
+~~START~~
+varchar#!#int#!#int
+S4#!#0#!#1
+~~END~~
+
+~~START~~
+varchar#!#int
+~~END~~
+
+~~START~~
+varchar#!#int
+log#!#99
+~~END~~
+
+
+IF @@TRANCOUNT>0 ROLLBACK; DELETE q1; DELETE ql
+GO
+
+-- S5 check violation of the INSERT after the SAVE
+BEGIN TRAN; INSERT q1 EXEC qs3; SELECT 'S5', @@ERROR, @@TRANCOUNT, XACT_STATE(); SELECT 'rows', a FROM q1; SELECT 'log', x FROM ql; ROLLBACK TRAN sp; SELECT 'S5b', @@ERROR; SELECT 'log', x FROM ql
+GO
+~~ERROR (Code: 547)~~
+
+~~ERROR (Message: new row for relation "q1" violates check constraint "q1_a_check")~~
+
+~~START~~
+varchar#!#int#!#int#!#smallint
+S5#!#547#!#1#!#1
+~~END~~
+
+~~START~~
+varchar#!#int
+~~END~~
+
+~~START~~
+varchar#!#int
+~~END~~
+
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: ROLLBACK to savepoint "sp" is not supported, it was set within an INSERT-EXEC statement)~~
+
+
+IF @@TRANCOUNT>0 ROLLBACK; DELETE q1; DELETE ql
+GO
+
+-- S6 1/0 in the procedure after the SAVE
+BEGIN TRAN; INSERT q1 EXEC qserr; SELECT 'S6', @@ERROR, @@TRANCOUNT, XACT_STATE(); SELECT 'rows', a FROM q1; SELECT 'log', x FROM ql
+GO
+~~ERROR (Code: 8134)~~
+
+~~ERROR (Message: division by zero)~~
+
+~~START~~
+varchar#!#int#!#int#!#smallint
+S6#!#0#!#1#!#1
+~~END~~
+
+~~START~~
+varchar#!#int
+rows#!#1
+rows#!#2
+~~END~~
+
+~~START~~
+varchar#!#int
+log#!#2
+~~END~~
+
+
+IF @@TRANCOUNT>0 ROLLBACK; DELETE q1; DELETE ql
+GO
+
+-- S7 the same in TRY
+BEGIN TRAN; BEGIN TRY INSERT q1 EXEC qserr END TRY BEGIN CATCH SELECT 'caught', ERROR_NUMBER(), @@TRANCOUNT, XACT_STATE() END CATCH; IF XACT_STATE()<>-1 BEGIN SELECT 'rows', a FROM q1; SELECT 'log', x FROM ql END
+GO
+~~START~~
+varchar#!#int#!#int#!#smallint
+caught#!#8134#!#1#!#1
+~~END~~
+
+~~START~~
+varchar#!#int
+~~END~~
+
+~~START~~
+varchar#!#int
+~~END~~
+
+
+IF @@TRANCOUNT>0 ROLLBACK; DELETE q1; DELETE ql
+GO
+
+-- S8 the same with XACT_ABORT ON
+SET XACT_ABORT ON; BEGIN TRAN; BEGIN TRY INSERT q1 EXEC qserr END TRY BEGIN CATCH SELECT 'caught', ERROR_NUMBER(), @@TRANCOUNT, XACT_STATE() END CATCH; IF @@TRANCOUNT>0 ROLLBACK
+GO
+~~START~~
+varchar#!#int#!#int#!#smallint
+caught#!#8134#!#1#!#-1
+~~END~~
+
+
+SET XACT_ABORT ON; BEGIN TRAN; INSERT q1 EXEC qs; SELECT 'S8b', @@ERROR, @@TRANCOUNT, XACT_STATE(); COMMIT; SELECT 'rows', a FROM q1; SELECT 'log', x FROM ql
+GO
+~~START~~
+varchar#!#int#!#int#!#smallint
+S8b#!#0#!#1#!#1
+~~END~~
+
+~~START~~
+varchar#!#int
+rows#!#1
+~~END~~
+
+~~START~~
+varchar#!#int
+log#!#1
+log#!#2
+~~END~~
+
+
+SET XACT_ABORT OFF; IF @@TRANCOUNT>0 ROLLBACK; DELETE q1; DELETE ql
+GO
+
+-- S9 ROLLBACK to it caught inside the procedure
+BEGIN TRAN; INSERT q1 EXEC qsrb; SELECT 'S9', @@ERROR, @@TRANCOUNT, XACT_STATE(); SELECT 'rows', a FROM q1; SELECT 'log', x FROM ql
+GO
+~~START~~
+varchar#!#int#!#int#!#smallint
+S9#!#0#!#1#!#-1
+~~END~~
+
+~~START~~
+varchar#!#int
+rows#!#1
+rows#!#39149
+rows#!#5
+~~END~~
+
+~~START~~
+varchar#!#int
+log#!#2
+~~END~~
+
+~~ERROR (Code: 3998)~~
+
+~~ERROR (Message: Uncommittable transaction is detected at the end of the batch. The transaction is rolled back.)~~
+
+
+SELECT 'S9 after', @@TRANCOUNT; IF @@TRANCOUNT>0 ROLLBACK; DELETE q1; DELETE ql
+GO
+~~START~~
+varchar#!#int
+S9 after#!#0
+~~END~~
+
+
+-- S10 ROLLBACK to it caught outside
+BEGIN TRAN; BEGIN TRY INSERT q1 EXEC qsinner END TRY BEGIN CATCH SELECT 'caught', ERROR_NUMBER(), ERROR_SEVERITY(), ERROR_STATE(), @@TRANCOUNT, XACT_STATE() END CATCH; SELECT 'goes on', @@TRANCOUNT
+GO
+~~START~~
+varchar#!#int#!#int#!#int#!#int#!#smallint
+caught#!#3915#!#16#!#0#!#1#!#-1
+~~END~~
+
+~~START~~
+varchar#!#int
+goes on#!#1
+~~END~~
+
+~~ERROR (Code: 3998)~~
+
+~~ERROR (Message: Uncommittable transaction is detected at the end of the batch. The transaction is rolled back.)~~
+
+
+SELECT 'S10 after', @@TRANCOUNT; IF @@TRANCOUNT>0 ROLLBACK; DELETE q1; DELETE ql
+GO
+~~START~~
+varchar#!#int
+S10 after#!#0
+~~END~~
+
+
+-- S11 ROLLBACK to it, no outer transaction
+INSERT q1 EXEC qsinner; SELECT 'not here?'
+GO
+~~ERROR (Code: 3915)~~
+
+~~ERROR (Message: Cannot use the ROLLBACK statement within an INSERT-EXEC statement.)~~
+
+
+SELECT 'S11 after', @@TRANCOUNT; SELECT 'log', x FROM ql; IF @@TRANCOUNT>0 ROLLBACK; DELETE q1; DELETE ql
+GO
+~~START~~
+varchar#!#int
+S11 after#!#0
+~~END~~
+
+~~START~~
+varchar#!#int
+~~END~~
+
+
+-- S12 nested procedures
+BEGIN TRAN; INSERT q1 EXEC qsnest; SELECT 'S12', @@ERROR, @@TRANCOUNT; SELECT 'rows', a FROM q1; SELECT 'log', x FROM ql
+GO
+~~START~~
+varchar#!#int#!#int
+S12#!#0#!#1
+~~END~~
+
+~~START~~
+varchar#!#int
+rows#!#1
+rows#!#6
+~~END~~
+
+~~START~~
+varchar#!#int
+log#!#6
+log#!#1
+log#!#2
+~~END~~
+
+
+IF @@TRANCOUNT>0 ROLLBACK; DELETE q1; DELETE ql
+GO
+
+-- S13 TRY/CATCH inside
+BEGIN TRAN; INSERT q1 EXEC qstry; SELECT 'S13', @@ERROR, @@TRANCOUNT; SELECT 'rows', a FROM q1; SELECT 'log', x FROM ql
+GO
+~~START~~
+varchar#!#int#!#int
+S13#!#0#!#1
+~~END~~
+
+~~START~~
+varchar#!#int
+rows#!#8134
+rows#!#1
+rows#!#9
+~~END~~
+
+~~START~~
+varchar#!#int
+log#!#8
+~~END~~
+
+
+IF @@TRANCOUNT>0 ROLLBACK; DELETE q1; DELETE ql
+GO
+
+-- S14 BEGIN TRAN, SAVE, COMMIT inside, no outer
+INSERT q1 EXEC qsbt; SELECT 'S14', @@ERROR, @@TRANCOUNT; SELECT 'rows', a FROM q1; SELECT 'log', x FROM ql
+GO
+~~START~~
+varchar#!#int#!#int
+S14#!#0#!#0
+~~END~~
+
+~~START~~
+varchar#!#int
+rows#!#1
+~~END~~
+
+~~START~~
+varchar#!#int
+log#!#4
+~~END~~
+
+
+IF @@TRANCOUNT>0 ROLLBACK; DELETE q1; DELETE ql
+GO
+
+-- S15 string, sp_executesql
+BEGIN TRAN; INSERT q1 EXEC('SAVE TRAN z; SELECT @@TRANCOUNT'); SELECT 'S15', @@ERROR, @@TRANCOUNT; INSERT q1 EXEC sp_executesql N'SAVE TRAN z; SELECT 2'; SELECT 'S15b', @@ERROR, @@TRANCOUNT; SELECT 'rows', a FROM q1; COMMIT
+GO
+~~START~~
+varchar#!#int#!#int
+S15#!#0#!#1
+~~END~~
+
+~~START~~
+varchar#!#int#!#int
+S15b#!#0#!#1
+~~END~~
+
+~~START~~
+varchar#!#int
+rows#!#1
+rows#!#2
+~~END~~
+
+
+IF @@TRANCOUNT>0 ROLLBACK; DELETE q1; DELETE ql
+GO
+
+CREATE TRIGGER qt ON q1 AFTER INSERT AS BEGIN SAVE TRAN tsp; INSERT ql VALUES(50); ROLLBACK TRAN tsp; INSERT ql VALUES(51) END
+GO
+
+-- S16 savepoint in a trigger, plain INSERT and INSERT EXEC
+INSERT q1 VALUES(1); SELECT 'S16', @@ERROR, @@TRANCOUNT; SELECT 'log', x FROM ql; DELETE ql
+GO
+~~START~~
+varchar#!#int#!#int
+S16#!#0#!#0
+~~END~~
+
+~~START~~
+varchar#!#int
+log#!#51
+~~END~~
+
+
+INSERT q1 EXEC('SELECT 2'); SELECT 'S16b', @@ERROR, @@TRANCOUNT; SELECT 'log', x FROM ql
+GO
+~~START~~
+varchar#!#int#!#int
+S16b#!#0#!#0
+~~END~~
+
+~~START~~
+varchar#!#int
+log#!#51
+~~END~~
+
+
+SELECT 'S16 after', @@TRANCOUNT; IF @@TRANCOUNT>0 ROLLBACK; DROP TRIGGER qt; DELETE q1; DELETE ql
+GO
+~~START~~
+varchar#!#int
+S16 after#!#0
+~~END~~
+
+
+-- in a string, nested, in a trigger, in a loop
+BEGIN TRAN; INSERT q1 EXEC('SAVE TRAN z; SELECT 1; ROLLBACK TRAN z; SELECT 2'); SELECT 'not here'
+GO
+~~ERROR (Code: 3915)~~
+
+~~ERROR (Message: Cannot use the ROLLBACK statement within an INSERT-EXEC statement.)~~
+
+
+SELECT '1', @@TRANCOUNT; IF @@TRANCOUNT>0 ROLLBACK
+GO
+~~START~~
+varchar#!#int
+1#!#0
+~~END~~
+
+
+BEGIN TRAN; INSERT q1 EXEC('INSERT ql EXEC(''SAVE TRAN z'')'); SELECT '2', @@TRANCOUNT; IF @@TRANCOUNT>0 ROLLBACK
+GO
+~~ERROR (Code: 8164)~~
+
+~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+
+~~START~~
+varchar#!#int
+2#!#1
+~~END~~
+
+
+CREATE TRIGGER t1 ON ql AFTER INSERT AS SAVE TRAN w
+GO
+
+BEGIN TRAN; INSERT q1 EXEC('INSERT ql VALUES(5); SELECT 3'); SELECT '3', @@TRANCOUNT; COMMIT; SELECT a FROM q1; SELECT x FROM ql
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: T-SQL trigger can not be executed from PostgreSQL function, procedure or trigger.)~~
+
+
+CREATE PROCEDURE qloop AS BEGIN SAVE TRAN w; INSERT ql VALUES(6); SELECT 4 END
+GO
+
+DECLARE @i int=0; BEGIN TRAN; SAVE TRAN o; WHILE @i<300 BEGIN INSERT q1 EXEC qloop; SAVE TRAN w; INSERT ql VALUES(-1); ROLLBACK TRAN w; SET @i+=1 END; SELECT '4', COUNT(*) FROM q1; SELECT MIN(x), COUNT(*) FROM ql; ROLLBACK TRAN o; SELECT '5', COUNT(*) FROM q1; COMMIT
+GO
+~~START~~
+varchar#!#int
+4#!#300
+~~END~~
+
+~~START~~
+int#!#int
+-1#!#600
+~~END~~
+
+~~START~~
+varchar#!#int
+5#!#0
+~~END~~
+
+
+INSERT q1 EXEC qloop; BEGIN TRAN; INSERT ql VALUES(1); ROLLBACK TRAN w; SELECT '6', @@ERROR, @@TRANCOUNT; ROLLBACK
+GO
+~~START~~
+varchar#!#int#!#int
+6#!#0#!#1
+~~END~~
+
+
+DROP TABLE q1; DROP TABLE ql; DROP TABLE src; DROP PROCEDURE qloop
+GO
+
+DROP PROCEDURE qs, qs3, qserr, qsrb, qsinner, qsnest, qstry, qsbt
+GO

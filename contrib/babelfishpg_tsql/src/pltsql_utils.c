@@ -68,6 +68,129 @@ static Oid sysadmin_oid = InvalidOid;
 static Oid sys_nvarcharoid = InvalidOid;
 
 /*
+ * The savepoints of the current transaction, the oldest first.  The engine
+ * knows all of them but those set while an INSERT ... EXEC was being run, and
+ * the list is there for these (subid is invalid): a ROLLBACK to one of them
+ * must fail and not find an older savepoint that has the same name.
+ */
+typedef struct SavepointEntry
+{
+	SubTransactionId subid;
+	char		name[FLEXIBLE_ARRAY_MEMBER];
+} SavepointEntry;
+
+static List *savepoint_entries = NIL;
+
+static void
+remember_savepoint(const char *name, SubTransactionId subid)
+{
+	MemoryContext oldcontext;
+	SavepointEntry *entry;
+
+	/* One is enough if there is no savepoint of the engine in between */
+	if (subid == InvalidSubTransactionId)
+	{
+		for (int i = list_length(savepoint_entries) - 1; i >= 0; i--)
+		{
+			entry = (SavepointEntry *) list_nth(savepoint_entries, i);
+			if (entry->subid != InvalidSubTransactionId)
+				break;
+			if (strcmp(entry->name, name) == 0)
+				return;
+		}
+	}
+
+	oldcontext = MemoryContextSwitchTo(TopMemoryContext);
+	entry = palloc(offsetof(SavepointEntry, name) + strlen(name) + 1);
+	entry->subid = subid;
+	strcpy(entry->name, name);
+	savepoint_entries = lappend(savepoint_entries, entry);
+	MemoryContextSwitchTo(oldcontext);
+}
+
+/* The transaction has ended */
+void
+pltsql_forget_savepoints(void)
+{
+	list_free_deep(savepoint_entries);
+	savepoint_entries = NIL;
+}
+
+/* A subtransaction has ended, and with it the savepoint if it was one */
+void
+pltsql_forget_savepoint(SubTransactionId subid)
+{
+	for (int i = list_length(savepoint_entries) - 1; i >= 0; i--)
+	{
+		SavepointEntry *entry = (SavepointEntry *) list_nth(savepoint_entries, i);
+
+		if (entry->subid == subid)
+		{
+			savepoint_entries = list_delete_nth_cell(savepoint_entries, i);
+			pfree(entry);
+			return;
+		}
+		if (entry->subid != InvalidSubTransactionId && entry->subid < subid)
+			return;				/* they are in ascending order */
+	}
+}
+
+/*
+ * ROLLBACK to a savepoint: fail if it is one that the engine does not have,
+ * and forget those that were set after it.
+ */
+static void
+check_rollback_to_savepoint(const char *name)
+{
+	int			i;
+
+	for (i = list_length(savepoint_entries) - 1; i >= 0; i--)
+	{
+		SavepointEntry *entry = (SavepointEntry *) list_nth(savepoint_entries, i);
+
+		if (strcmp(entry->name, name) != 0)
+			continue;
+		if (entry->subid == InvalidSubTransactionId)
+			ereport(ERROR,
+					(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+					 errmsg("ROLLBACK to savepoint \"%s\" is not supported, it was set within an INSERT-EXEC statement", name)));
+		break;
+	}
+	if (i < 0)
+		return;					/* let the engine complain */
+
+	/* The one rolled back to goes when its subtransaction ends */
+	while (list_length(savepoint_entries) > i + 1)
+	{
+		pfree(llast(savepoint_entries));
+		savepoint_entries = list_delete_last(savepoint_entries);
+	}
+}
+
+/*
+ * SAVE TRANSACTION in a procedure that an INSERT ... EXEC runs, or in what the
+ * procedure calls: returns false if there is no such INSERT.
+ *
+ * A subtransaction that stays open would break the INSERT that is being run.
+ * There is no need for one: every ROLLBACK fails until the INSERT has ended,
+ * and after that PLTsqlRollbackTransaction() refuses this savepoint.  SQL
+ * Server needs no open transaction here, the INSERT has its own.
+ */
+bool
+pltsql_savepoint_in_insert_exec(const char *name)
+{
+	for (PLExecStateCallStack *cur = exec_state_call_stack; cur != NULL; cur = cur->next)
+	{
+		if (cur->estate && cur->estate->insert_exec)
+		{
+			remember_savepoint(name, InvalidSubTransactionId);
+			return true;
+		}
+	}
+	return false;
+}
+
+/*
  * Following the rule for locktag fields of advisory locks:
  *	field1: MyDatabaseId ... ensures locks are local to each database
  *	field2: high-order half of an int8 key
@@ -158,15 +281,11 @@ PLTsqlProcessTransaction(Node *parsetree,
 			break;
 
 		case TRANS_STMT_SAVEPOINT:
-			/* It has to commit a command, which the INSERT being run forbids */
-			if (exec_state_call_stack &&
-				exec_state_call_stack->estate &&
-				exec_state_call_stack->estate->insert_exec)
-				ereport(ERROR,
-						(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
-						 errmsg("SAVE TRANSACTION within an INSERT-EXEC statement is not supported")));
+			if (pltsql_savepoint_in_insert_exec(txnName))
+				break;
 			RequireTransactionBlock(true, "SAVEPOINT");
 			DefineSavepoint(txnName);
+			remember_savepoint(txnName, GetCurrentSubTransactionId());
 			break;
 
 		default:
@@ -950,6 +1069,7 @@ PLTsqlRollbackTransaction(char *txnName, QueryCompletion *qc, bool chain)
 	{
 		elog(DEBUG2, "TSQL TXN Rollback to savepoint %s", txnName);
 		RequireTransactionBlock(true, "ROLLBACK TO SAVEPOINT");
+		check_rollback_to_savepoint(txnName);
 		RollbackToSavepoint(txnName);
 		RollbackAndReleaseSavepoint(txnName);
 		if (qc)
