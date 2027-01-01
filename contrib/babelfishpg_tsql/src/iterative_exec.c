@@ -1130,6 +1130,13 @@ static
 bool
 abort_transaction(PLtsql_execstate *estate, ErrorData *edata, uint8_t override_flag)
 {
+	/*
+	 * A client attention (or any query cancel) ends the batch but, as in SQL
+	 * Server, leaves an open transaction open unless XACT_ABORT is ON.
+	 */
+	if (edata->sqlerrcode == ERRCODE_QUERY_CANCELED)
+		return is_xact_abort_on_error(estate);
+
 	/* Batch aborting errors which also terminate the transaction */
 	if (is_batch_txn_aborting_error(edata->sqlerrcode, override_flag))
 		return true;
@@ -1173,6 +1180,16 @@ static
 bool
 abort_execution(PLtsql_execstate *estate, ErrorData *edata, bool *terminate_batch, uint8_t override_flag)
 {
+	/*
+	 * A query cancel always terminates the whole batch and is never handed to
+	 * a CATCH block: TRY/CATCH must not swallow the client's attention.
+	 */
+	if (edata->sqlerrcode == ERRCODE_QUERY_CANCELED)
+	{
+		*terminate_batch = true;
+		return true;
+	}
+
 	/* Exclude ignorable errors */
 	if (!is_ignorable_error(edata->sqlerrcode, override_flag))
 		return true;
@@ -1218,9 +1235,15 @@ handle_error(PLtsql_execstate *estate,
 	/* Determine if we want to override the transactional behaviour. */
 	uint8_t		override_flag = override_txn_behaviour(stmt);
 
+	/*
+	 * The cancel error has no T-SQL mapping, and an unmapped error would roll
+	 * the transaction back and skip the rules for cancels above.
+	 */
+	bool		is_cancel = (edata->sqlerrcode == ERRCODE_QUERY_CANCELED);
+
 	record_error_state(estate);
 	/* Mark transaction for termination */
-	if (IsTransactionBlockActive() && (last_error_mapping_failed || abort_transaction(estate, edata, override_flag)))
+	if (IsTransactionBlockActive() && ((last_error_mapping_failed && !is_cancel) || abort_transaction(estate, edata, override_flag)))
 	{
 		HOLD_INTERRUPTS();
 		elog(DEBUG1, "TSQL TXN Mark transaction for rollback error mapping failed : %d", last_error_mapping_failed);
@@ -1236,7 +1259,7 @@ handle_error(PLtsql_execstate *estate,
 		pltsql_create_econtext(estate);
 
 	/* In case of errors which terminate execution, let outer layer handle it */
-	if (last_error_mapping_failed || abort_execution(estate, edata, terminate_batch, override_flag) || ro_func)
+	if ((last_error_mapping_failed && !is_cancel) || abort_execution(estate, edata, terminate_batch, override_flag) || ro_func)
 	{
 		HOLD_INTERRUPTS();
 		elog(DEBUG1, "TSQL TXN Stop execution error mapping failed : %d current batch status : %d read only function : %d", last_error_mapping_failed, *terminate_batch, ro_func);
@@ -1315,6 +1338,17 @@ dispatch_stmt_handle_error(PLtsql_execstate *estate,
 		}
 		else
 			internal_sp_started = false;
+
+		/*
+		 * Statements that never call into the executor (a WHILE loop over
+		 * SET, GOTO, IF) pass through no other interrupt check, so a client
+		 * attention, a cancel or a lost client would not be seen until the
+		 * batch ended.  This is inside the PG_TRY on purpose: the cancel is
+		 * then handled like an error raised by the statement itself, which
+		 * rolls back the statement's savepoint and leaves TRY/CATCH and the
+		 * transaction rules to handle_error().
+		 */
+		CHECK_FOR_INTERRUPTS();
 
 		rc = dispatch_stmt(estate, stmt);
 

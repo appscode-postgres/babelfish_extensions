@@ -1,0 +1,13 @@
+plain query: timeout, prompt
+connection usable afterwards: true
+in transaction: timeout, prompt
+@@TRANCOUNT afterwards: 1
+row still there: 1
+in transaction, XACT_ABORT ON: timeout, prompt
+@@TRANCOUNT afterwards: 0
+row still there: 0
+TRY/CATCH: timeout, prompt
+CATCH ran: 0
+Statement.cancel(): cancelled, prompt
+connection usable afterwards: true
+Test passed
