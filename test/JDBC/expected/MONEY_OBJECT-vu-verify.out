@@ -292,10 +292,10 @@ EXEC babel_5512_get_column_info_p10 '@customerswithorders_babel_5512_upgrade_mst
 GO
 ~~START~~
 varchar#!#varchar#!#smallint#!#tinyint#!#tinyint
-customerid#!#int#!#4#!#10#!#0
+CustomerID#!#int#!#4#!#10#!#0
 money_col#!#money#!#8#!#19#!#4
 orderamt#!#money#!#8#!#19#!#4
-orderid#!#int#!#4#!#10#!#0
+Orderid#!#int#!#4#!#10#!#0
 small_col#!#smallmoney#!#4#!#10#!#4
 ~~END~~
 

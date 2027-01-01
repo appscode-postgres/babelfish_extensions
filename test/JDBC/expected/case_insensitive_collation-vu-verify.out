@@ -2,7 +2,7 @@ select name from sys.columns where name = 'Test';
 go
 ~~START~~
 varchar
-test
+Test
 ~~END~~
 
 
@@ -10,7 +10,7 @@ select name from sys.columns where name = 'TesT';
 go
 ~~START~~
 varchar
-test
+Test
 ~~END~~
 
 

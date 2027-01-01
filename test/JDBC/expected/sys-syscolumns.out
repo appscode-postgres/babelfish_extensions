@@ -147,7 +147,7 @@ int#!#int#!#int#!#varchar
 0#!#1#!#1#!#<NULL>
 0#!#0#!#1#!#<NULL>
 0#!#0#!#1#!#<NULL>
-0#!#0#!#1#!#bbf_unicode_cp1_ci_as
+0#!#0#!#1#!#BBF_Unicode_CP1_CI_AS
 0#!#0#!#1#!#<NULL>
 ~~END~~
 
@@ -161,7 +161,7 @@ int#!#int#!#int#!#varchar
 0#!#1#!#1#!#<NULL>
 0#!#0#!#1#!#<NULL>
 0#!#0#!#1#!#<NULL>
-0#!#0#!#1#!#bbf_unicode_cp1_ci_as
+0#!#0#!#1#!#BBF_Unicode_CP1_CI_AS
 0#!#0#!#1#!#<NULL>
 ~~END~~
 
@@ -460,7 +460,7 @@ int#!#int#!#int#!#varchar
 0#!#1#!#1#!#<NULL>
 0#!#0#!#1#!#<NULL>
 0#!#0#!#1#!#<NULL>
-0#!#0#!#1#!#bbf_unicode_cp1_ci_ai
+0#!#0#!#1#!#BBF_Unicode_CP1_CI_AI
 0#!#0#!#1#!#<NULL>
 ~~END~~
 
@@ -474,7 +474,7 @@ int#!#int#!#int#!#varchar
 0#!#1#!#1#!#<NULL>
 0#!#0#!#1#!#<NULL>
 0#!#0#!#1#!#<NULL>
-0#!#0#!#1#!#bbf_unicode_cp1_ci_ai
+0#!#0#!#1#!#BBF_Unicode_CP1_CI_AI
 0#!#0#!#1#!#<NULL>
 ~~END~~
 
@@ -683,11 +683,11 @@ select name, column_id, collation_name from sys.columns where object_id=OBJECT_I
 go
 ~~START~~
 varchar#!#int#!#varchar
-c1#!#1#!#bbf_unicode_cp1_ci_ai
-c2#!#2#!#bbf_unicode_cp1_ci_as
-c3#!#3#!#bbf_unicode_cp1_cs_ai
-c4#!#4#!#bbf_unicode_cp1_cs_as
-c5#!#5#!#bbf_unicode_cp1250_ci_as
+c1#!#1#!#BBF_Unicode_CP1_CI_AI
+c2#!#2#!#BBF_Unicode_CP1_CI_AS
+c3#!#3#!#BBF_Unicode_CP1_CS_AI
+c4#!#4#!#BBF_Unicode_CP1_CS_AS
+c5#!#5#!#BBF_Unicode_CP1250_CI_AS
 ~~END~~
 
 
