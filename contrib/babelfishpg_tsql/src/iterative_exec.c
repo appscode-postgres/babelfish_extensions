@@ -1452,7 +1452,7 @@ dispatch_stmt_handle_error(PLtsql_execstate *estate,
 
 		/* Close trigger nesting in engine */
 		if (estate->tsql_trigger_flags & TSQL_TRIGGER_STARTED)
-			EndCompositeTriggers(true);
+			pltsql_end_composite_triggers(estate, true);
 
 		/* Add current xid to a list of failed xids. */
 		if (TransactionIdIsValid(GetCurrentTransactionIdIfAny()))

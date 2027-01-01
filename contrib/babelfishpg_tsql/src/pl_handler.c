@@ -6892,6 +6892,7 @@ pltsql_inline_handler(PG_FUNCTION_ARGS)
 	if (exec_state_call_stack == NULL)
 	{
 		pltsql_reset_statement_flags();
+		pltsql_reset_composite_triggers();
 		batch_error_procedure = NULL;
 	}
 

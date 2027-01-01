@@ -5010,7 +5010,7 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 		if (enable_txn_in_triggers)
 		{
 			/* Open nesting level in engine */
-			BeginCompositeTriggers(CurrentMemoryContext);
+			pltsql_begin_composite_triggers(estate);
 			/* TSQL commands must run inside an explicit transaction */
 			if (!pltsql_disable_batch_auto_commit && support_tsql_trans &&
 				stmt->txn_data == NULL && !IsTransactionBlockActive())
@@ -5022,7 +5022,6 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 				MemoryContextSwitchTo(oldCxt);
 				estate->tsql_trigger_flags |= TSQL_TRAN_STARTED;
 			}
-			estate->tsql_trigger_flags |= TSQL_TRIGGER_STARTED;
 		}
 
 		/*
@@ -5133,8 +5132,7 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 				exec_set_rowcount(SPI_processed);
 			}
 			/* Close nesting level on engine side */
-			EndCompositeTriggers(false);
-			estate->tsql_trigger_flags &= ~TSQL_TRIGGER_STARTED;
+			pltsql_end_composite_triggers(estate, false);
 		}
 
 		if (columns_updated_list != NIL && 0 == pltsql_trigger_depth)
@@ -10108,6 +10106,47 @@ pltsql_reset_statement_flags(void)
 	current_query_is_create_tbl_check_constraint = false;
 	output_update_transformation = false;
 	update_delete_target_alias = NULL;
+}
+
+/*
+ * The engine keeps the AFTER triggers a statement has to fire in the memory
+ * context of the innermost statement that began, and does not go back to the
+ * context of the statement around it when that one ends.  The rows of an
+ * INSERT ... EXEC are inserted after the statements of the procedure have run,
+ * so its triggers would end up in memory that is already free.  Keep track of
+ * the context here and put it back.
+ */
+static MemoryContext trigger_cxt = NULL;
+
+void
+pltsql_begin_composite_triggers(PLtsql_execstate *estate)
+{
+	BeginCompositeTriggers(CurrentMemoryContext);
+	estate->outer_trigger_cxt = trigger_cxt;
+	trigger_cxt = CurrentMemoryContext;
+	estate->tsql_trigger_flags |= TSQL_TRIGGER_STARTED;
+}
+
+void
+pltsql_end_composite_triggers(PLtsql_execstate *estate, bool error)
+{
+	EndCompositeTriggers(error);
+	estate->tsql_trigger_flags &= ~TSQL_TRIGGER_STARTED;
+	trigger_cxt = estate->outer_trigger_cxt;
+
+	if (trigger_cxt)
+	{
+		/* An empty level, which fires nothing, is the way to set it. */
+		BeginCompositeTriggers(trigger_cxt);
+		EndCompositeTriggers(true);
+	}
+}
+
+/* No statement is running. */
+void
+pltsql_reset_composite_triggers(void)
+{
+	trigger_cxt = NULL;
 }
 
 /*
