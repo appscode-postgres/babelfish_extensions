@@ -8,13 +8,18 @@ The rest of this file describes the unmodified 6.1 build. This branch adds:
 * `ALTER DATABASE ... SET` options (`escape_hatch_database_alter_options`) and
   `sp_configure` / `RECONFIGURE` (`escape_hatch_sp_configure`)
 * T-SQL loops no longer grow per statement; client timeouts and cancels stop the statement
+* nor do loops that catch errors with TRY/CATCH, call `sp_executesql`, `EXEC('...')` or the
+  `sp_cursor*` procedures, or return a result set per iteration
 * the image reports SQL Server 2022 and turns on the three escape hatches above
 
 Probes: 174 of 354 passed before, 194 now. Of the 348 probes also run on SQL Server 2022
 Developer, 150 passed there but not here before; 130 now.
 
-Still open, most relevant first: `sp_executesql` in a loop keeps about 5 KB per call and an
-error caught by TRY/CATCH about 4-10 KB until the batch ends; concurrent `CREATE DATABASE`
+Still open, most relevant first: a failed conversion such as `CONVERT(int, 'abc')` ends the
+batch instead of reaching CATCH; three kinds of loop still grow slowly until the batch ends:
+`sp_prepexec` with `sp_unprepare` on every iteration (about 1 kB per call), creating a temporary
+table on every iteration, and DDL on every iteration (about 2 kB each, with or without
+`sp_executesql`); concurrent `CREATE DATABASE`
 fails with "tuple concurrently updated"; restoring a whole-database dump fails on the
 unmodified build too; SQL CLR, MERGE, WAITFOR, UPDLOCK/READPAST and ordinary ALTER INDEX.
 
