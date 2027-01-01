@@ -6471,6 +6471,13 @@ pltsql_call_handler(PG_FUNCTION_ARGS)
 	bool 		send_error = false;
 	char 		*saved_search_path = MemoryContextStrdup(TopMemoryContext, namespace_search_path);
 	int16		saved_dbid = get_cur_db_id();
+	bool		save_suppress = suppress_string_truncation_error;
+
+	/*
+	 * An assignment may be what called us.  Only its own conversion cuts long
+	 * strings silently, not the statements of this function.
+	 */
+	suppress_string_truncation_error = false;
 
 	nonatomic = support_tsql_trans ||
 		(fcinfo->context &&
@@ -6605,6 +6612,7 @@ pltsql_call_handler(PG_FUNCTION_ARGS)
 	PG_END_TRY();
 
 	terminate_batch(send_error /* send_error */ , false /* compile_error */ , current_spi_stack_depth);
+	suppress_string_truncation_error = save_suppress;
 
 	return retval;
 }
@@ -6636,13 +6644,9 @@ pltsql_inline_handler(PG_FUNCTION_ARGS)
 	bool		support_tsql_trans = pltsql_support_tsql_transactions();
 	ReturnSetInfo rsinfo;		/* for INSERT ... EXECUTE */
 
-	/*
-	 * FIXME: We leak sp_describe_first_result_set_inprogress if CREATE VIEW
-	 * fails internally when executing sp_describe_first_result_set procedure.
-	 * So we reset sp_describe_first_result_set_inprogress here to work around
-	 * this.
-	 */
-	sp_describe_first_result_set_inprogress = false;
+	/* A batch starts clean, whatever ended the last one. */
+	if (exec_state_call_stack == NULL)
+		pltsql_reset_statement_flags();
 
 	Assert((nargs > 2 ? nargs - 2 : 0) <= PREPARE_STMT_MAX_ARGS);
 	Assert(exec_state_call_stack != NULL || !AbortCurTransaction);

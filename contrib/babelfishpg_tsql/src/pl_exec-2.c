@@ -140,8 +140,7 @@ bool		insert_bulk_check_constraints = false;
 
 static int	prev_insert_bulk_rows_per_batch = DEFAULT_INSERT_BULK_ROWS_PER_BATCH;
 static int	prev_insert_bulk_kilobytes_per_batch = DEFAULT_INSERT_BULK_PACKET_SIZE;
-static bool prev_insert_bulk_keep_nulls = false;
-static bool prev_insert_bulk_check_constraints = false;
+static bool insert_bulk_options_set = false;
 
 /* return a underlying node if n is implicit casting and underlying node is a certain type of node */
 static Node *get_underlying_node_from_implicit_casting(Node *n, NodeTag underlying_nodetype);
@@ -3476,6 +3475,19 @@ exec_stmt_insert_execute_select(PLtsql_execstate *estate, PLtsql_expr *query)
 	return PLTSQL_RC_OK;
 }
 
+/* End of an INSERT BULK: back to the options of the session */
+void
+reset_insert_bulk_options(void)
+{
+	if (!insert_bulk_options_set)
+		return;
+	insert_bulk_keep_nulls = false;
+	insert_bulk_check_constraints = false;
+	insert_bulk_rows_per_batch = prev_insert_bulk_rows_per_batch;
+	insert_bulk_kilobytes_per_batch = prev_insert_bulk_kilobytes_per_batch;
+	insert_bulk_options_set = false;
+}
+
 int
 exec_stmt_insert_bulk(PLtsql_execstate *estate, PLtsql_stmt_insert_bulk *stmt)
 {
@@ -3528,27 +3540,20 @@ exec_stmt_insert_bulk(PLtsql_execstate *estate, PLtsql_stmt_insert_bulk *stmt)
 
 	MemoryContextSwitchTo(oldContext);
 
-	/* Set the Insert Bulk Options for the session. */
+	/*
+	 * Set the Insert Bulk Options for the session.  An INSERT BULK whose load
+	 * failed early, or never came, must not pass its options on to this one.
+	 */
+	reset_insert_bulk_options();
+	prev_insert_bulk_rows_per_batch = insert_bulk_rows_per_batch;
+	prev_insert_bulk_kilobytes_per_batch = insert_bulk_kilobytes_per_batch;
+	insert_bulk_options_set = true;
 	if (stmt->rows_per_batch)
-	{
-		prev_insert_bulk_rows_per_batch = insert_bulk_rows_per_batch;
 		insert_bulk_rows_per_batch = atoi(stmt->rows_per_batch);
-	}
 	if (stmt->kilobytes_per_batch)
-	{
-		prev_insert_bulk_kilobytes_per_batch = insert_bulk_kilobytes_per_batch;
 		insert_bulk_kilobytes_per_batch = atoi(stmt->kilobytes_per_batch);
-	}
-	if (stmt->keep_nulls)
-	{
-		prev_insert_bulk_keep_nulls = insert_bulk_keep_nulls;
-		insert_bulk_keep_nulls = true;
-	}
-	if (stmt->check_constraints)
-	{
-		prev_insert_bulk_check_constraints = insert_bulk_check_constraints;
-		insert_bulk_check_constraints = true;
-	}
+	insert_bulk_keep_nulls = stmt->keep_nulls;
+	insert_bulk_check_constraints = stmt->check_constraints;
 	return PLTSQL_RC_OK;
 }
 
@@ -3949,10 +3954,7 @@ execute_bulk_load_insert(int ncol, int nrow,
 		}
 
 		/* Reset Insert-Bulk Options. */
-		insert_bulk_keep_nulls = prev_insert_bulk_keep_nulls;
-		insert_bulk_check_constraints = prev_insert_bulk_check_constraints;
-		insert_bulk_rows_per_batch = prev_insert_bulk_rows_per_batch;
-		insert_bulk_kilobytes_per_batch = prev_insert_bulk_kilobytes_per_batch;
+		reset_insert_bulk_options();
 
 		return 0;
 	}
@@ -3986,10 +3988,7 @@ execute_bulk_load_insert(int ncol, int nrow,
 			PopActiveSnapshot();
 
 		/* Reset Insert-Bulk Options. */
-		insert_bulk_keep_nulls = prev_insert_bulk_keep_nulls;
-		insert_bulk_check_constraints = prev_insert_bulk_check_constraints;
-		insert_bulk_rows_per_batch = prev_insert_bulk_rows_per_batch;
-		insert_bulk_kilobytes_per_batch = prev_insert_bulk_kilobytes_per_batch;
+		reset_insert_bulk_options();
 
 		PG_RE_THROW();
 	}

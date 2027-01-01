@@ -56,6 +56,7 @@
 #include "utils/formatting.h"
 
 #include "pltsql.h"
+#include "hooks.h"
 #include "access/xact.h"
 #include "err_handler.h"
 #include "iterative_exec.h"
@@ -485,7 +486,8 @@ extern void pltsql_update_cursor_row_count(char *curname, int64 row_count);
 extern void pltsql_update_cursor_last_operation(char *curname, int last_operation);
 extern char *pltsql_demangle_curname(char *curname);
 
-extern bool suppress_string_truncation_error;
+extern bool called_from_tsql_insert_execute;
+extern char *update_delete_target_alias;
 
 
 extern void exec_prepare_plan(PLtsql_execstate *estate,
@@ -533,6 +535,7 @@ Datum
 pltsql_exec_function(PLtsql_function *func, FunctionCallInfo fcinfo,
 					 EState *simple_eval_estate, bool atomic)
 {
+	bool		save_itvf;
 	PLtsql_execstate estate;
 	ErrorContextCallback plerrcontext;
 	int			i;
@@ -697,9 +700,10 @@ pltsql_exec_function(PLtsql_function *func, FunctionCallInfo fcinfo,
 		 * Following variable will be used inside exec_stmt_iterative function to 
 		 * identify whether the function is ITVF function or not 
 		 */
+		save_itvf = called_for_tsql_itvf_function;
 		called_for_tsql_itvf_function = func->is_itvf;
 		rc = exec_stmt_iterative(&estate, func->exec_codes, &config);
-		called_for_tsql_itvf_function = false;
+		called_for_tsql_itvf_function = save_itvf;
 
 		if (rc != PLTSQL_RC_RETURN)
 		{
@@ -885,6 +889,7 @@ pltsql_exec_function(PLtsql_function *func, FunctionCallInfo fcinfo,
 			else
 			{
 				int			rettypmod = -1;
+				bool		save_suppress = suppress_string_truncation_error;
 
 				/* check if return type typmod is specifieddf in probin */
 				if (!func->fn_retset && func->fn_rettype != VOIDOID)
@@ -898,7 +903,7 @@ pltsql_exec_function(PLtsql_function *func, FunctionCallInfo fcinfo,
 													-1,
 													func->fn_rettype,
 													rettypmod);
-					suppress_string_truncation_error = false;
+					suppress_string_truncation_error = save_suppress;
 				}
 				else
 				{
@@ -5224,9 +5229,11 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 					 * evaluated so this flag will not affect the evaluating
 					 * expression itself.
 					 */
+					bool		save_suppress = suppress_string_truncation_error;
+
 					suppress_string_truncation_error = true;
 					exec_move_row(estate, target, tuptab->vals[n - 1], tuptab->tupdesc);
-					suppress_string_truncation_error = false;
+					suppress_string_truncation_error = save_suppress;
 				}
 			}
 
@@ -6511,6 +6518,7 @@ static void
 exec_assign_expr(PLtsql_execstate *estate, PLtsql_datum *target,
 				 PLtsql_expr *expr)
 {
+	bool		save_suppress;
 	Datum		value;
 	bool		isnull;
 	Oid			valtype;
@@ -6568,10 +6576,13 @@ exec_assign_expr(PLtsql_execstate *estate, PLtsql_datum *target,
 	 * global variable to control this behavior. This variable is turned on in
 	 * exec_assign_value only. Please note that "value" is already evaluated
 	 * so this flag will not affect the evaluating expression itself.
+	 *
+	 * When the assignment fails, pltsql_reset_statement_flags() clears it.
 	 */
+	save_suppress = suppress_string_truncation_error;
 	suppress_string_truncation_error = true;
 	exec_assign_value(estate, target, value, isnull, valtype, valtypmod);
-	suppress_string_truncation_error = false;
+	suppress_string_truncation_error = save_suppress;
 	exec_eval_cleanup(estate);
 }
 
@@ -10040,6 +10051,53 @@ txn_clean_estate(bool commit)
 }
 
 /*
+ * pltsql_reset_statement_flags --- forget what a failed statement was doing
+ *
+ * Several global flags are set, something that can fail is run, and the flag is
+ * put back.  An error jumps over the last step, and the flag would then apply
+ * to everything the session does next: with suppress_string_truncation_error
+ * left on, INSERT and UPDATE cut long values without a word.  Instead of
+ * paying for a PG_TRY in every assignment, clear them where errors end up:
+ *
+ * - every T-SQL statement that fails, whether or not it is inside TRY;
+ * - the abort of a transaction or, for code that catches errors in a
+ *   subtransaction of its own, of a subtransaction;
+ * - the start of a batch and the reset of the connection.
+ *
+ * All of them are off while a T-SQL statement is being started, see
+ * pltsql_call_handler(), so off is the right value for the statement that
+ * runs after the error.
+ */
+void
+pltsql_reset_statement_flags(void)
+{
+	suppress_string_truncation_error = false;
+	called_from_tsql_insert_execute = false;
+	called_for_tsql_itvf_function = false;
+	sp_describe_first_result_set_inprogress = false;
+	current_query_is_create_tbl_check_constraint = false;
+	output_update_transformation = false;
+	update_delete_target_alias = NULL;
+}
+
+/*
+ * pltsql_forget_updated_columns --- drop the columns a failed statement updated
+ *
+ * UPDATE() and COLUMNS_UPDATED() of the next statement's trigger would report
+ * them as well.  Entries of the statements around this one, which fired the
+ * triggers we are in, stay.
+ */
+void
+pltsql_forget_updated_columns(void)
+{
+	while (list_length(columns_updated_list) > pltsql_trigger_depth)
+	{
+		list_free_deep((List *) llast(columns_updated_list));
+		columns_updated_list = list_delete_last(columns_updated_list);
+	}
+}
+
+/*
  * pltsql_xact_cb --- transaction event callback for cleanup
  *
  * If a simple-expression EState was created in the current transaction,
@@ -10071,6 +10129,7 @@ pltsql_xact_cb(XactEvent event, void *arg)
 	{
 		simple_econtext_stack = NULL;
 		shared_simple_eval_estate = NULL;
+		pltsql_reset_statement_flags();
 	}
 	/* Reset portal snapshot in case of commit/rollback */
 	if (pltsql_snapshot_portal != NULL)
@@ -10089,6 +10148,16 @@ void
 pltsql_subxact_cb(SubXactEvent event, SubTransactionId mySubid,
 				  SubTransactionId parentSubid, void *arg)
 {
+	/*
+	 * Only the flags that are on for the length of one conversion: the others
+	 * can belong to a statement around the subtransaction that goes on.
+	 */
+	if (event == SUBXACT_EVENT_ABORT_SUB)
+	{
+		suppress_string_truncation_error = false;
+		called_from_tsql_insert_execute = false;
+	}
+
 	if (event == SUBXACT_EVENT_COMMIT_SUB || event == SUBXACT_EVENT_ABORT_SUB)
 	{
 		while (simple_econtext_stack != NULL &&

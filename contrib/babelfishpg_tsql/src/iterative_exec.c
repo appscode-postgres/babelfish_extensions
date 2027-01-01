@@ -1438,6 +1438,9 @@ dispatch_stmt_handle_error(PLtsql_execstate *estate,
 		int			last_error;
 		bool		error_mapped;
 
+		pltsql_reset_statement_flags();
+		pltsql_forget_updated_columns();
+
 		support_tsql_trans = pltsql_support_tsql_transactions();
 
 		/* Close trigger nesting in engine */

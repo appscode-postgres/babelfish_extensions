@@ -282,6 +282,8 @@ reset_session_properties(void)
 	reset_cached_xml_handle();
 	pltsql_explain_only = false;
 	pltsql_explain_analyze = false;
+	pltsql_reset_statement_flags();
+	reset_insert_bulk_options();
 }
 
 void

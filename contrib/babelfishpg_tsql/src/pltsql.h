@@ -2032,6 +2032,12 @@ extern int	insert_bulk_rows_per_batch;
 extern int	insert_bulk_kilobytes_per_batch;
 extern bool insert_bulk_keep_nulls;
 extern bool insert_bulk_check_constraints;
+extern void reset_insert_bulk_options(void);
+
+/* Flags that are on while one statement does something; see pl_exec.c */
+extern bool suppress_string_truncation_error;
+extern void pltsql_reset_statement_flags(void);
+extern void pltsql_forget_updated_columns(void);
 
 
 /* BBF SUBCOMMANDS QUERY STRING */
