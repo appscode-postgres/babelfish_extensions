@@ -1220,6 +1220,7 @@ typedef struct PLtsql_stmt_execsql
 	struct PLtsql_stmt_execsql *exec_sp_insert;
 	int			exec_sp_name_dno;
 	int			return_code_dno;
+	bool		is_composable_dml;	/* INSERT ... SELECT FROM (<DML> OUTPUT ...) */
 	bool		is_merge_holdlock;	/* MERGE with a HOLDLOCK or SERIALIZABLE
 									 * hint on the target: a concurrent
 									 * unique violation is retried (pl_exec.c) */

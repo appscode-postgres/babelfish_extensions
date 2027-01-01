@@ -152,7 +152,10 @@ std::string extractIndexValues(std::vector<TSqlParser::Index_valueContext *> ind
 static void *makeBatch(TSqlParser::Tsql_fileContext *ctx, tsqlBuilder &builder);
 
 static void process_execsql_destination(TSqlParser::Dml_statementContext *ctx, PLtsql_stmt_execsql *stmt);
-static void process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_execsql *stmt, ParserRuleContext *baseCtx);
+static void process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_execsql *stmt, ParserRuleContext *baseCtx, bool nested = false);
+static TSqlParser::Table_source_item_dmlContext *composable_dml_of_insert(TSqlParser::Insert_statementContext *ictx);
+static TSqlParser::Insert_statementContext *composable_insert_of(TSqlParser::Table_sourcesContext *ts);
+static void process_execsql_composable_dml(TSqlParser::Insert_statementContext *ictx, PLtsql_stmt_execsql *stmt, ParserRuleContext *baseCtx);
 static void process_execsql_remove_unsupported_tokens(TSqlParser::Dml_statementContext *ctx, PLtsql_expr_query_mutator *exprMutator);
 static bool post_process_create_table(TSqlParser::Create_tableContext *ctx, PLtsql_stmt_execsql *stmt, TSqlParser::Ddl_statementContext *baseCtx);
 static bool post_process_alter_table(TSqlParser::Alter_tableContext *ctx, PLtsql_stmt_execsql *stmt, TSqlParser::Ddl_statementContext *baseCtx);
@@ -1924,10 +1927,13 @@ public:
 
 	void enterTable_source_item_dml(TSqlParser::Table_source_item_dmlContext *ctx) override
 	{
-		/* INSERT ... SELECT FROM (<DML> OUTPUT ...) is not translated for any DML statement, so say so instead of a syntax error */
-		throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED,
-									  "A DML statement with an OUTPUT clause as the source of INSERT ... SELECT (composable DML) is not supported in Babelfish. Use OUTPUT ... INTO instead.",
-									  getLineAndPos(ctx));
+		/* a nested INSERT, UPDATE, DELETE or MERGE is only the immediate source of the rows of an INSERT ... SELECT */
+		auto ts = dynamic_cast<TSqlParser::Table_sourcesContext *>(ctx->parent);
+
+		if (!ts || !composable_insert_of(ts))
+			throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR,
+										  "A nested INSERT, UPDATE, DELETE, or MERGE statement is not allowed in a SELECT statement that is not the immediate source of rows for an INSERT statement.",
+										  getLineAndPos(ctx));
 	}
 
    	void enterDml_statement(TSqlParser::Dml_statementContext *ctx) override
@@ -1984,6 +1990,9 @@ public:
 
 		if (ctx->merge_statement())
 			process_execsql_merge(ctx->merge_statement(), stmt, ctx);
+
+		if (ctx->insert_statement() && composable_dml_of_insert(ctx->insert_statement()))
+			process_execsql_composable_dml(ctx->insert_statement(), stmt, ctx);
 
 		// record whether the stmt is an INSERT-EXEC stmt
 		stmt->insert_exec =
@@ -7716,7 +7725,7 @@ merge_insert_at(size_t pos, const std::string &text, ParserRuleContext *ctx)
 }
 
 static void
-process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_execsql *stmt, ParserRuleContext *baseCtx)
+process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_execsql *stmt, ParserRuleContext *baseCtx, bool nested)
 {
 	PLtsql_expr *sqlstmt = stmt->sqlstmt;
 	std::string target_qualifier;	/* what a column of the target is qualified with */
@@ -7726,7 +7735,7 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 	TSqlParser::Output_clauseContext *oc = mctx->output_clause();
 
 	/* Error 10713: a MERGE must end with a semicolon (a bracket inside INSERT ... SELECT FROM (MERGE ...)) */
-	if (!mctx->final_char)
+	if (!mctx->final_char && !nested)
 		throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "A MERGE statement must be terminated by a semi-colon (;).", getLineAndPos(mctx));
 
 	if (mctx->PERCENT())
@@ -7895,7 +7904,7 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 			merge_replace_tok(oc->INTO(), ") INSERT INTO");
 			merge_insert_at(oc->getStop()->getStopIndex() + 1, " SELECT * FROM bbf_merge_out", oc);
 		}
-		else
+		else if (!nested)
 			stmt->need_to_push_result = true;
 	}
 
@@ -7919,6 +7928,84 @@ process_execsql_merge(TSqlParser::Merge_statementContext *mctx, PLtsql_stmt_exec
 		removeCtxStringFromQuery(sqlstmt, mctx->option_clause(), baseCtx);
 		extractQueryHintsFromOptionClause(mctx->option_clause());
 	}
+}
+
+/*
+ * Composable DML: INSERT ... SELECT ... FROM (<DML> OUTPUT ...) AS x [(cols)] [WHERE ..].
+ *
+ * The backend parser takes the nested statement after a marker token
+ * (bbf_cte_dml) and turns it into a data-modifying CTE of the INSERT, which
+ * is what makes the two statements one atomic command that reads each output
+ * row once. The nested statement is otherwise passed on as T-SQL text: UPDATE,
+ * DELETE and INSERT with OUTPUT are parsed by the backend, and a MERGE is
+ * translated by process_execsql_merge().
+ */
+static TSqlParser::Insert_statementContext *
+composable_insert_of(TSqlParser::Table_sourcesContext *ts)
+{
+	auto qs = dynamic_cast<TSqlParser::Query_specificationContext *>(ts->parent);
+	if (!qs)
+		return nullptr;
+	auto qe = dynamic_cast<TSqlParser::Query_expressionContext *>(qs->parent);
+	if (!qe || !qe->sql_union().empty() || qe->query_specification() != qs)
+		return nullptr;
+	auto sel = dynamic_cast<TSqlParser::Select_statementContext *>(qe->parent);
+	if (!sel)
+		return nullptr;
+	auto dt = dynamic_cast<TSqlParser::Derived_tableContext *>(sel->parent);
+	if (!dt)
+		return nullptr;
+	auto isv = dynamic_cast<TSqlParser::Insert_statement_valueContext *>(dt->parent);
+	if (!isv)
+		return nullptr;
+	return dynamic_cast<TSqlParser::Insert_statementContext *>(isv->parent);
+}
+
+static TSqlParser::Table_source_item_dmlContext *
+composable_dml_of_insert(TSqlParser::Insert_statementContext *ictx)
+{
+	if (!ictx->insert_statement_value() || !ictx->insert_statement_value()->derived_table())
+		return nullptr;
+	auto sel = ictx->insert_statement_value()->derived_table()->select_statement();
+	if (!sel || !sel->query_expression() || !sel->query_expression()->query_specification())
+		return nullptr;
+	auto ts = sel->query_expression()->query_specification()->table_sources();
+	return ts ? ts->table_source_item_dml() : nullptr;
+}
+
+static void
+process_execsql_composable_dml(TSqlParser::Insert_statementContext *ictx, PLtsql_stmt_execsql *stmt, ParserRuleContext *baseCtx)
+{
+	auto dml = composable_dml_of_insert(ictx);
+	auto ts = ictx->insert_statement_value()->derived_table()->select_statement()->query_expression()->query_specification()->table_sources();
+	TSqlParser::Output_clauseContext *oc = nullptr;
+
+	if (ts->table_source_dml_more() || !ts->table_source_item().empty())
+		throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "A nested INSERT, UPDATE, DELETE, or MERGE statement is not allowed on either side of a JOIN or APPLY operator.", ts->table_source_dml_more() ? getLineAndPos(ts->table_source_dml_more()) : getLineAndPos(ts->table_source_item(0)));
+
+	if (is_compiling_create_function())
+		throw PGErrorWrapperException(ERROR, ERRCODE_INVALID_FUNCTION_DEFINITION, "Invalid use of a side-effecting operator within a function.", getLineAndPos(dml));
+
+	if (dml->merge_statement())
+		oc = dml->merge_statement()->output_clause();
+	else if (dml->update_statement())
+		oc = dml->update_statement()->output_clause();
+	else if (dml->delete_statement())
+		oc = dml->delete_statement()->output_clause();
+	else if (dml->insert_statement())
+		oc = dml->insert_statement()->output_clause();
+
+	if (!oc)
+		throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "A nested INSERT, UPDATE, DELETE, or MERGE statement must have an OUTPUT clause.", getLineAndPos(dml));
+	if (oc->INTO())
+		throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, "A nested INSERT, UPDATE, DELETE, or MERGE statement cannot have an OUTPUT INTO clause.", getLineAndPos(oc));
+
+	if (dml->merge_statement())
+		process_execsql_merge(dml->merge_statement(), stmt, baseCtx, true);
+
+	/* the marker goes in front of the opening bracket of the FROM item */
+	merge_insert_at(ts->LR_BRACKET()->getSymbol()->getStartIndex(), "bbf_cte_dml ", ts);
+	stmt->is_composable_dml = true;
 }
 
 static bool check_freetext_predicate(TSqlParser::Search_conditionContext *ctx, List **column_name)

@@ -2748,7 +2748,7 @@ tsql_stmt :
 			| GrantRoleStmt
 			| ImportForeignSchemaStmt
 			| tsql_IndexStmt
-			| tsql_InsertStmt
+			| tsql_InsertStmtTop
 			| ListenStmt
 			| MergeStmt
 			| RefreshMatViewStmt
@@ -2851,6 +2851,34 @@ tsql_untruncated_IDENT:
 		;
 
 /*
+ * A data-modifying statement with an OUTPUT clause as the query of a CTE.
+ * INSERT ... SELECT ... FROM (<DML> OUTPUT ...) is rewritten by the ANTLR layer
+ * into WITH cte AS BBF_CTE_DML (<DML> OUTPUT ...) INSERT ... SELECT ... FROM cte.
+ * The marker token keeps the DML rules of T-SQL out of PostgreSQL's own CTE
+ * rule, which would otherwise have hundreds of conflicts with them.
+ */
+common_table_expr:
+			name opt_name_list AS TSQL_BBF_CTE_DML '(' tsql_cte_dml ')'
+				{
+					CommonTableExpr *n = makeNode(CommonTableExpr);
+
+					n->ctename = $1;
+					n->aliascolnames = $2;
+					n->ctematerialized = CTEMaterializeDefault;
+					n->ctequery = $6;
+					n->location = @1;
+					$$ = (Node *) n;
+				}
+		;
+
+tsql_cte_dml:
+			tsql_UpdateStmt
+			| tsql_DeleteStmt
+			| tsql_InsertStmt
+			| MergeStmt
+		;
+
+/*
  * MERGE.  MergeStmt is the PostgreSQL rule; the T-SQL scanner differs in two
  * tokens, VALUES (TSQL_VALUES) and WITH followed by a parenthesis (WITH_paren),
  * so the rules that contain them are repeated.  The ANTLR layer has already
@@ -2882,6 +2910,37 @@ returning_with_clause:
 tsql_opt_INTO:
 			INTO
 			| /* empty */
+		;
+
+/*
+ * The CTEs that INSERT ... SELECT FROM (<DML> OUTPUT ...) moved out of the
+ * FROM clause (see the table_ref rule below) are attached to the INSERT, the
+ * only place where a data-modifying CTE is allowed to be.
+ */
+tsql_InsertStmtTop:
+			tsql_InsertStmt
+				{
+					$$ = tsql_attach_composable_ctes($1);
+				}
+		;
+
+table_ref:
+			TSQL_BBF_CTE_DML '(' tsql_cte_dml ')' alias_clause
+				{
+					CommonTableExpr *cte = makeNode(CommonTableExpr);
+					RangeVar   *rv;
+					char	   *name = psprintf("bbf_cd%d", list_length(tsql_composable_ctes) + 1);
+
+					cte->ctename = name;
+					cte->ctematerialized = CTEMaterializeDefault;
+					cte->ctequery = $3;
+					cte->location = @1;
+					tsql_composable_ctes = lappend(tsql_composable_ctes, cte);
+
+					rv = makeRangeVar(NULL, name, @1);
+					rv->alias = $5;
+					$$ = (Node *) rv;
+				}
 		;
 
 tsql_InsertStmt:

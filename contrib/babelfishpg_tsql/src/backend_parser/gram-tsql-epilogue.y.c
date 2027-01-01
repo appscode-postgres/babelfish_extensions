@@ -1,6 +1,7 @@
 void
 pgtsql_parser_init(base_yy_extra_type *yyext)
 {
+	tsql_composable_ctes = NIL;
 	parser_init(yyext);
 }
 
@@ -2612,4 +2613,32 @@ tsql_check_top_percent_support(SelectLimit *top_clause, const char *dml_stmt_typ
 				 parser_errposition(location)));
 	}
 
+}
+
+
+/*
+ * Move the CTEs made for the data-modifying statements in the FROM clause of an
+ * INSERT ... SELECT to the WITH clause of that INSERT.
+ */
+static Node *
+tsql_attach_composable_ctes(Node *insert)
+{
+	List	   *ctes = tsql_composable_ctes;
+
+	tsql_composable_ctes = NIL;
+	if (ctes == NIL || insert == NULL || !IsA(insert, InsertStmt))
+		return insert;
+
+	{
+		InsertStmt *n = (InsertStmt *) insert;
+
+		if (n->withClause == NULL)
+		{
+			n->withClause = makeNode(WithClause);
+			n->withClause->recursive = false;
+			n->withClause->location = -1;
+		}
+		n->withClause->ctes = list_concat(n->withClause->ctes, ctes);
+	}
+	return insert;
 }
