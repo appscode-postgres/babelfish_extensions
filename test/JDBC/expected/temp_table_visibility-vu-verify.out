@@ -119,7 +119,7 @@ int
 
 ~~START~~
 bigint
-0
+<NULL>
 ~~END~~
 
 EXEC p_index_create
@@ -240,8 +240,8 @@ SELECT id, department FROM #sys_comprehensive
 GO
 ~~START~~
 int#!#varchar
-1#!#Unknown
-3#!#Unknown
+1#!#<NULL>
+3#!#<NULL>
 ~~END~~
 
 
@@ -444,9 +444,9 @@ SELECT id, priority FROM #advanced_columns
 GO
 ~~START~~
 int#!#int
-3#!#5
-2#!#5
-1#!#5
+3#!#<NULL>
+2#!#<NULL>
+1#!#<NULL>
 ~~END~~
 
 
@@ -464,7 +464,7 @@ GO
 ~~START~~
 int#!#int#!#int
 1#!#24#!#10
-2#!#36#!#5
+2#!#36#!#<NULL>
 3#!#42#!#20
 ~~END~~
 

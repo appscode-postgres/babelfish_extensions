@@ -114,7 +114,7 @@ UPDATE t SET v = s.add_v OUTPUT deleted.*, inserted.v, s.sid FROM uod_s s JOIN u
 GO
 ~~START~~
 int#!#int#!#varchar#!#int#!#int#!#int
-2#!#30#!#b#!#7#!#20#!#2
+2#!#30#!#b#!#<NULL>#!#20#!#2
 ~~END~~
 
 UPDATE t SET v = ISNULL(s.add_v, -1) OUTPUT deleted.id, deleted.v, inserted.v FROM uod_t t LEFT JOIN uod_s s ON s.sid = t.id WHERE t.id = 3

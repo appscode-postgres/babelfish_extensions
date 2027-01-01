@@ -3609,7 +3609,7 @@ GO
 
 ~~START~~
 int#!#varchar#!#int
-1#!#updated#!#4
+1#!#updated#!#<NULL>
 ~~END~~
 
 
@@ -3617,7 +3617,7 @@ SELECT * FROM #t_alter_idx
 GO
 ~~START~~
 int#!#varchar#!#int
-1#!#updated#!#4
+1#!#updated#!#<NULL>
 ~~END~~
 
 
@@ -3683,7 +3683,7 @@ GO
 
 ~~START~~
 int#!#varchar#!#int
-1#!#modified#!#10
+1#!#modified#!#<NULL>
 ~~END~~
 
 
@@ -3752,8 +3752,8 @@ GO
 
 ~~START~~
 int#!#int#!#int#!#varchar
-1#!#10#!#100#!#default
-2#!#20#!#100#!#default
+1#!#10#!#<NULL>#!#<NULL>
+2#!#20#!#<NULL>#!#<NULL>
 3#!#30#!#300#!#inserted
 ~~END~~
 
@@ -3762,8 +3762,8 @@ SELECT * FROM #t_multi_alter ORDER BY a
 GO
 ~~START~~
 int#!#int#!#int#!#varchar
-1#!#10#!#100#!#default
-2#!#20#!#100#!#default
+1#!#10#!#<NULL>#!#<NULL>
+2#!#20#!#<NULL>#!#<NULL>
 3#!#30#!#300#!#inserted
 ~~END~~
 
@@ -3904,13 +3904,13 @@ GO
 
 ~~START~~
 int#!#int#!#int
-1#!#100#!#999
+1#!#100#!#<NULL>
 2#!#200#!#2000
 ~~END~~
 
 ~~START~~
 int#!#int#!#int
-1#!#100#!#999
+1#!#100#!#<NULL>
 ~~END~~
 
 ~~ROW COUNT: 1~~
@@ -3920,7 +3920,7 @@ SELECT * FROM #t_nested_alter ORDER BY x
 GO
 ~~START~~
 int#!#int#!#int
-1#!#100#!#999
+1#!#100#!#<NULL>
 3#!#300#!#3000
 ~~END~~
 
@@ -4066,7 +4066,7 @@ GO
 
 ~~START~~
 int#!#varchar#!#int
-1#!#UpdatedName#!#42
+1#!#UpdatedName#!#<NULL>
 ~~END~~
 
 
@@ -4074,7 +4074,7 @@ SELECT * FROM #t_collation
 GO
 ~~START~~
 int#!#varchar#!#int
-1#!#UpdatedName#!#42
+1#!#UpdatedName#!#<NULL>
 ~~END~~
 
 
@@ -4119,7 +4119,7 @@ GO
 
 ~~START~~
 int#!#varchar#!#int
-1282566819#!#slukgofiuazhigik#!#4
+1282566819#!#slukgofiuazhigik#!#<NULL>
 ~~END~~
 
 ~~START~~

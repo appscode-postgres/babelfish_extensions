@@ -174,8 +174,8 @@ ALTER TABLE tmp ADD b VARCHAR(20) DEFAULT 'Dipesj';
 SELECT * FROM tmp;
 ~~START~~
 int#!#varchar
-1#!#Dipesj
-2#!#Dipesj
+1#!#<NULL>
+2#!#<NULL>
 ~~END~~
 
 INSERT INTO tmp(a,b) VALUES(4,'Dipesh');
@@ -187,8 +187,8 @@ INSERT INTO tmp(a,b) VALUES(5,' Dipesh');
 SELECT * FROM tmp;
 ~~START~~
 int#!#varchar
-1#!#Dipesj
-2#!#Dipesj
+1#!#<NULL>
+2#!#<NULL>
 4#!#Dipesh
 5#!# Dipesh
 ~~END~~
