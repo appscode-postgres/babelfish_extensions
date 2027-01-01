@@ -643,7 +643,7 @@ BEGIN
     SAVE TRANSACTION savept1
     UPDATE mytab
     SET a = 'x'
-    OUTPUT i.Item INTO @tv
+    OUTPUT i.NoItem INTO @tv
     FROM
     (SELECT 'b' AS Item) AS i
      COMMIT
@@ -662,30 +662,38 @@ GO
 
 EXECUTE myproc
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 207)~~
 
-~~ERROR (Message: missing FROM-clause entry for table "i")~~
+~~ERROR (Message: column i.noitem does not exist)~~
 
 
 EXECUTE myproc
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 207)~~
 
-~~ERROR (Message: missing FROM-clause entry for table "i")~~
-
-
-EXECUTE myproc2
-GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: missing FROM-clause entry for table "i")~~
+~~ERROR (Message: column i.noitem does not exist)~~
 
 
 EXECUTE myproc2
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 207)~~
 
-~~ERROR (Message: missing FROM-clause entry for table "i")~~
+~~ERROR (Message: column i.noitem does not exist)~~
+
+~~ERROR (Code: 266)~~
+
+~~ERROR (Message: Transaction count after execution indicates a mismatch number of BEGIN and COMMIT statements. Previous count 2 current count 3)~~
+
+
+EXECUTE myproc2
+GO
+~~ERROR (Code: 207)~~
+
+~~ERROR (Message: column i.noitem does not exist)~~
+
+~~ERROR (Code: 266)~~
+
+~~ERROR (Message: Transaction count after execution indicates a mismatch number of BEGIN and COMMIT statements. Previous count 3 current count 4)~~
 
 
 DROP TABLE mytab

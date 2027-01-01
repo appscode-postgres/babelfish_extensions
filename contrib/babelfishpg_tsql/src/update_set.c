@@ -264,7 +264,7 @@ is_raw_assignment(ResTarget *res)
 }
 
 /* take the assignments out of a list of ResTargets that is not analyzed yet */
-List *
+static List *
 bbf_take_assignments(List **targets)
 {
 	List	   *assignments = NIL;

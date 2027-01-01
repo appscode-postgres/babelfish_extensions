@@ -3049,7 +3049,7 @@ tsql_InsertStmt:
 								(errcode(ERRCODE_SYNTAX_ERROR),
 								 errmsg("The OUTPUT clause cannot be used in an INSERT...EXEC statement."),
 								 parser_errposition(@14)));
-					$$ = tsql_insert_output_into_cte_transformation($1, $3, $5, $8, ((ReturningClause *) $10)->exprs, $12, $13, $14, 5, yyscanner);
+					$$ = tsql_insert_output_into_cte_transformation($1, $3, $5, $8, ((ReturningClause *) $10)->exprs, $12, $13, $14, yyscanner);
 				}
 			| opt_with_clause INSERT opt_top_clause tsql_opt_INTO insert_target tsql_opt_table_hint_expr tsql_output_clause 
 			INTO insert_target tsql_output_into_target_columns tsql_output_insert_rest
@@ -3059,7 +3059,7 @@ tsql_InsertStmt:
 								(errcode(ERRCODE_SYNTAX_ERROR),
 								 errmsg("The OUTPUT clause cannot be used in an INSERT...EXEC statement."),
 								 parser_errposition(@10)));
-					$$ = tsql_insert_output_into_cte_transformation($1, $3, $5, NULL, ((ReturningClause *) $7)->exprs, $9, $10, $11, 5, yyscanner);
+					$$ = tsql_insert_output_into_cte_transformation($1, $3, $5, NULL, ((ReturningClause *) $7)->exprs, $9, $10, $11, yyscanner);
 				}
 			| opt_with_clause INSERT opt_top_clause tsql_opt_INTO insert_target tsql_opt_table_hint_expr tsql_output_clause 
 			INTO insert_target tsql_output_into_target_columns DEFAULT VALUES
@@ -3072,7 +3072,7 @@ tsql_InsertStmt:
 					i->cols = NIL;
 					i->selectStmt = NULL;
 					i->execStmt = NULL;
-					$$ = tsql_insert_output_into_cte_transformation($1, $3, $5, NULL, ((ReturningClause *) $7)->exprs, $9, $10, i, 5, yyscanner);
+					$$ = tsql_insert_output_into_cte_transformation($1, $3, $5, NULL, ((ReturningClause *) $7)->exprs, $9, $10, i, yyscanner);
 				}
 			/* Without OUTPUT target column list */
 			| opt_with_clause INSERT opt_top_clause tsql_opt_INTO insert_target tsql_opt_table_hint_expr '(' insert_column_list ')'
@@ -3083,7 +3083,7 @@ tsql_InsertStmt:
 								(errcode(ERRCODE_SYNTAX_ERROR),
 								 errmsg("The OUTPUT clause cannot be used in an INSERT...EXEC statement."),
 								 parser_errposition(@13)));
-					$$ = tsql_insert_output_into_cte_transformation($1, $3, $5, $8, ((ReturningClause *) $10)->exprs, $12, NIL, $13, 5, yyscanner);
+					$$ = tsql_insert_output_into_cte_transformation($1, $3, $5, $8, ((ReturningClause *) $10)->exprs, $12, NIL, $13, yyscanner);
 				}
 			| opt_with_clause INSERT opt_top_clause tsql_opt_INTO insert_target tsql_opt_table_hint_expr tsql_output_clause 
 			INTO insert_target tsql_output_insert_rest_no_paren
@@ -3093,7 +3093,7 @@ tsql_InsertStmt:
 								(errcode(ERRCODE_SYNTAX_ERROR),
 								 errmsg("The OUTPUT clause cannot be used in an INSERT...EXEC statement."),
 								 parser_errposition(@9)));
-					$$ = tsql_insert_output_into_cte_transformation($1, $3, $5, NULL, ((ReturningClause *) $7)->exprs, $9, NIL, $10, 5, yyscanner);
+					$$ = tsql_insert_output_into_cte_transformation($1, $3, $5, NULL, ((ReturningClause *) $7)->exprs, $9, NIL, $10, yyscanner);
 				}
 			/*
 			| opt_with_clause INSERT opt_top_clause tsql_opt_INTO insert_target tsql_opt_table_hint_expr tsql_output_clause 
@@ -3107,7 +3107,7 @@ tsql_InsertStmt:
 					i->cols = NIL;
 					i->selectStmt = NULL;
 					i->execStmt = NULL;
-					$$ = tsql_insert_output_into_cte_transformation($1, $3, $5, NULL, $7, $9, NIL, i, 5, yyscanner);
+					$$ = tsql_insert_output_into_cte_transformation($1, $3, $5, NULL, $7, $9, NIL, i, yyscanner);
 				}
 			*/
 		;

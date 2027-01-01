@@ -460,7 +460,7 @@ BEGIN
 
     UPDATE mytab
     SET a = 'x'
-    OUTPUT i.Item INTO @tv
+    OUTPUT i.NoItem INTO @tv
     FROM
     (SELECT 'b' AS Item) AS i
 
