@@ -7638,6 +7638,24 @@ merge_insert_at(size_t pos, const std::string &text, ParserRuleContext *ctx)
 }
 
 /*
+ * Like merge_insert_at, but where another rewrite already starts at pos the
+ * text goes in front of what that rewrite puts there.
+ */
+static void
+merge_prepend_at(size_t pos, const std::string &text)
+{
+	auto		it = rewritten_query_fragment.find(pos);
+
+	if (it == rewritten_query_fragment.end())
+		rewritten_query_fragment.emplace(std::make_pair(pos, std::make_pair(std::string(""), text)));
+	else if (!it->second.second.empty() && it->second.second[0] == ',')
+		/* a comma that another rewrite puts between two items goes first */
+		it->second.second = "," + text + it->second.second.substr(1);
+	else
+		it->second.second = text + it->second.second;
+}
+
+/*
  * MERGE into a common table expression:  WITH t AS (SELECT ..) MERGE t USING ..
  *
  * PostgreSQL cannot merge into a CTE, and moving the CTE's filter into the ON
@@ -9322,7 +9340,7 @@ post_process_alter_table(TSqlParser::Alter_tableContext *ctx, PLtsql_stmt_execsq
 			for (auto cdtctx : ctx->column_def_table_constraints()->column_def_table_constraint())
 			{
 				if (!first && (cdtctx->column_definition() || cdtctx->table_constraint()))
-					merge_insert_at(cdtctx->getStart()->getStartIndex(), "ADD ", ctx);
+					merge_prepend_at(cdtctx->getStart()->getStartIndex(), "ADD ");
 				first = false;
 			}
 		}
