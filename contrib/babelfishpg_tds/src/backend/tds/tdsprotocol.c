@@ -505,7 +505,6 @@ ProcessTDSRequest(TDSRequest request)
 		int			token_type;
 		int			command_type = TDS_CMD_UNKNOWN;
 		bool		attention;
-		bool		is_attention = false;
 		ErrorData  *edata;
 
 		attention = TdsAttentionDisarm();
@@ -517,8 +516,10 @@ ProcessTDSRequest(TDSRequest request)
 		 * A statement cancelled because the client sent an attention is not
 		 * an error as far as the client is concerned: it asked for it, so no
 		 * error token is sent. The response to the aborted request still
-		 * ends with its own final DONE, as for a request that ran to the end,
-		 * and the acknowledgement is a separate DONE(ATTN) message sent when
+		 * ends with its own final DONE, flagged DONE_ERROR as SQL Server does:
+		 * a client that reads it before it has registered its own attention
+		 * would otherwise take the aborted request for a completed one. The
+		 * acknowledgement is a separate DONE(ATTN) message sent when
 		 * the attention packet, still unread, is processed as the next
 		 * request. Drivers rely on that order (the JDBC driver reads one more
 		 * message after the response of a request it interrupted). Anything
@@ -530,7 +531,6 @@ ProcessTDSRequest(TDSRequest request)
 		{
 			FreeErrorData(edata);
 			FlushErrorState();
-			is_attention = true;
 		}
 		else
 		{
@@ -544,7 +544,7 @@ ProcessTDSRequest(TDSRequest request)
 		else
 			token_type = TDS_TOKEN_DONE;
 
-		TdsSendDone(token_type, is_attention ? 0 : TDS_DONE_ERROR, command_type, 0);
+		TdsSendDone(token_type, TDS_DONE_ERROR, command_type, 0);
 	}
 	PG_END_TRY();
 }
