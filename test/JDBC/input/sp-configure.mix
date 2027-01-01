@@ -1,0 +1,176 @@
+-- tsql
+CREATE LOGIN sp_configure_user WITH PASSWORD = '12345678'
+GO
+
+EXEC sp_configure
+GO
+sp_configure 'show advanced options'
+GO
+EXEC master.dbo.sp_configure @configname = 'clr enabled'
+GO
+-- any unique part of a name
+EXEC sp_configure 'show adv'
+GO
+-- advanced options are hidden until 'show advanced options' is installed
+EXEC sp_configure 'max degree of parallelism'
+GO
+EXEC sp_configure 'show advanced options', 1
+GO
+sp_configure 'show advanced options'
+GO
+EXEC sp_configure 'max degree of parallelism'
+GO
+RECONFIGURE
+GO
+sp_configure 'show advanced options'
+GO
+-- 'user connections' depends on max_connections, so leave it out
+CREATE TABLE #sp_configure_all (name nvarchar(35), minimum int, maximum int, config_value int, run_value int)
+INSERT INTO #sp_configure_all EXEC sp_configure
+SELECT * FROM #sp_configure_all WHERE name <> 'user connections' ORDER BY name
+DROP TABLE #sp_configure_all
+GO
+EXEC sp_configure 'clr'
+GO
+EXEC sp_configure 'nosuch option'
+GO
+
+-- tuning options are recorded
+EXEC sp_configure 'max degree', 4
+GO
+sp_configure 'max degree'
+GO
+RECONFIGURE WITH OVERRIDE
+GO
+sp_configure 'max degree'
+GO
+EXEC sp_configure 'cost threshold for parallelism', 50; EXEC sp_configure 'max server memory (MB)', 4096; EXEC sp_configure 'min server memory', 1024
+EXEC sp_configure 'optimize for ad hoc workloads', 1; EXEC sp_configure 'backup compression default', 1; EXEC sp_configure 'fill factor (%)', 90
+EXEC sp_configure 'remote access', 0
+RECONFIGURE
+GO
+SELECT name, value, value_in_use FROM sys.configurations WHERE configuration_id IN (109, 117, 518, 1538, 1539, 1543, 1544, 1579, 1581) ORDER BY configuration_id
+GO
+SELECT config, value FROM sys.syscurconfigs WHERE config = 1539
+GO
+SELECT config, value FROM sys.sysconfigures WHERE config = 1539
+GO
+
+-- values out of range
+EXEC sp_configure 'max degree of parallelism', 32768
+GO
+EXEC sp_configure 'clr enabled', 2
+GO
+EXEC sp_configure 'max server memory (MB)', 1
+GO
+
+-- strict mode: nothing is turned on that does not exist
+EXEC sp_configure 'clr enabled', 1
+GO
+EXEC sp_configure 'clr strict security', 0
+GO
+EXEC sp_configure 'xp_cmdshell', 1
+GO
+EXEC sp_configure 'Ole Automation Procedures', 1
+GO
+EXEC sp_configure 'Ad Hoc Distributed Queries', 1
+GO
+EXEC sp_configure 'Agent XPs', 1
+GO
+EXEC sp_configure 'Database Mail XPs', 1
+GO
+EXEC sp_configure 'remote admin connections', 1
+GO
+EXEC sp_configure 'contained database authentication', 1
+GO
+EXEC sp_configure 'user connections', 99
+GO
+EXEC sp_configure 'nested triggers', 0
+GO
+-- turning a missing feature off is true
+EXEC sp_configure 'clr enabled', 0
+GO
+EXEC sp_configure 'nested triggers', 1
+GO
+
+SELECT set_config('babelfishpg_tsql.escape_hatch_sp_configure', 'ignore', false)
+GO
+EXEC sp_configure 'clr enabled', 1
+GO
+EXEC sp_configure 'xp_cmdshell', 1
+GO
+EXEC sp_configure 'user connections', 99
+GO
+EXEC sp_configure 'nested triggers', 0
+GO
+RECONFIGURE
+GO
+EXEC sp_configure 'clr enabled'
+GO
+EXEC sp_configure 'xp_cmdshell'
+GO
+-- run_value of 'user connections' is PostgreSQL's max_connections
+SELECT CASE WHEN CAST(value AS INT) = 99 THEN 1 ELSE 0 END AS config_value_ok,
+	CASE WHEN CAST(value_in_use AS INT) <> 99 THEN 1 ELSE 0 END AS run_value_unchanged
+FROM sys.configurations WHERE configuration_id = 103
+GO
+-- the features themselves still do not exist
+CREATE ASSEMBLY sp_configure_asm FROM 'x'
+GO
+EXEC xp_cmdshell 'dir'
+GO
+
+-- INSERT ... EXEC
+CREATE TABLE #sp_configure_result (name nvarchar(35), minimum int, maximum int, config_value int, run_value int)
+INSERT INTO #sp_configure_result EXEC sp_configure
+SELECT COUNT(*) FROM #sp_configure_result
+DROP TABLE #sp_configure_result
+GO
+
+BEGIN TRAN
+EXEC sp_configure 'clr enabled', 0
+GO
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
+BEGIN TRAN
+RECONFIGURE
+GO
+IF @@TRANCOUNT > 0 ROLLBACK
+GO
+
+-- anyone may look, only sysadmin may change
+-- tsql user=sp_configure_user password=12345678
+EXEC sp_configure 'show advanced options'
+GO
+EXEC sp_configure 'show advanced options', 0
+GO
+RECONFIGURE
+GO
+
+-- restore the defaults
+-- tsql
+SELECT set_config('babelfishpg_tsql.escape_hatch_sp_configure', 'ignore', false)
+GO
+EXEC sp_configure 'max degree of parallelism', 0; EXEC sp_configure 'cost threshold for parallelism', 5; EXEC sp_configure 'max server memory (MB)', 2147483647
+EXEC sp_configure 'min server memory (MB)', 0; EXEC sp_configure 'optimize for ad hoc workloads', 0; EXEC sp_configure 'backup compression default', 0
+EXEC sp_configure 'fill factor (%)', 0; EXEC sp_configure 'remote access', 1; EXEC sp_configure 'clr enabled', 0; EXEC sp_configure 'xp_cmdshell', 0
+DECLARE @n int = (SELECT CAST(value_in_use AS int) FROM sys.configurations WHERE configuration_id = 103)
+EXEC sp_configure 'user connections', @n
+EXEC sp_configure 'show advanced options', 0
+RECONFIGURE
+GO
+sp_configure
+GO
+
+-- psql
+SELECT pg_terminate_backend(pid) FROM pg_stat_get_activity(NULL)
+WHERE sys.suser_name(usesysid) = 'sp_configure_user' AND backend_type = 'client backend' AND usesysid IS NOT NULL
+GO
+UPDATE sys.babelfish_configurations SET value = NULL WHERE configuration_id = 103
+GO
+SELECT pg_sleep(1)
+GO
+
+-- tsql
+DROP LOGIN sp_configure_user
+GO

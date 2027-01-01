@@ -947,6 +947,113 @@ GRANT SELECT ON sys.databases TO PUBLIC;
 CREATE OR REPLACE FUNCTION sys.databasepropertyex (TEXT, TEXT)
     RETURNS sys.SQL_VARIANT AS 'babelfishpg_tsql', 'databasepropertyex' LANGUAGE C STABLE STRICT PARALLEL SAFE;
 
+-- sp_configure and RECONFIGURE
+INSERT INTO sys.babelfish_configurations
+SELECT * FROM (VALUES
+            (518, CAST('show advanced options' AS sys.nvarchar(35)), CAST(0 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST(1 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST('show advanced options' AS sys.nvarchar(255)), sys.bitin('1'), sys.bitin('0'), CAST('show advanced options' AS sys.nvarchar(255)), CAST('show advanced options' AS sys.nvarchar(255))),
+            (1562, CAST('clr enabled' AS sys.nvarchar(35)), CAST(0 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST(1 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST('clr enabled' AS sys.nvarchar(255)), sys.bitin('1'), sys.bitin('0'), CAST('clr enabled' AS sys.nvarchar(255)), CAST('clr enabled' AS sys.nvarchar(255))),
+            (1587, CAST('clr strict security' AS sys.nvarchar(35)), CAST(1 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST(1 AS sys.sql_variant), CAST(1 AS sys.sql_variant), CAST('clr strict security' AS sys.nvarchar(255)), sys.bitin('1'), sys.bitin('1'), CAST('clr strict security' AS sys.nvarchar(255)), CAST('clr strict security' AS sys.nvarchar(255))),
+            (1539, CAST('max degree of parallelism' AS sys.nvarchar(35)), CAST(0 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST(32767 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST('max degree of parallelism' AS sys.nvarchar(255)), sys.bitin('1'), sys.bitin('1'), CAST('max degree of parallelism' AS sys.nvarchar(255)), CAST('max degree of parallelism' AS sys.nvarchar(255))),
+            (1538, CAST('cost threshold for parallelism' AS sys.nvarchar(35)), CAST(5 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST(32767 AS sys.sql_variant), CAST(5 AS sys.sql_variant), CAST('cost threshold for parallelism' AS sys.nvarchar(255)), sys.bitin('1'), sys.bitin('1'), CAST('cost threshold for parallelism' AS sys.nvarchar(255)), CAST('cost threshold for parallelism' AS sys.nvarchar(255))),
+            (1544, CAST('max server memory (MB)' AS sys.nvarchar(35)), CAST(2147483647 AS sys.sql_variant), CAST(128 AS sys.sql_variant), CAST(2147483647 AS sys.sql_variant), CAST(2147483647 AS sys.sql_variant), CAST('max server memory (MB)' AS sys.nvarchar(255)), sys.bitin('1'), sys.bitin('1'), CAST('max server memory (MB)' AS sys.nvarchar(255)), CAST('max server memory (MB)' AS sys.nvarchar(255))),
+            (1543, CAST('min server memory (MB)' AS sys.nvarchar(35)), CAST(0 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST(2147483647 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST('min server memory (MB)' AS sys.nvarchar(255)), sys.bitin('1'), sys.bitin('1'), CAST('min server memory (MB)' AS sys.nvarchar(255)), CAST('min server memory (MB)' AS sys.nvarchar(255))),
+            (1581, CAST('optimize for ad hoc workloads' AS sys.nvarchar(35)), CAST(0 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST(1 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST('optimize for ad hoc workloads' AS sys.nvarchar(255)), sys.bitin('1'), sys.bitin('1'), CAST('optimize for ad hoc workloads' AS sys.nvarchar(255)), CAST('optimize for ad hoc workloads' AS sys.nvarchar(255))),
+            (117, CAST('remote access' AS sys.nvarchar(35)), CAST(1 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST(1 AS sys.sql_variant), CAST(1 AS sys.sql_variant), CAST('remote access' AS sys.nvarchar(255)), sys.bitin('0'), sys.bitin('0'), CAST('remote access' AS sys.nvarchar(255)), CAST('remote access' AS sys.nvarchar(255))),
+            (1576, CAST('remote admin connections' AS sys.nvarchar(35)), CAST(0 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST(1 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST('remote admin connections' AS sys.nvarchar(255)), sys.bitin('1'), sys.bitin('0'), CAST('remote admin connections' AS sys.nvarchar(255)), CAST('remote admin connections' AS sys.nvarchar(255))),
+            (16384, CAST('Agent XPs' AS sys.nvarchar(35)), CAST(0 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST(1 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST('Agent XPs' AS sys.nvarchar(255)), sys.bitin('1'), sys.bitin('1'), CAST('Agent XPs' AS sys.nvarchar(255)), CAST('Agent XPs' AS sys.nvarchar(255))),
+            (16388, CAST('Ole Automation Procedures' AS sys.nvarchar(35)), CAST(0 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST(1 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST('Ole Automation Procedures' AS sys.nvarchar(255)), sys.bitin('1'), sys.bitin('1'), CAST('Ole Automation Procedures' AS sys.nvarchar(255)), CAST('Ole Automation Procedures' AS sys.nvarchar(255))),
+            (16390, CAST('xp_cmdshell' AS sys.nvarchar(35)), CAST(0 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST(1 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST('xp_cmdshell' AS sys.nvarchar(255)), sys.bitin('1'), sys.bitin('1'), CAST('xp_cmdshell' AS sys.nvarchar(255)), CAST('xp_cmdshell' AS sys.nvarchar(255))),
+            (16391, CAST('Ad Hoc Distributed Queries' AS sys.nvarchar(35)), CAST(0 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST(1 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST('Ad Hoc Distributed Queries' AS sys.nvarchar(255)), sys.bitin('1'), sys.bitin('1'), CAST('Ad Hoc Distributed Queries' AS sys.nvarchar(255)), CAST('Ad Hoc Distributed Queries' AS sys.nvarchar(255))),
+            (16386, CAST('Database Mail XPs' AS sys.nvarchar(35)), CAST(0 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST(1 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST('Database Mail XPs' AS sys.nvarchar(255)), sys.bitin('1'), sys.bitin('1'), CAST('Database Mail XPs' AS sys.nvarchar(255)), CAST('Database Mail XPs' AS sys.nvarchar(255))),
+            (1579, CAST('backup compression default' AS sys.nvarchar(35)), CAST(0 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST(1 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST('backup compression default' AS sys.nvarchar(255)), sys.bitin('1'), sys.bitin('0'), CAST('backup compression default' AS sys.nvarchar(255)), CAST('backup compression default' AS sys.nvarchar(255))),
+            (109, CAST('fill factor (%)' AS sys.nvarchar(35)), CAST(0 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST(100 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST('fill factor (%)' AS sys.nvarchar(255)), sys.bitin('0'), sys.bitin('1'), CAST('fill factor (%)' AS sys.nvarchar(255)), CAST('fill factor (%)' AS sys.nvarchar(255))),
+            (16393, CAST('contained database authentication' AS sys.nvarchar(35)), CAST(0 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST(1 AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST('contained database authentication' AS sys.nvarchar(255)), sys.bitin('1'), sys.bitin('0'), CAST('contained database authentication' AS sys.nvarchar(255)), CAST('contained database authentication' AS sys.nvarchar(255))),
+            (103, CAST('user connections' AS sys.nvarchar(35)), CAST(NULL::INT AS sys.sql_variant), CAST(0 AS sys.sql_variant), CAST(32767 AS sys.sql_variant), CAST(NULL::INT AS sys.sql_variant), CAST('user connections' AS sys.nvarchar(255)), sys.bitin('0'), sys.bitin('1'), CAST('user connections' AS sys.nvarchar(255)), CAST('user connections' AS sys.nvarchar(255)))
+    ) AS n(id, name, value, minimum, maximum, value_in_use, description, is_dynamic, is_advanced, c1, c2)
+WHERE NOT EXISTS (SELECT 1 FROM sys.babelfish_configurations c WHERE c.configuration_id = n.id);
+
+CREATE OR REPLACE VIEW sys.configurations
+AS
+SELECT  configuration_id, 
+        name,
+        value,
+        minimum,
+        maximum,
+        value_in_use,
+        description,
+        is_dynamic, 
+        is_advanced 
+FROM sys.babelfish_configurations
+WHERE configuration_id <> 103
+UNION ALL
+SELECT 
+CAST(103 as INT) AS configuration_id,
+CAST('user connections' AS SYS.NVARCHAR(35)) AS name,
+COALESCE((SELECT c.value FROM sys.babelfish_configurations c WHERE c.configuration_id = 103),
+         CAST(CAST(s.setting AS INT) AS sys.sql_variant)) AS value,
+CAST(CAST(0 AS INT) AS sys.sql_variant) AS minimum,
+CAST(CAST(32767 AS INT) AS sys.sql_variant) AS maximum,
+CAST(CAST(s.setting AS INT) AS sys.sql_variant) AS value_in_use,
+CAST(s.short_desc AS sys.nvarchar(255)) AS description,
+CAST(CAST(0 AS sys.BIT) AS sys.BIT) AS is_dynamic,
+CAST(CAST(1 AS sys.BIT) AS sys.BIT) AS is_advanced
+FROM pg_catalog.pg_settings s where name = 'max_connections'
+UNION ALL
+SELECT 
+CAST(505 as INT) AS configuration_id,
+CAST('network packet size (B)' AS SYS.NVARCHAR(35)) AS name,
+CAST(CAST(s.setting AS INT) AS sys.sql_variant) AS value,
+CAST(CAST(s.min_val AS INT) AS sys.sql_variant) AS minimum,
+CAST(CAST(s.max_val AS INT) AS sys.sql_variant) AS maximum,
+CAST(CAST(s.setting AS INT) AS sys.sql_variant) AS value_in_use,
+CAST(s.short_desc AS sys.nvarchar(255)) AS description,
+CAST(CAST(1 AS sys.BIT) AS sys.BIT) AS is_dynamic,
+CAST(CAST(1 AS sys.BIT) AS sys.BIT) AS is_advanced
+FROM pg_catalog.pg_settings s where name = 'babelfishpg_tds.tds_default_packet_size'
+ORDER BY configuration_id;
+GRANT SELECT ON sys.configurations TO PUBLIC;
+
+CREATE OR REPLACE FUNCTION sys.babelfish_sp_configure_name(IN "@configname" sys.nvarchar)
+RETURNS sys.nvarchar
+AS 'babelfishpg_tsql', 'babelfish_sp_configure_name' LANGUAGE C STABLE;
+
+CREATE OR REPLACE FUNCTION sys.babelfish_sp_configure_set(IN "@configname" sys.nvarchar, IN "@configvalue" INT)
+RETURNS INT
+AS 'babelfishpg_tsql', 'babelfish_sp_configure_set' LANGUAGE C VOLATILE;
+
+CREATE OR REPLACE PROCEDURE sys.sp_configure(IN "@configname" sys.nvarchar(35) DEFAULT NULL,
+                                             IN "@configvalue" INT DEFAULT NULL)
+LANGUAGE 'pltsql'
+AS $$
+BEGIN
+  DECLARE @name sys.nvarchar(35);
+  DECLARE @rc INT;
+
+  IF @configvalue IS NOT NULL
+  BEGIN
+    SELECT @rc = sys.babelfish_sp_configure_set(@configname, @configvalue);
+    RETURN @rc;
+  END
+
+  SELECT @name = sys.babelfish_sp_configure_name(@configname);
+
+  SELECT name,
+         CAST(minimum AS INT) AS minimum,
+         CAST(maximum AS INT) AS maximum,
+         CAST(value AS INT) AS config_value,
+         CAST(value_in_use AS INT) AS run_value
+  FROM sys.configurations
+  WHERE name = @name
+     OR (@name IS NULL AND (CAST(is_advanced AS INT) = 0
+                            OR EXISTS (SELECT 1 FROM sys.configurations
+                                       WHERE configuration_id = 518 AND CAST(value_in_use AS INT) = 1)))
+  ORDER BY name;
+
+  RETURN 0;
+END;
+$$;
+GRANT EXECUTE ON PROCEDURE sys.sp_configure(IN sys.nvarchar, IN INT) TO PUBLIC;
+
 -- Drops the temporary procedure used by the upgrade script.
 -- Please have this be one of the last statements executed in this upgrade script.
 DROP PROCEDURE sys.babelfish_drop_deprecated_object(varchar, varchar, varchar, varchar);

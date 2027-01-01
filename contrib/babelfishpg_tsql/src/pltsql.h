@@ -208,7 +208,8 @@ typedef enum PLtsql_stmt_type
 	PLTSQL_STMT_FULLTEXTINDEX,
 	PLTSQL_STMT_GRANTSCHEMA,
 	PLTSQL_STMT_PARTITION_FUNCTION,
-	PLTSQL_STMT_PARTITION_SCHEME
+	PLTSQL_STMT_PARTITION_SCHEME,
+	PLTSQL_STMT_RECONFIGURE
 } PLtsql_stmt_type;
 
 /*
@@ -1075,6 +1076,15 @@ typedef struct PLtsql_stmt_alter_db
 	char	   *collation;		/* COLLATE */
 	List	   *options;		/* SET: list of DefElem with Integer arg */
 } PLtsql_stmt_alter_db;
+
+/*
+ *	RECONFIGURE statement
+ */
+typedef struct PLtsql_stmt_reconfigure
+{
+	PLtsql_stmt_type cmd_type;
+	int			lineno;
+} PLtsql_stmt_reconfigure;
 
 /*
  *	Fulltext Index stmt

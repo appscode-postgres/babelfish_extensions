@@ -2447,13 +2447,15 @@ SELECT  configuration_id,
         is_dynamic, 
         is_advanced 
 FROM sys.babelfish_configurations
+WHERE configuration_id <> 103
 UNION ALL
 SELECT 
 CAST(103 as INT) AS configuration_id,
 CAST('user connections' AS SYS.NVARCHAR(35)) AS name,
-CAST(CAST(s.setting AS INT) AS sys.sql_variant) AS value,
-CAST(CAST(s.min_val AS INT) AS sys.sql_variant) AS minimum,
-CAST(CAST(s.max_val AS INT) AS sys.sql_variant) AS maximum,
+COALESCE((SELECT c.value FROM sys.babelfish_configurations c WHERE c.configuration_id = 103),
+         CAST(CAST(s.setting AS INT) AS sys.sql_variant)) AS value,
+CAST(CAST(0 AS INT) AS sys.sql_variant) AS minimum,
+CAST(CAST(32767 AS INT) AS sys.sql_variant) AS maximum,
 CAST(CAST(s.setting AS INT) AS sys.sql_variant) AS value_in_use,
 CAST(s.short_desc AS sys.nvarchar(255)) AS description,
 CAST(CAST(0 AS sys.BIT) AS sys.BIT) AS is_dynamic,

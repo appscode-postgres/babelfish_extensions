@@ -8,6 +8,7 @@
 #include "pltsql-2.h"
 #include "pl_explain.h"
 #include "iterative_exec.h"
+#include "sp_configure.h"
 #include "dynastack.h"
 #include "table_variable_mvcc.h"
 
@@ -896,6 +897,10 @@ dispatch_stmt(PLtsql_execstate *estate, PLtsql_stmt *stmt)
 						 errmsg("Showing Estimated Execution Plan for ALTER DATABASE statement is not yet supported")));
 			}
 			exec_stmt_alter_db(estate, (PLtsql_stmt_alter_db *) stmt);
+			break;
+		case PLTSQL_STMT_RECONFIGURE:
+			if (!pltsql_explain_only)
+				bbf_reconfigure();
 			break;
 		default:
 			ereport(ERROR,

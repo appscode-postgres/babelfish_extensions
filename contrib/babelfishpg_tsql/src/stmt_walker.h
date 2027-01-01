@@ -89,6 +89,7 @@ typedef bool (*Stmt_set_explain_mode) ACTION_SIGNITURE(set_explain_mode);
 typedef bool (*Stmt_grantdb_act) ACTION_SIGNITURE(grantdb);
 typedef bool (*Stmt_change_dbowner_act) ACTION_SIGNITURE(change_dbowner);
 typedef bool (*Stmt_alter_db_act) ACTION_SIGNITURE(alter_db);
+typedef bool (*Stmt_reconfigure_act) ACTION_SIGNITURE(reconfigure);
 typedef bool (*Stmt_dbcc_act) ACTION_SIGNITURE(dbcc);
 typedef bool (*Stmt_fulltextindex_act) ACTION_SIGNITURE(fulltextindex);
 typedef bool (*Stmt_grantschema_act) ACTION_SIGNITURE(grantschema);
@@ -146,6 +147,7 @@ typedef struct Walker_context
 	Stmt_grantdb_act grantdb_act;
 	Stmt_change_dbowner_act change_dbowner_act;
 	Stmt_alter_db_act alter_db_act;
+	Stmt_reconfigure_act reconfigure_act;
 	Stmt_dbcc_act dbcc_act;
 	Stmt_fulltextindex_act fulltextindex_act;
 	Stmt_grantschema_act grantschema_act;
