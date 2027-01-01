@@ -1266,7 +1266,7 @@ GRANT SELECT ON sys.table_types TO PUBLIC;
 
 create or replace view sys.default_constraints
 AS
-select CAST(('DF_' || tab.name || '_' || d.oid) as sys.sysname) as name
+select CAST(COALESCE(obj_description(d.oid, 'pg_attrdef'), 'DF_' || tab.name || '_' || d.oid) as sys.sysname) as name
   , CAST(d.oid as int) as object_id
   , CAST(null as int) as principal_id
   , CAST(tab.schema_id as int) as schema_id
@@ -1280,7 +1280,7 @@ select CAST(('DF_' || tab.name || '_' || d.oid) as sys.sysname) as name
   , CAST(0 as sys.bit) as is_schema_published
   , CAST(d.adnum as int) as parent_column_id
   , CAST(tsql_get_expr(d.adbin, d.adrelid) as sys.nvarchar) as definition
-  , CAST(1 as sys.bit) as is_system_named
+  , CAST(CASE WHEN obj_description(d.oid, 'pg_attrdef') IS NULL THEN 1 ELSE 0 END as sys.bit) as is_system_named
 from pg_catalog.pg_attrdef as d
 inner join pg_attribute a on a.attrelid = d.adrelid and d.adnum = a.attnum
 inner join sys.tables tab on d.adrelid = tab.object_id

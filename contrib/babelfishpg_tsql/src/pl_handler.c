@@ -22,6 +22,11 @@
 #include "access/table.h"
 #include "catalog/heap.h"
 #include "catalog/indexing.h"
+#include "catalog/pg_attrdef.h"
+#include "catalog/pg_constraint.h"
+#include "commands/comment.h"
+#include "utils/fmgroids.h"
+#include "access/genam.h"
 #include "catalog/namespace.h"
 #include "catalog/pg_authid.h"
 #include "catalog/pg_collation.h"
@@ -3444,6 +3449,315 @@ bbf_break_views_for_drop_column(Node *parsetree)
 	}
 }
 
+/*
+ * A default of a column has no name of its own in PostgreSQL. sys.default_constraints
+ * makes one up (DF_<table>_<oid of the default>), and applications read it
+ * from there and drop the constraint by that name. ALTER TABLE ... DROP
+ * CONSTRAINT with such a name drops the default of the column.
+ */
+static bool
+bbf_is_default_constraint_drop(Oid relid, AlterTableCmd *cmd, bool apply)
+{
+	const char *name = cmd->name;
+	const char *relname = get_rel_name(relid);
+	size_t		prefix;
+	char	   *end;
+	unsigned long defoid = 0;
+	Relation	adrel;
+	ScanKeyData key;
+	SysScanDesc scan;
+	HeapTuple	tup;
+	bool		found = false;
+	bool		by_name = false;
+
+	if (name == NULL || relname == NULL || OidIsValid(get_relation_constraint_oid(relid, name, true)))
+		return false;
+
+	adrel = table_open(AttrDefaultRelationId, AccessShareLock);
+
+	/* a default that was given a name: the name is its comment */
+	ScanKeyInit(&key, Anum_pg_attrdef_adrelid, BTEqualStrategyNumber, F_OIDEQ, ObjectIdGetDatum(relid));
+	scan = systable_beginscan(adrel, AttrDefaultIndexId, true, NULL, 1, &key);
+	while (HeapTupleIsValid(tup = systable_getnext(scan)))
+	{
+		Form_pg_attrdef def = (Form_pg_attrdef) GETSTRUCT(tup);
+		char	   *cname = GetComment(def->oid, AttrDefaultRelationId, 0);
+
+		if (cname != NULL && pg_strcasecmp(cname, name) == 0)
+		{
+			defoid = def->oid;
+			by_name = true;
+			break;
+		}
+	}
+	systable_endscan(scan);
+
+	/* otherwise the name sys.default_constraints makes up: DF_<table>_<oid> */
+	if (!by_name)
+	{
+		prefix = 3 + strlen(relname) + 1;
+		if (strlen(name) <= prefix || pg_strncasecmp(name, "DF_", 3) != 0 ||
+			pg_strncasecmp(name + 3, relname, strlen(relname)) != 0 || name[prefix - 1] != '_')
+		{
+			table_close(adrel, AccessShareLock);
+			return false;
+		}
+		defoid = strtoul(name + prefix, &end, 10);
+		if (*end != '\0' || defoid == 0)
+		{
+			table_close(adrel, AccessShareLock);
+			return false;
+		}
+	}
+
+	ScanKeyInit(&key, Anum_pg_attrdef_oid, BTEqualStrategyNumber, F_OIDEQ, ObjectIdGetDatum((Oid) defoid));
+	scan = systable_beginscan(adrel, AttrDefaultOidIndexId, true, NULL, 1, &key);
+	tup = systable_getnext(scan);
+	if (HeapTupleIsValid(tup))
+	{
+		Form_pg_attrdef def = (Form_pg_attrdef) GETSTRUCT(tup);
+
+		if (def->adrelid == relid)
+		{
+			found = true;
+			if (apply)
+			{
+				cmd->subtype = AT_ColumnDefault;
+				cmd->name = get_attname(relid, def->adnum, false);
+				cmd->def = NULL;
+				cmd->missing_ok = false;
+			}
+		}
+	}
+	systable_endscan(scan);
+	table_close(adrel, AccessShareLock);
+	return found;
+}
+
+static PlannedStmt *
+bbf_map_default_constraint_drops(PlannedStmt *pstmt, bool *readOnlyTree)
+{
+	AlterTableStmt *atstmt = (AlterTableStmt *) pstmt->utilityStmt;
+	ListCell   *lc;
+	bool		needed = false;
+	Oid			relid = InvalidOid;
+
+	if (sql_dialect != SQL_DIALECT_TSQL || !IS_TDS_CLIENT() || atstmt->objtype != OBJECT_TABLE)
+		return pstmt;
+
+	foreach(lc, atstmt->cmds)
+	{
+		AlterTableCmd *cmd = (AlterTableCmd *) lfirst(lc);
+
+		if (cmd->subtype != AT_DropConstraint)
+			continue;
+		if (!OidIsValid(relid))
+			relid = RangeVarGetRelid(atstmt->relation, AccessExclusiveLock, true);
+		if (!OidIsValid(relid))
+			return pstmt;
+		/* DROP name without a keyword: see post_process_alter_table */
+		if (cmd->behavior == DROP_CASCADE)
+			needed = true;
+		if (bbf_is_default_constraint_drop(relid, cmd, false))
+			needed = true;
+	}
+	if (!needed)
+		return pstmt;
+
+	/* the statement may be a cached one: change a copy */
+	if (*readOnlyTree)
+	{
+		pstmt = copyObject(pstmt);
+		*readOnlyTree = false;
+	}
+	atstmt = (AlterTableStmt *) pstmt->utilityStmt;
+	foreach(lc, atstmt->cmds)
+	{
+		AlterTableCmd *cmd = (AlterTableCmd *) lfirst(lc);
+
+		if (cmd->subtype != AT_DropConstraint)
+			continue;
+
+		if (cmd->behavior == DROP_CASCADE)
+		{
+			/*
+			 * DROP name: a constraint of the table, a default by its name, or
+			 * else a column.
+			 */
+			cmd->behavior = DROP_RESTRICT;
+			if (bbf_is_default_constraint_drop(relid, cmd, true))
+				continue;
+			if (!OidIsValid(get_relation_constraint_oid(relid, cmd->name, true)) &&
+				get_attnum(relid, cmd->name) != InvalidAttrNumber)
+				cmd->subtype = AT_DropColumn;
+			continue;
+		}
+		(void) bbf_is_default_constraint_drop(relid, cmd, true);
+	}
+	return pstmt;
+}
+
+/*
+ * A default has no name in PostgreSQL, but a T-SQL script gives it one
+ * (CONSTRAINT D_User_Flag DEFAULT 1) and drops it by that name later. The
+ * name is kept as the comment of the pg_attrdef row: a comment goes away with
+ * its object, follows no rename, and needs no catalog of its own.
+ */
+typedef struct BbfDefaultName
+{
+	char	   *column;
+	char	   *name;
+} BbfDefaultName;
+
+static List *
+bbf_collect_default_names(Node *stmt)
+{
+	List	   *result = NIL;
+	ListCell   *lc;
+
+	if (sql_dialect != SQL_DIALECT_TSQL || !IS_TDS_CLIENT())
+		return NIL;
+
+	if (IsA(stmt, CreateStmt))
+	{
+		foreach(lc, ((CreateStmt *) stmt)->tableElts)
+		{
+			ColumnDef  *col = (ColumnDef *) lfirst(lc);
+			ListCell   *lc2;
+
+			if (!IsA(col, ColumnDef))
+				continue;
+			foreach(lc2, col->constraints)
+			{
+				Constraint *con = (Constraint *) lfirst(lc2);
+
+				if (IsA(con, Constraint) && con->contype == CONSTR_DEFAULT && con->conname != NULL)
+				{
+					BbfDefaultName *d = palloc(sizeof(BbfDefaultName));
+
+					d->column = pstrdup(col->colname);
+					d->name = pstrdup(con->conname);
+					result = lappend(result, d);
+				}
+			}
+		}
+	}
+	else if (IsA(stmt, AlterTableStmt))
+	{
+		foreach(lc, ((AlterTableStmt *) stmt)->cmds)
+		{
+			AlterTableCmd *cmd = (AlterTableCmd *) lfirst(lc);
+
+			if (cmd->subtype == AT_AddColumn && cmd->def != NULL && IsA(cmd->def, ColumnDef))
+			{
+				ColumnDef  *col = (ColumnDef *) cmd->def;
+				ListCell   *lc2;
+
+				foreach(lc2, col->constraints)
+				{
+					Constraint *con = (Constraint *) lfirst(lc2);
+
+					if (IsA(con, Constraint) && con->contype == CONSTR_DEFAULT && con->conname != NULL)
+					{
+						BbfDefaultName *d = palloc(sizeof(BbfDefaultName));
+
+						d->column = pstrdup(col->colname);
+						d->name = pstrdup(con->conname);
+						result = lappend(result, d);
+					}
+				}
+			}
+			else if (cmd->subtype == AT_ColumnDefault && cmd->newowner != NULL &&
+					 cmd->newowner->rolename != NULL && cmd->name != NULL)
+			{
+				BbfDefaultName *d = palloc(sizeof(BbfDefaultName));
+
+				d->column = pstrdup(cmd->name);
+				d->name = pstrdup(cmd->newowner->rolename);
+				result = lappend(result, d);
+
+				/*
+				 * The grammar carries the name in newowner, a field that
+				 * AT_ColumnDefault does not read. The tree may be a cached one
+				 * that runs again, so it must stay as it is.
+				 */
+			}
+		}
+	}
+	return result;
+}
+
+/*
+ * The scanner folds an identifier to lower case, SQL Server keeps the case the
+ * script wrote: find "CONSTRAINT <name>" in the text of the statement and give
+ * back the name as it was written there.
+ */
+static char *
+bbf_original_constraint_name(const char *query, const char *folded)
+{
+	const char *p = query;
+	size_t		flen = strlen(folded);
+
+	if (query == NULL)
+		return NULL;
+	for (; *p; p++)
+	{
+		const char *q = p + 10;
+		bool		before_ok = (p == query) || !(isalnum((unsigned char) p[-1]) || p[-1] == '_');
+
+		if (!before_ok || pg_strncasecmp(p, "constraint", 10) != 0 || !isspace((unsigned char) *q))
+			continue;
+		while (isspace((unsigned char) *q))
+			q++;
+		if (*q == '[' || *q == '"')
+			q++;
+		if (pg_strncasecmp(q, folded, flen) == 0 &&
+			!(isalnum((unsigned char) q[flen]) || q[flen] == '_' || q[flen] == '$' || q[flen] == '#'))
+			return pnstrdup(q, flen);
+	}
+	return NULL;
+}
+
+static void
+bbf_record_default_names(RangeVar *relation, List *names, const char *query)
+{
+	Oid			relid;
+	ListCell   *lc;
+
+	if (names == NIL || relation == NULL)
+		return;
+	relid = RangeVarGetRelid(relation, AccessShareLock, true);
+	if (!OidIsValid(relid))
+		return;
+
+	foreach(lc, names)
+	{
+		BbfDefaultName *d = (BbfDefaultName *) lfirst(lc);
+		AttrNumber	attnum = get_attnum(relid, d->column);
+		Relation	adrel;
+		ScanKeyData key[2];
+		SysScanDesc scan;
+		HeapTuple	tup;
+
+		if (attnum == InvalidAttrNumber)
+			continue;
+		adrel = table_open(AttrDefaultRelationId, RowExclusiveLock);
+		ScanKeyInit(&key[0], Anum_pg_attrdef_adrelid, BTEqualStrategyNumber, F_OIDEQ, ObjectIdGetDatum(relid));
+		ScanKeyInit(&key[1], Anum_pg_attrdef_adnum, BTEqualStrategyNumber, F_INT2EQ, Int16GetDatum(attnum));
+		scan = systable_beginscan(adrel, AttrDefaultIndexId, true, NULL, 2, key);
+		tup = systable_getnext(scan);
+		if (HeapTupleIsValid(tup))
+		{
+			char	   *written = bbf_original_constraint_name(query, d->name);
+
+			CreateComments(((Form_pg_attrdef) GETSTRUCT(tup))->oid, AttrDefaultRelationId, 0,
+						   written ? written : d->name);
+		}
+		systable_endscan(scan);
+		table_close(adrel, RowExclusiveLock);
+	}
+}
+
 static void
 bbf_ProcessUtility(PlannedStmt *pstmt,
 				   const char *queryString,
@@ -3455,9 +3769,19 @@ bbf_ProcessUtility(PlannedStmt *pstmt,
 				   QueryCompletion *qc)
 {
 	List	   *saved_views = NIL;
+	List	   *default_names = NIL;
+	RangeVar   *default_rel = NULL;
 
+	if (pstmt->utilityStmt != NULL && IsA(pstmt->utilityStmt, CreateStmt))
+	{
+		default_names = bbf_collect_default_names(pstmt->utilityStmt);
+		default_rel = ((CreateStmt *) pstmt->utilityStmt)->relation;
+	}
 	if (pstmt->utilityStmt != NULL && IsA(pstmt->utilityStmt, AlterTableStmt))
 	{
+		default_names = bbf_collect_default_names(pstmt->utilityStmt);
+		default_rel = ((AlterTableStmt *) pstmt->utilityStmt)->relation;
+		pstmt = bbf_map_default_constraint_drops(pstmt, &readOnlyTree);
 		bbf_break_views_for_drop_column(pstmt->utilityStmt);
 		saved_views = bbf_drop_views_for_alter_type(pstmt->utilityStmt);
 	}
@@ -3466,6 +3790,8 @@ bbf_ProcessUtility(PlannedStmt *pstmt,
 
 	if (saved_views != NIL)
 		bbf_recreate_views_after_alter_type(saved_views);
+	if (default_names != NIL)
+		bbf_record_default_names(default_rel, default_names, queryString);
 }
 
 static void
