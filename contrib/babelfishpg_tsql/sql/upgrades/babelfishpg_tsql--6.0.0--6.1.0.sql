@@ -4550,6 +4550,91 @@ BEGIN
 END
 $$;
 
+/*
+ * The name that SQL Server has for a wait, from the two columns of
+ * pg_stat_activity (wait_event_type, wait_event).  All views with a wait type
+ * use this function, so that they agree.  NULL if the process does not wait.
+ *
+ * PostgreSQL does not tell the mode of a lock in the event.  LCK_M_* is the
+ * mode of the usual case here; a view that reads pg_locks knows better.
+ */
+CREATE OR REPLACE FUNCTION sys.babelfish_wait_type(IN wait_event_type text, IN wait_event text)
+RETURNS sys.nvarchar(60)
+AS $$
+SELECT CAST(CASE wait_event_type
+  WHEN 'Lock' THEN
+    CASE wait_event
+      WHEN 'relation' THEN 'LCK_M_SCH_S'
+      WHEN 'virtualxid' THEN 'LCK_M_SCH_M'
+      WHEN 'transactionid' THEN 'LCK_M_U'
+      WHEN 'tuple' THEN 'LCK_M_U'
+      WHEN 'extend' THEN 'PAGELATCH_EX'
+      WHEN 'page' THEN 'PAGELATCH_EX'
+      WHEN 'frozenid' THEN 'LATCH_EX'
+      ELSE 'LCK_M_X'
+    END
+  WHEN 'LWLock' THEN
+    CASE
+      WHEN wait_event IN ('BufferContent', 'BtreeVacuum') THEN 'PAGELATCH_EX'
+      WHEN wait_event IN ('WALInsert', 'WALBufMapping') THEN 'LOGBUFFER'
+      WHEN wait_event = 'WALWrite' THEN 'WRITELOG'
+      WHEN wait_event IN ('ParallelAppend', 'ParallelBtreeScan', 'ParallelHashJoin', 'ParallelQueryDSA',
+                          'ParallelVacuumDSA', 'PerSessionDSA', 'PerSessionRecordType', 'PerSessionRecordTypmod',
+                          'SharedTidBitmap', 'SharedTupleStore') THEN 'CXPACKET'
+      WHEN wait_event = 'SyncRep' THEN 'HADR_SYNC_COMMIT'
+      ELSE 'LATCH_EX'
+    END
+  WHEN 'BufferPin' THEN 'PAGELATCH_EX'
+  WHEN 'IO' THEN
+    CASE
+      WHEN wait_event IN ('DataFileRead', 'DataFilePrefetch', 'AioIoCompletion', 'AioIoUringExecution',
+                          'AioIoUringSubmit') THEN 'PAGEIOLATCH_SH'
+      WHEN wait_event = 'DataFileExtend' THEN 'PAGEIOLATCH_EX'
+      WHEN wait_event IN ('WalWrite', 'WalSync', 'WalInitWrite', 'WalInitSync', 'WalSyncMethodAssign') THEN 'WRITELOG'
+      WHEN wait_event IN ('DataFileWrite', 'DataFileFlush', 'DataFileSync', 'DataFileImmediateSync',
+                          'ControlFileWrite', 'ControlFileWriteUpdate', 'ControlFileSync', 'ControlFileSyncUpdate') THEN 'WRITE_COMPLETION'
+      WHEN wait_event LIKE 'Basebackup%' THEN 'BACKUPIO'
+      ELSE 'IO_COMPLETION'
+    END
+  WHEN 'IPC' THEN
+    CASE
+      WHEN wait_event = 'ExecuteGather' THEN 'CXCONSUMER'
+      WHEN wait_event = 'BufferIo' THEN 'PAGEIOLATCH_SH'
+      WHEN wait_event LIKE 'Hash%' OR wait_event LIKE 'MessageQueue%' OR wait_event LIKE 'Parallel%'
+        OR wait_event IN ('AppendReady', 'BtreePage', 'BgworkerStartup', 'BgworkerShutdown') THEN 'CXPACKET'
+      WHEN wait_event = 'SyncRep' THEN 'HADR_SYNC_COMMIT'
+      WHEN wait_event LIKE 'Checkpoint%' THEN 'CHECKPOINT_QUEUE'
+      WHEN wait_event IN ('ProcarrayGroupUpdate', 'XactGroupUpdate', 'MultixactCreation') THEN 'LATCH_EX'
+      ELSE 'MISCELLANEOUS'
+    END
+  WHEN 'Client' THEN
+    CASE WHEN wait_event IN ('ClientRead', 'ClientWrite', 'GssOpenServer', 'SslOpenServer') THEN 'ASYNC_NETWORK_IO'
+         ELSE 'HADR_WORK_QUEUE' END
+  WHEN 'Timeout' THEN
+    CASE wait_event
+      WHEN 'PgSleep' THEN 'WAITFOR'
+      WHEN 'SpinDelay' THEN 'SOS_SCHEDULER_YIELD'
+      WHEN 'CheckpointWriteDelay' THEN 'SLEEP_BPOOL_FLUSH'
+      ELSE 'SLEEP_TASK'
+    END
+  WHEN 'Activity' THEN
+    /* background processes that have nothing to do: tools leave these names out */
+    CASE
+      WHEN wait_event LIKE 'Checkpointer%' THEN 'CHECKPOINT_QUEUE'
+      WHEN wait_event LIKE 'Bgwriter%' THEN 'LAZYWRITER_SLEEP'
+      WHEN wait_event = 'WalWriterMain' THEN 'LOGMGR_QUEUE'
+      WHEN wait_event IN ('LogicalApplyMain', 'LogicalLauncherMain', 'LogicalParallelApplyMain', 'RecoveryWalStream',
+                          'ReplicationSlotsyncMain', 'ReplicationSlotsyncShutdown', 'WalReceiverMain',
+                          'WalSenderMain') THEN 'HADR_WORK_QUEUE'
+      ELSE 'SLEEP_TASK'
+    END
+  WHEN 'Extension' THEN
+    CASE WHEN wait_event LIKE 'PostgresFdw%' OR wait_event LIKE 'Dblink%' THEN 'OLEDB' ELSE 'MISCELLANEOUS' END
+  ELSE CASE WHEN wait_event_type IS NULL THEN NULL ELSE 'MISCELLANEOUS' END
+END AS sys.nvarchar(60));
+$$ LANGUAGE SQL IMMUTABLE PARALLEL SAFE;
+GRANT EXECUTE ON FUNCTION sys.babelfish_wait_type(text, text) TO PUBLIC;
+
 -- After upgrade, always run analyze for all babelfish catalogs.
 CALL sys.analyze_babelfish_catalogs();
 
