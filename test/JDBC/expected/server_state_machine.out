@@ -1,0 +1,237 @@
+-- tsql
+CREATE LOGIN ssm_login WITH PASSWORD = '12345678'
+GO
+
+-- the machine, in a container what the container may use
+SELECT CASE WHEN i.cpu_count > 0 AND i.scheduler_count = i.cpu_count AND i.hyperthread_ratio BETWEEN 1 AND i.cpu_count AND i.cores_per_socket >= 1 AND i.socket_count >= 1 THEN 1 ELSE 0 END AS cpu,
+  CASE WHEN i.physical_memory_kb = m.total_physical_memory_kb THEN 1 ELSE 0 END AS memory,
+  CASE WHEN i.committed_kb > 0 AND i.committed_kb <= i.committed_target_kb THEN 1 ELSE 0 END AS target,
+  CASE WHEN m.available_physical_memory_kb BETWEEN 1 AND m.total_physical_memory_kb THEN 1 ELSE 0 END AS available,
+  CASE WHEN i.cpu_ticks / (i.cpu_ticks / i.ms_ticks) > 0 AND i.ms_ticks >= i.sqlserver_start_time_ms_ticks THEN 1 ELSE 0 END AS ticks,
+  CASE WHEN m.system_high_memory_signal_state = 1 AND m.system_low_memory_signal_state = 1 THEN 'both' ELSE 'not both' END AS memory_state
+FROM sys.dm_os_sys_info i CROSS JOIN sys.dm_os_sys_memory m
+GO
+~~START~~
+int#!#int#!#int#!#int#!#int#!#varchar
+1#!#1#!#1#!#1#!#1#!#not both
+~~END~~
+
+SELECT CASE WHEN physical_memory_in_use_kb > 0 THEN 1 ELSE 0 END AS in_use, large_page_allocations_kb, memory_utilization_percentage, process_physical_memory_low, process_virtual_memory_low FROM sys.dm_os_process_memory
+GO
+~~START~~
+int#!#bigint#!#int#!#bit#!#bit
+1#!#0#!#100#!#0#!#0
+~~END~~
+
+
+-- one scheduler for each CPU; the CPU time only grows
+SELECT COUNT(*) - (SELECT cpu_count FROM sys.dm_os_sys_info) AS schedulers, MIN(status) AS status, CASE WHEN SUM(active_workers_count) >= 1 THEN 1 ELSE 0 END AS active, CASE WHEN SUM(total_cpu_usage_ms) > 0 THEN 1 ELSE 0 END AS cpu
+FROM sys.dm_os_schedulers WHERE scheduler_id < 255
+SELECT node_id, node_state_desc, cpu_count - (SELECT cpu_count FROM sys.dm_os_sys_info) AS cpus FROM sys.dm_os_nodes
+GO
+~~START~~
+int#!#nvarchar#!#int#!#int
+0#!#VISIBLE ONLINE#!#1#!#1
+~~END~~
+
+~~START~~
+smallint#!#nvarchar#!#int
+0#!#ONLINE#!#0
+~~END~~
+
+DECLARE @a bigint, @b bigint, @i int, @s varchar(max)
+SET @a = (SELECT process_kernel_time_ms + process_user_time_ms FROM sys.dm_os_sys_info)
+SET @i = 0
+WHILE @i < 30000 BEGIN SET @s = CONVERT(varchar(20), @i); SET @i = @i + 1 END
+SET @b = (SELECT process_kernel_time_ms + process_user_time_ms FROM sys.dm_os_sys_info)
+SELECT CASE WHEN @b > @a THEN 'grows' ELSE 'does not grow' END AS cpu_time
+GO
+~~START~~
+varchar
+grows
+~~END~~
+
+
+-- memory: the sum of the clerks is what the server has
+SELECT type, name, memory_node_id, CASE WHEN pages_kb > 0 THEN 1 ELSE 0 END AS pages FROM sys.dm_os_memory_clerks ORDER BY type
+SELECT COUNT(*) FROM sys.dm_os_memory_cache_counters
+GO
+~~START~~
+nvarchar#!#nvarchar#!#smallint#!#int
+MEMORYCLERK_SQLBUFFERPOOL#!#Client-Default#!#0#!#1
+MEMORYCLERK_SQLGENERAL#!#Client-Default#!#0#!#1
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+SELECT servicename, startup_type_desc, status, status_desc, CASE WHEN process_id > 0 THEN 1 ELSE 0 END AS pid, is_clustered FROM sys.dm_server_services
+SELECT COUNT(*) FROM sys.dm_server_registry
+SELECT COUNT(*) FROM sys.dm_server_memory_dumps
+SELECT COUNT(*) FROM sys.dm_os_cluster_nodes
+SELECT windows_release, windows_sku FROM sys.dm_os_windows_info
+GO
+~~START~~
+nvarchar#!#nvarchar#!#int#!#nvarchar#!#int#!#nvarchar
+SQL Server (MSSQLSERVER)#!#Automatic#!#4#!#Running#!#1#!#N
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+~~START~~
+nvarchar#!#int
+#!#<NULL>
+~~END~~
+
+SELECT pool_id, name, max_cpu_percent, max_memory_percent, CASE WHEN target_memory_kb > 0 THEN 1 ELSE 0 END AS target FROM sys.dm_resource_governor_resource_pools ORDER BY pool_id
+SELECT group_id, name, pool_id, importance, CASE WHEN total_request_count > 0 THEN 1 ELSE 0 END AS requests FROM sys.dm_resource_governor_workload_groups ORDER BY group_id
+GO
+~~START~~
+int#!#nvarchar#!#int#!#int#!#int
+1#!#internal#!#100#!#100#!#1
+2#!#default#!#100#!#100#!#1
+~~END~~
+
+~~START~~
+int#!#nvarchar#!#int#!#nvarchar#!#int
+1#!#internal#!#1#!#Medium#!#0
+2#!#default#!#2#!#Medium#!#1
+~~END~~
+
+
+-- the pages of a table that was just filled are in the buffers
+CREATE TABLE ssm_t (i int)
+INSERT ssm_t SELECT TOP 10000 1 FROM sys.all_objects a CROSS JOIN sys.all_objects b
+SELECT b.page_type, CASE WHEN COUNT(*) BETWEEN 10 AND 100 THEN 1 ELSE 0 END AS pages FROM sys.dm_os_buffer_descriptors b WHERE b.database_id = DB_ID() AND b.allocation_unit_id = OBJECT_ID('ssm_t') AND b.page_type = 'DATA_PAGE' GROUP BY b.page_type
+DROP TABLE ssm_t
+GO
+~~ROW COUNT: 10000~~
+
+~~START~~
+nvarchar#!#int
+DATA_PAGE#!#1
+~~END~~
+
+
+-- tsql user=ssm_login password=12345678
+-- a login that is not a sysadmin: the version and the start, and nothing of the machine
+SELECT cpu_count, physical_memory_kb, committed_kb, process_user_time_ms, CASE WHEN sqlserver_start_time < GETDATE() THEN 1 ELSE 0 END AS start, CASE WHEN ms_ticks > 0 THEN 1 ELSE 0 END AS ticks, sqlserver_start_time_ms_ticks FROM sys.dm_os_sys_info
+GO
+~~START~~
+int#!#bigint#!#bigint#!#bigint#!#int#!#int#!#bigint
+0#!#0#!#0#!#0#!#1#!#1#!#0
+~~END~~
+
+SELECT * FROM sys.dm_os_sys_memory
+GO
+~~START~~
+bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bit#!#bit#!#nvarchar
+~~ERROR (Code: 300)~~
+
+~~ERROR (Message: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.)~~
+
+SELECT * FROM sys.dm_os_process_memory
+GO
+~~START~~
+bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#int#!#bigint#!#bit#!#bit
+~~ERROR (Code: 300)~~
+
+~~ERROR (Message: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.)~~
+
+SELECT * FROM sys.dm_os_schedulers
+GO
+~~START~~
+varbinary#!#int#!#int#!#int#!#nvarchar#!#bit#!#bit#!#int#!#int#!#int#!#int#!#int#!#int#!#int#!#bigint#!#int#!#int#!#int#!#int#!#bigint#!#bit#!#varbinary#!#varbinary#!#varbinary#!#bigint#!#bigint#!#bigint#!#bigint#!#int#!#int
+~~ERROR (Code: 300)~~
+
+~~ERROR (Message: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.)~~
+
+SELECT * FROM sys.dm_os_nodes
+GO
+~~START~~
+smallint#!#nvarchar#!#varbinary#!#varbinary#!#varbinary#!#smallint#!#bigint#!#smallint#!#smallint#!#int#!#int#!#bigint#!#bigint#!#bit#!#bigint#!#smallint#!#int#!#bigint#!#bigint#!#bigint
+~~ERROR (Code: 300)~~
+
+~~ERROR (Message: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.)~~
+
+SELECT * FROM sys.dm_os_memory_clerks
+GO
+~~START~~
+varbinary#!#nvarchar#!#nvarchar#!#smallint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#varbinary#!#varbinary#!#nvarchar
+~~ERROR (Code: 300)~~
+
+~~ERROR (Message: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.)~~
+
+SELECT * FROM sys.dm_os_buffer_descriptors
+GO
+~~START~~
+int#!#int#!#int#!#int#!#bigint#!#nvarchar#!#int#!#int#!#bit#!#int#!#bigint#!#bit#!#int#!#varbinary#!#varbinary#!#varbinary#!#nvarchar
+~~ERROR (Code: 300)~~
+
+~~ERROR (Message: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.)~~
+
+SELECT * FROM sys.dm_server_services
+GO
+~~START~~
+nvarchar#!#int#!#nvarchar#!#int#!#nvarchar#!#int#!#datetimeoffset#!#nvarchar#!#nvarchar#!#nvarchar#!#nvarchar#!#nvarchar
+~~ERROR (Code: 300)~~
+
+~~ERROR (Message: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.)~~
+
+SELECT * FROM sys.dm_server_registry
+GO
+~~START~~
+nvarchar#!#nvarchar#!#sql_variant
+~~ERROR (Code: 300)~~
+
+~~ERROR (Message: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.)~~
+
+SELECT * FROM sys.dm_resource_governor_resource_pools
+GO
+~~START~~
+int#!#nvarchar#!#datetime#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#int#!#bigint#!#int#!#bigint#!#bigint#!#bigint#!#bigint#!#int#!#int#!#int#!#int#!#int#!#int#!#int#!#int#!#int#!#int#!#int#!#bigint#!#bigint#!#bigint#!#int#!#int#!#int#!#int#!#bigint#!#bigint#!#bigint#!#int#!#bigint#!#bigint#!#int#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint#!#bigint
+~~ERROR (Code: 300)~~
+
+~~ERROR (Message: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.)~~
+
+-- psql user=ssm_login password=12345678
+SELECT cpus, total_kb, pid FROM sys.babelfish_os_info(0)
+GO
+~~START~~
+int8#!#int8#!#int8
+<NULL>#!#<NULL>#!#<NULL>
+~~END~~
+
+SELECT * FROM sys.babelfish_buffers()
+GO
+~~ERROR (Code: 0)~~
+
+~~ERROR (Message: ERROR: VIEW SERVER PERFORMANCE STATE permission was denied on object 'server', database 'master'.
+    Server SQLState: 42501)~~
+
+-- psql
+SELECT bool_and(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE usename = 'ssm_login'
+GO
+~~START~~
+bool
+t
+~~END~~
+
+-- tsql
+DROP LOGIN ssm_login
+GO

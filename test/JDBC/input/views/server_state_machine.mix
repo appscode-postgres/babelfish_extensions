@@ -1,0 +1,83 @@
+-- tsql
+CREATE LOGIN ssm_login WITH PASSWORD = '12345678'
+GO
+
+-- the machine, in a container what the container may use
+SELECT CASE WHEN i.cpu_count > 0 AND i.scheduler_count = i.cpu_count AND i.hyperthread_ratio BETWEEN 1 AND i.cpu_count AND i.cores_per_socket >= 1 AND i.socket_count >= 1 THEN 1 ELSE 0 END AS cpu,
+  CASE WHEN i.physical_memory_kb = m.total_physical_memory_kb THEN 1 ELSE 0 END AS memory,
+  CASE WHEN i.committed_kb > 0 AND i.committed_kb <= i.committed_target_kb THEN 1 ELSE 0 END AS target,
+  CASE WHEN m.available_physical_memory_kb BETWEEN 1 AND m.total_physical_memory_kb THEN 1 ELSE 0 END AS available,
+  CASE WHEN i.cpu_ticks / (i.cpu_ticks / i.ms_ticks) > 0 AND i.ms_ticks >= i.sqlserver_start_time_ms_ticks THEN 1 ELSE 0 END AS ticks,
+  CASE WHEN m.system_high_memory_signal_state = 1 AND m.system_low_memory_signal_state = 1 THEN 'both' ELSE 'not both' END AS memory_state
+FROM sys.dm_os_sys_info i CROSS JOIN sys.dm_os_sys_memory m
+GO
+SELECT CASE WHEN physical_memory_in_use_kb > 0 THEN 1 ELSE 0 END AS in_use, large_page_allocations_kb, memory_utilization_percentage, process_physical_memory_low, process_virtual_memory_low FROM sys.dm_os_process_memory
+GO
+
+-- one scheduler for each CPU; the CPU time only grows
+SELECT COUNT(*) - (SELECT cpu_count FROM sys.dm_os_sys_info) AS schedulers, MIN(status) AS status, CASE WHEN SUM(active_workers_count) >= 1 THEN 1 ELSE 0 END AS active, CASE WHEN SUM(total_cpu_usage_ms) > 0 THEN 1 ELSE 0 END AS cpu
+FROM sys.dm_os_schedulers WHERE scheduler_id < 255
+SELECT node_id, node_state_desc, cpu_count - (SELECT cpu_count FROM sys.dm_os_sys_info) AS cpus FROM sys.dm_os_nodes
+GO
+DECLARE @a bigint, @b bigint, @i int, @s varchar(max)
+SET @a = (SELECT process_kernel_time_ms + process_user_time_ms FROM sys.dm_os_sys_info)
+SET @i = 0
+WHILE @i < 30000 BEGIN SET @s = CONVERT(varchar(20), @i); SET @i = @i + 1 END
+SET @b = (SELECT process_kernel_time_ms + process_user_time_ms FROM sys.dm_os_sys_info)
+SELECT CASE WHEN @b > @a THEN 'grows' ELSE 'does not grow' END AS cpu_time
+GO
+
+-- memory: the sum of the clerks is what the server has
+SELECT type, name, memory_node_id, CASE WHEN pages_kb > 0 THEN 1 ELSE 0 END AS pages FROM sys.dm_os_memory_clerks ORDER BY type
+SELECT COUNT(*) FROM sys.dm_os_memory_cache_counters
+GO
+SELECT servicename, startup_type_desc, status, status_desc, CASE WHEN process_id > 0 THEN 1 ELSE 0 END AS pid, is_clustered FROM sys.dm_server_services
+SELECT COUNT(*) FROM sys.dm_server_registry
+SELECT COUNT(*) FROM sys.dm_server_memory_dumps
+SELECT COUNT(*) FROM sys.dm_os_cluster_nodes
+SELECT windows_release, windows_sku FROM sys.dm_os_windows_info
+GO
+SELECT pool_id, name, max_cpu_percent, max_memory_percent, CASE WHEN target_memory_kb > 0 THEN 1 ELSE 0 END AS target FROM sys.dm_resource_governor_resource_pools ORDER BY pool_id
+SELECT group_id, name, pool_id, importance, CASE WHEN total_request_count > 0 THEN 1 ELSE 0 END AS requests FROM sys.dm_resource_governor_workload_groups ORDER BY group_id
+GO
+
+-- the pages of a table that was just filled are in the buffers
+CREATE TABLE ssm_t (i int)
+INSERT ssm_t SELECT TOP 10000 1 FROM sys.all_objects a CROSS JOIN sys.all_objects b
+SELECT b.page_type, CASE WHEN COUNT(*) BETWEEN 10 AND 100 THEN 1 ELSE 0 END AS pages FROM sys.dm_os_buffer_descriptors b WHERE b.database_id = DB_ID() AND b.allocation_unit_id = OBJECT_ID('ssm_t') AND b.page_type = 'DATA_PAGE' GROUP BY b.page_type
+DROP TABLE ssm_t
+GO
+
+-- a login that is not a sysadmin: the version and the start, and nothing of the machine
+-- tsql user=ssm_login password=12345678
+SELECT cpu_count, physical_memory_kb, committed_kb, process_user_time_ms, CASE WHEN sqlserver_start_time < GETDATE() THEN 1 ELSE 0 END AS start, CASE WHEN ms_ticks > 0 THEN 1 ELSE 0 END AS ticks, sqlserver_start_time_ms_ticks FROM sys.dm_os_sys_info
+GO
+SELECT * FROM sys.dm_os_sys_memory
+GO
+SELECT * FROM sys.dm_os_process_memory
+GO
+SELECT * FROM sys.dm_os_schedulers
+GO
+SELECT * FROM sys.dm_os_nodes
+GO
+SELECT * FROM sys.dm_os_memory_clerks
+GO
+SELECT * FROM sys.dm_os_buffer_descriptors
+GO
+SELECT * FROM sys.dm_server_services
+GO
+SELECT * FROM sys.dm_server_registry
+GO
+SELECT * FROM sys.dm_resource_governor_resource_pools
+GO
+-- psql user=ssm_login password=12345678
+SELECT cpus, total_kb, pid FROM sys.babelfish_os_info(0)
+GO
+SELECT * FROM sys.babelfish_buffers()
+GO
+-- psql
+SELECT bool_and(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE usename = 'ssm_login'
+GO
+-- tsql
+DROP LOGIN ssm_login
+GO

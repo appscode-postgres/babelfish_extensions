@@ -3769,47 +3769,6 @@ FROM sys.objects so
 WHERE FALSE;
 GRANT SELECT ON sys.sequences TO PUBLIC;
 
-CREATE OR REPLACE VIEW sys.dm_os_sys_info 
-AS SELECT 
-  CAST(0 AS BIGINT) AS cpu_ticks,
-  CAST(ROUND(CAST(EXTRACT(EPOCH FROM NOW()) AS NUMERIC(38,0)) * 1000.0, 0) AS BIGINT) AS ms_ticks, 
-  CAST(0 AS INT) AS cpu_count,
-  CAST(0 AS INT) AS hyperthread_ratio,
-  CAST(0 AS BIGINT) AS physical_memory_kb,
-  CAST(0 AS BIGINT) AS virtual_memory_kb,
-  CAST(0 AS BIGINT) AS committed_kb,
-  CAST(0 AS BIGINT) AS committed_target_kb,
-  CAST(0 AS BIGINT) AS visible_target_kb,
-  CAST(0 AS INT) AS stack_size_in_bytes,
-  CAST(0 AS BIGINT) AS os_quantum,
-  CAST(0 AS INT) AS os_error_mode,
-  CAST(0 AS INT) AS os_priority_class,
-  CAST(0 AS INT) AS max_workers_count,
-  CAST(0 AS INT) AS scheduler_count,
-  CAST(0 AS INT) AS scheduler_total_count,
-  CAST(0 AS INT) AS deadlock_monitor_serial_number,
-  CAST(ROUND(CAST(EXTRACT(EPOCH FROM pg_postmaster_start_time()) AS NUMERIC(38,0)) * 1000.0, 0) AS BIGINT) AS sqlserver_start_time_ms_ticks, 
-  CAST(pg_postmaster_start_time() AS sys.DATETIME) AS sqlserver_start_time,
-  CAST(0 AS INT) AS affinity_type,
-  CAST(NULL AS sys.NVARCHAR(60)) AS affinity_type_desc,
-  CAST(0 AS BIGINT) AS process_kernel_time_ms,
-  CAST(0 AS BIGINT) AS process_user_time_ms,
-  CAST(0 AS INT) AS time_source,
-  CAST(NULL AS sys.NVARCHAR(60)) AS time_source_desc,
-  CAST(0 AS INT) AS virtual_machine_type,
-  CAST('NONE' AS sys.NVARCHAR(60)) AS virtual_machine_type_desc,
-  CAST(0 AS INT) AS softnuma_configuration,
-  CAST('OFF' AS sys.NVARCHAR(60)) AS softnuma_configuration_desc,
-  CAST(NULL AS sys.NVARCHAR(3072)) AS process_physical_affinity,
-  CAST(0 AS INT) AS sql_memory_model,
-  CAST(NULL AS sys.NVARCHAR(60)) AS sql_memory_model_desc,
-  CAST(0 AS INT) AS socket_count,
-  CAST(0 AS INT) AS cores_per_socket,
-  CAST(0 AS INT) AS numa_node_count,
-  CAST(0 AS INT) AS container_type,
-  CAST(NULL AS sys.NVARCHAR(60)) AS container_type_desc;
-GRANT SELECT ON sys.dm_os_sys_info TO PUBLIC;
-
 CREATE OR REPLACE VIEW sys.time_zone_info AS
 SELECT 
     -- Mapping PostgreSQL timezone names to Windows format names
@@ -4191,5 +4150,403 @@ SELECT CAST(f.name AS sys.NVARCHAR(128)) FROM sys.babelfish_files f
 WHERE f.database_id = sys.db_id() AND f.file_id = file_name.file_id;
 $$ LANGUAGE SQL STABLE STRICT;
 GRANT EXECUTE ON FUNCTION sys.file_name(INT) TO PUBLIC;
+
+/* max server memory of sp_configure in MB */
+CREATE OR REPLACE FUNCTION sys.babelfish_max_server_memory() RETURNS INT
+AS $$ SELECT CAST(value_in_use AS INT) FROM sys.babelfish_configurations WHERE configuration_id = 1544 $$
+LANGUAGE SQL STABLE SECURITY DEFINER SET search_path = sys, pg_catalog;
+GRANT EXECUTE ON FUNCTION sys.babelfish_max_server_memory() TO PUBLIC;
+
+/*
+ * Everybody may read this one, as before.  Who may not see the state of the server
+ * gets 0 for the machine and the memory; ms_ticks then begins at the start of the
+ * server, and not at that of the machine.
+ *
+ * cpu_ticks is a clock of 1 GHz: tools divide it by ms_ticks.
+ */
+CREATE OR REPLACE VIEW sys.dm_os_sys_info AS
+SELECT
+  CAST(COALESCE(i.uptime_ms, sys.babelfish_ms_since_start()) * 1000000 AS BIGINT) AS cpu_ticks,
+  CAST(COALESCE(i.uptime_ms, sys.babelfish_ms_since_start()) AS BIGINT) AS ms_ticks,
+  CAST(COALESCE(i.cpus, 0) AS INT) AS cpu_count,
+  CAST(COALESCE((i.cpus + i.sockets - 1) / i.sockets, 0) AS INT) AS hyperthread_ratio,
+  CAST(COALESCE(i.total_kb, 0) AS BIGINT) AS physical_memory_kb,
+  CAST(68719476672 AS BIGINT) AS virtual_memory_kb,
+  CAST(COALESCE(i.committed_kb, 0) AS BIGINT) AS committed_kb,
+  CAST(COALESCE(i.target_kb, 0) AS BIGINT) AS committed_target_kb,
+  CAST(COALESCE(i.target_kb, 0) AS BIGINT) AS visible_target_kb,
+  CAST(2093056 AS INT) AS stack_size_in_bytes,
+  CAST(4 AS BIGINT) AS os_quantum,
+  CAST(5 AS INT) AS os_error_mode,
+  CAST(NULL AS INT) AS os_priority_class,
+  CAST(COALESCE(CAST(pg_catalog.current_setting('max_connections') AS INT), 0) AS INT) AS max_workers_count,
+  CAST(COALESCE(i.cpus, 0) AS INT) AS scheduler_count,
+  CAST(COALESCE(i.cpus, 0) AS INT) AS scheduler_total_count,
+  CAST(0 AS INT) AS deadlock_monitor_serial_number,
+  CAST(GREATEST(COALESCE(i.uptime_ms, sys.babelfish_ms_since_start()) - sys.babelfish_ms_since_start(), 0) AS BIGINT) AS sqlserver_start_time_ms_ticks,
+  CAST(pg_catalog.pg_postmaster_start_time() AS sys.datetime) AS sqlserver_start_time,
+  CAST(2 AS INT) AS affinity_type,
+  CAST('AUTO' AS sys.nvarchar(60)) AS affinity_type_desc,
+  CAST(COALESCE(i.system_ms, 0) AS BIGINT) AS process_kernel_time_ms,
+  CAST(COALESCE(i.user_ms, 0) AS BIGINT) AS process_user_time_ms,
+  CAST(0 AS INT) AS time_source,
+  CAST('QUERY_PERFORMANCE_COUNTER' AS sys.nvarchar(60)) AS time_source_desc,
+  CAST(0 AS INT) AS virtual_machine_type,
+  CAST('NONE' AS sys.nvarchar(60)) AS virtual_machine_type_desc,
+  CAST(0 AS INT) AS softnuma_configuration,
+  CAST('OFF' AS sys.nvarchar(60)) AS softnuma_configuration_desc,
+  CAST('{}' AS sys.nvarchar(3072)) AS process_physical_affinity,
+  CAST(1 AS INT) AS sql_memory_model,
+  CAST('CONVENTIONAL' AS sys.nvarchar(60)) AS sql_memory_model_desc,
+  CAST(COALESCE(i.sockets, 0) AS INT) AS socket_count,
+  CAST(COALESCE(i.cores, 0) AS INT) AS cores_per_socket,
+  CAST(1 AS INT) AS numa_node_count,
+  CAST(COALESCE(i.container, 0) AS INT) AS container_type,
+  CAST(CASE WHEN i.container = 1 THEN 'LINUX CONTAINER' ELSE 'NONE' END AS sys.nvarchar(60)) AS container_type_desc
+FROM sys.babelfish_os_info(sys.babelfish_max_server_memory()) i;
+GRANT SELECT ON sys.dm_os_sys_info TO PUBLIC;
+
+/*
+ * The memory of the machine, in a container that of its cgroup.  What the cache of
+ * files has is available, as the kernel gives it back at once.
+ */
+CREATE OR REPLACE VIEW sys.dm_os_sys_memory AS
+SELECT
+  CAST(i.total_kb AS BIGINT) AS total_physical_memory_kb,
+  CAST(i.available_kb AS BIGINT) AS available_physical_memory_kb,
+  CAST(i.total_kb + i.swap_kb AS BIGINT) AS total_page_file_kb,
+  CAST(i.available_kb + i.swap_free_kb AS BIGINT) AS available_page_file_kb,
+  CAST(COALESCE(i.cache_kb, 0) AS BIGINT) AS system_cache_kb,
+  CAST(0 AS BIGINT) AS kernel_paged_pool_kb,
+  CAST(0 AS BIGINT) AS kernel_nonpaged_pool_kb,
+  CAST(CASE WHEN i.available_kb >= i.total_kb / 20 THEN 1 ELSE 0 END AS sys.bit) AS system_high_memory_signal_state,
+  CAST(CASE WHEN i.available_kb < i.total_kb / 50 THEN 1 ELSE 0 END AS sys.bit) AS system_low_memory_signal_state,
+  CAST(CASE WHEN i.available_kb < i.total_kb / 50 THEN 'Available physical memory is low'
+    WHEN i.available_kb >= i.total_kb / 20 THEN 'Available physical memory is high' ELSE 'Physical memory usage is steady' END AS sys.nvarchar(256)) AS system_memory_state_desc
+FROM sys.babelfish_os_info(sys.babelfish_max_server_memory()) i
+WHERE sys.babelfish_require_server_state();
+GRANT SELECT ON sys.dm_os_sys_memory TO PUBLIC;
+
+/*
+ * All processes of the server together: the shared memory as far as it is in use, and
+ * what each process has for itself.
+ */
+CREATE OR REPLACE VIEW sys.dm_os_process_memory AS
+SELECT
+  CAST(i.committed_kb AS BIGINT) AS physical_memory_in_use_kb,
+  CAST(0 AS BIGINT) AS large_page_allocations_kb,
+  CAST(0 AS BIGINT) AS locked_page_allocations_kb,
+  CAST(68719476672 AS BIGINT) AS total_virtual_address_space_kb,
+  CAST(i.target_kb AS BIGINT) AS virtual_address_space_reserved_kb,
+  CAST(i.committed_kb AS BIGINT) AS virtual_address_space_committed_kb,
+  CAST(68719476672 - i.target_kb AS BIGINT) AS virtual_address_space_available_kb,
+  CAST(i.faults AS BIGINT) AS page_fault_count,
+  CAST(100 AS INT) AS memory_utilization_percentage,
+  CAST(i.available_kb + i.swap_free_kb AS BIGINT) AS available_commit_limit_kb,
+  CAST(0 AS sys.bit) AS process_physical_memory_low,
+  CAST(0 AS sys.bit) AS process_virtual_memory_low
+FROM sys.babelfish_os_info(sys.babelfish_max_server_memory()) i
+WHERE sys.babelfish_require_server_state();
+GRANT SELECT ON sys.dm_os_process_memory TO PUBLIC;
+
+/*
+ * One scheduler for each CPU that the server may use.  The operating system moves the
+ * processes between them, so what is known of all together is divided equally.  A
+ * task is runnable here if more processes want to run than there are CPUs.
+ */
+CREATE OR REPLACE VIEW sys.dm_os_schedulers AS
+SELECT
+  CAST(sys.babelfish_address(4096 + s.n) AS sys.varbinary(8)) AS scheduler_address,
+  CAST(0 AS INT) AS parent_node_id,
+  CAST(s.n AS INT) AS scheduler_id,
+  CAST(s.n AS INT) AS cpu_id,
+  CAST('VISIBLE ONLINE' AS sys.nvarchar(60)) AS status,
+  CAST(1 AS sys.bit) AS is_online,
+  CAST(CASE WHEN s.n < i.running THEN 0 ELSE 1 END AS sys.bit) AS is_idle,
+  CAST(0 AS INT) AS preemptive_switches_count,
+  CAST(0 AS INT) AS context_switches_count,
+  CAST(0 AS INT) AS idle_switches_count,
+  CAST(i.sessions / i.cpus + CASE WHEN s.n < i.sessions % i.cpus THEN 1 ELSE 0 END AS INT) AS current_tasks_count,
+  CAST(GREATEST(i.running - i.cpus, 0) / i.cpus + CASE WHEN s.n < GREATEST(i.running - i.cpus, 0) % i.cpus THEN 1 ELSE 0 END AS INT) AS runnable_tasks_count,
+  CAST(i.sessions / i.cpus + CASE WHEN s.n < i.sessions % i.cpus THEN 1 ELSE 0 END AS INT) AS current_workers_count,
+  CAST(i.active / i.cpus + CASE WHEN s.n < i.active % i.cpus THEN 1 ELSE 0 END AS INT) AS active_workers_count,
+  CAST(0 AS BIGINT) AS work_queue_count,
+  CAST(0 AS INT) AS pending_disk_io_count,
+  CAST(0 AS INT) AS queued_disk_io_count,
+  CAST(i.active / i.cpus + CASE WHEN s.n < i.active % i.cpus THEN 1 ELSE 0 END AS INT) AS load_factor,
+  CAST(0 AS INT) AS yield_count,
+  CAST(i.uptime_ms AS BIGINT) AS last_timer_activity,
+  CAST(0 AS sys.bit) AS failed_to_create_worker,
+  CAST(NULL AS sys.varbinary(8)) AS active_worker_address,
+  CAST(sys.babelfish_address(4096 + s.n) AS sys.varbinary(8)) AS memory_object_address,
+  CAST(sys.babelfish_address(4096 + s.n) AS sys.varbinary(8)) AS task_memory_object_address,
+  CAST(4000 AS BIGINT) AS quantum_length_us,
+  CAST((i.user_ms + i.system_ms) / i.cpus AS BIGINT) AS total_cpu_usage_ms,
+  CAST(NULL AS BIGINT) AS total_cpu_idle_capped_ms,
+  CAST(0 AS BIGINT) AS total_scheduler_delay_ms,
+  CAST(CAST(pg_catalog.current_setting('max_connections') AS BIGINT) / i.cpus AS INT) AS ideal_workers_limit,
+  CAST(0 AS INT) AS total_enqueued_tasks
+FROM sys.babelfish_os_info(sys.babelfish_max_server_memory()) i
+CROSS JOIN LATERAL pg_catalog.generate_series(0, CAST(i.cpus AS INT) - 1) AS s(n)
+WHERE sys.babelfish_require_server_state();
+GRANT SELECT ON sys.dm_os_schedulers TO PUBLIC;
+
+CREATE OR REPLACE VIEW sys.dm_os_nodes AS
+SELECT
+  CAST(0 AS SMALLINT) AS node_id,
+  CAST('ONLINE' AS sys.nvarchar(256)) AS node_state_desc,
+  CAST(sys.babelfish_address(8192) AS sys.varbinary(8)) AS memory_object_address,
+  CAST(sys.babelfish_address(8192) AS sys.varbinary(8)) AS memory_clerk_address,
+  CAST(NULL AS sys.varbinary(8)) AS io_completion_worker_address,
+  CAST(0 AS SMALLINT) AS memory_node_id,
+  CAST(CASE WHEN i.cpus < 63 THEN (CAST(1 AS BIGINT) << CAST(i.cpus AS INT)) - 1 ELSE -1 END AS BIGINT) AS cpu_affinity_mask,
+  CAST(i.cpus AS SMALLINT) AS online_scheduler_count,
+  CAST(GREATEST(i.cpus - i.running, 0) AS SMALLINT) AS idle_scheduler_count,
+  CAST(i.active AS INT) AS active_worker_count,
+  CAST(i.active / i.cpus AS INT) AS avg_load_balance,
+  CAST(0 AS BIGINT) AS timer_task_affinity_mask,
+  CAST(0 AS BIGINT) AS permanent_task_affinity_mask,
+  CAST(0 AS sys.bit) AS resource_monitor_state,
+  CAST(CASE WHEN i.cpus < 63 THEN (CAST(1 AS BIGINT) << CAST(i.cpus AS INT)) - 1 ELSE -1 END AS BIGINT) AS online_scheduler_mask,
+  CAST(0 AS SMALLINT) AS processor_group,
+  CAST(i.cpus AS INT) AS cpu_count,
+  CAST(0 AS BIGINT) AS cached_tasks,
+  CAST(0 AS BIGINT) AS cached_tasks_reused,
+  CAST(0 AS BIGINT) AS cached_tasks_removed
+FROM sys.babelfish_os_info(sys.babelfish_max_server_memory()) i
+WHERE sys.babelfish_require_server_state();
+GRANT SELECT ON sys.dm_os_nodes TO PUBLIC;
+
+/*
+ * Empty as on SQL Server for Linux.
+ */
+CREATE OR REPLACE VIEW sys.dm_os_windows_info AS
+SELECT
+  CAST('' AS sys.nvarchar(256)) AS windows_release,
+  CAST('' AS sys.nvarchar(256)) AS windows_service_pack_level,
+  CAST(NULL AS INT) AS windows_sku,
+  CAST(0 AS INT) AS os_language_version
+WHERE sys.babelfish_require_server_state();
+GRANT SELECT ON sys.dm_os_windows_info TO PUBLIC;
+
+/*
+ * Two clerks: the buffers in use, and all the rest.  The sum is Total Server Memory.
+ */
+CREATE OR REPLACE VIEW sys.dm_os_memory_clerks AS
+SELECT
+  CAST(sys.babelfish_address(c.n) AS sys.varbinary(8)) AS memory_clerk_address,
+  CAST(c.type AS sys.nvarchar(60)) AS type,
+  CAST(c.name AS sys.nvarchar(256)) AS name,
+  CAST(0 AS SMALLINT) AS memory_node_id,
+  CAST(c.kb AS BIGINT) AS pages_kb,
+  CAST(0 AS BIGINT) AS virtual_memory_reserved_kb,
+  CAST(0 AS BIGINT) AS virtual_memory_committed_kb,
+  CAST(0 AS BIGINT) AS awe_allocated_kb,
+  CAST(0 AS BIGINT) AS shared_memory_reserved_kb,
+  CAST(0 AS BIGINT) AS shared_memory_committed_kb,
+  CAST(8192 AS BIGINT) AS page_size_in_bytes,
+  CAST(sys.babelfish_address(c.n) AS sys.varbinary(8)) AS page_allocator_address,
+  CAST(sys.babelfish_address(0) AS sys.varbinary(8)) AS host_address,
+  CAST(c.broker AS sys.nvarchar(60)) AS parent_memory_broker_type
+FROM sys.babelfish_os_info(sys.babelfish_max_server_memory()) i
+CROSS JOIN LATERAL (VALUES
+  (16384, 'MEMORYCLERK_SQLBUFFERPOOL', 'Client-Default', i.buffers_kb, NULL),
+  (16385, 'MEMORYCLERK_SQLGENERAL', 'Client-Default', i.committed_kb - i.buffers_kb, 'MEMORYBROKER_FOR_STEAL')
+) AS c(n, type, name, kb, broker)
+WHERE sys.babelfish_require_server_state();
+GRANT SELECT ON sys.dm_os_memory_clerks TO PUBLIC;
+
+/*
+ * There is no cache that the sessions share, except the buffers.
+ */
+CREATE OR REPLACE VIEW sys.dm_os_memory_cache_counters AS
+SELECT
+  CAST(sys.babelfish_address(0) AS sys.varbinary(8)) AS cache_address,
+  CAST('' AS sys.nvarchar(256)) AS name,
+  CAST('' AS sys.nvarchar(60)) AS type,
+  CAST(0 AS BIGINT) AS pages_kb,
+  CAST(NULL AS BIGINT) AS pages_in_use_kb,
+  CAST(0 AS BIGINT) AS entries_count,
+  CAST(0 AS BIGINT) AS entries_in_use_count
+/* no row, or the error */
+WHERE NOT sys.babelfish_require_server_state();
+GRANT SELECT ON sys.dm_os_memory_cache_counters TO PUBLIC;
+
+/*
+ * The pages of all databases in the shared buffers.  page_id is the number of the page
+ * in its table or index, as each has a file of its own.
+ */
+CREATE OR REPLACE VIEW sys.dm_os_buffer_descriptors AS
+SELECT
+  CAST(b.database_id AS INT) AS database_id,
+  CAST(1 AS INT) AS file_id,
+  CAST(b.page_id AS INT) AS page_id,
+  CAST(NULL AS INT) AS page_level,
+  CAST(b.relid AS BIGINT) AS allocation_unit_id,
+  CAST(CASE WHEN NOT b.is_main THEN 'PFS_PAGE' WHEN b.is_index THEN 'INDEX_PAGE' ELSE 'DATA_PAGE' END AS sys.nvarchar(60)) AS page_type,
+  CAST(NULL AS INT) AS row_count,
+  CAST(NULL AS INT) AS free_space_in_bytes,
+  CAST(CASE WHEN b.is_modified THEN 1 ELSE 0 END AS sys.bit) AS is_modified,
+  CAST(0 AS INT) AS numa_node,
+  CAST(NULL AS BIGINT) AS read_microsec,
+  CAST(0 AS sys.bit) AS is_in_bpool_extension,
+  CAST(0 AS INT) AS error_code,
+  CAST(NULL AS sys.varbinary(8)) AS op_history,
+  CAST(NULL AS sys.varbinary(8)) AS buffer_address,
+  CAST(NULL AS sys.varbinary(8)) AS latch_address,
+  CAST(NULL AS sys.nvarchar(256)) AS latch_desc
+FROM sys.babelfish_buffers() b;
+GRANT SELECT ON sys.dm_os_buffer_descriptors TO PUBLIC;
+
+/*
+ * There is no SQL Server Agent, so there is no row that says it is stopped.
+ */
+CREATE OR REPLACE VIEW sys.dm_server_services AS
+SELECT
+  CAST('SQL Server (MSSQLSERVER)' AS sys.nvarchar(256)) AS servicename,
+  CAST(2 AS INT) AS startup_type,
+  CAST('Automatic' AS sys.nvarchar(256)) AS startup_type_desc,
+  CAST(4 AS INT) AS status,
+  CAST('Running' AS sys.nvarchar(256)) AS status_desc,
+  CAST(i.pid AS INT) AS process_id,
+  CAST(pg_catalog.to_char(pg_catalog.pg_postmaster_start_time(), 'YYYY-MM-DD HH24:MI:SS.US TZH:TZM') AS sys.datetimeoffset) AS last_startup_time,
+  CAST('' AS sys.nvarchar(256)) AS service_account,
+  CAST('' AS sys.nvarchar(256)) AS filename,
+  CAST('N' AS sys.nvarchar(1)) AS is_clustered,
+  CAST(NULL AS sys.nvarchar(256)) AS cluster_nodename,
+  CAST('N' AS sys.nvarchar(1)) AS instant_file_initialization_enabled
+FROM sys.babelfish_os_info(sys.babelfish_max_server_memory()) i
+WHERE sys.babelfish_require_server_state();
+GRANT SELECT ON sys.dm_server_services TO PUBLIC;
+
+CREATE OR REPLACE VIEW sys.dm_server_registry AS
+SELECT
+  CAST(NULL AS sys.nvarchar(256)) AS registry_key,
+  CAST(NULL AS sys.nvarchar(256)) AS value_name,
+  CAST(NULL AS sys.sql_variant) AS value_data
+/* no row, or the error */
+WHERE NOT sys.babelfish_require_server_state();
+GRANT SELECT ON sys.dm_server_registry TO PUBLIC;
+
+CREATE OR REPLACE VIEW sys.dm_server_memory_dumps AS
+SELECT
+  CAST('' AS sys.nvarchar(256)) AS filename,
+  CAST('1900-01-01' AS sys.datetimeoffset) AS creation_time,
+  CAST(NULL AS BIGINT) AS size_in_bytes
+/* no row, or the error */
+WHERE NOT sys.babelfish_require_server_state();
+GRANT SELECT ON sys.dm_server_memory_dumps TO PUBLIC;
+
+CREATE OR REPLACE VIEW sys.dm_os_cluster_nodes AS
+SELECT
+  CAST(NULL AS sys.nvarchar(128)) AS "NodeName",
+  CAST(NULL AS INT) AS status,
+  CAST('' AS sys.varchar(7)) AS status_description,
+  CAST(NULL AS sys.bit) AS is_current_owner
+/* no row, or the error */
+WHERE NOT sys.babelfish_require_server_state();
+GRANT SELECT ON sys.dm_os_cluster_nodes TO PUBLIC;
+
+/*
+ * There is no resource governor: the two pools that always exist.  The server does not
+ * tell its own work from that of the users, so all of it is in the default one.
+ */
+CREATE OR REPLACE VIEW sys.dm_resource_governor_resource_pools AS
+SELECT
+  CAST(p.id AS INT) AS pool_id,
+  CAST(p.name AS sys.nvarchar(256)) AS name,
+  CAST(pg_catalog.pg_postmaster_start_time() AS sys.datetime) AS statistics_start_time,
+  CAST(CASE p.id WHEN 2 THEN i.user_ms + i.system_ms ELSE 0 END AS BIGINT) AS total_cpu_usage_ms,
+  CAST(0 AS BIGINT) AS cache_memory_kb,
+  CAST(0 AS BIGINT) AS compile_memory_kb,
+  CAST(0 AS BIGINT) AS used_memgrant_kb,
+  CAST(0 AS BIGINT) AS total_memgrant_count,
+  CAST(0 AS BIGINT) AS total_memgrant_timeout_count,
+  CAST(0 AS INT) AS active_memgrant_count,
+  CAST(0 AS BIGINT) AS active_memgrant_kb,
+  CAST(0 AS INT) AS memgrant_waiter_count,
+  CAST(i.target_kb AS BIGINT) AS max_memory_kb,
+  CAST(CASE p.id WHEN 2 THEN i.committed_kb ELSE 0 END AS BIGINT) AS used_memory_kb,
+  CAST(i.target_kb AS BIGINT) AS target_memory_kb,
+  CAST(0 AS BIGINT) AS out_of_memory_count,
+  CAST(0 AS INT) AS min_cpu_percent,
+  CAST(100 AS INT) AS max_cpu_percent,
+  CAST(0 AS INT) AS min_memory_percent,
+  CAST(100 AS INT) AS max_memory_percent,
+  CAST(100 AS INT) AS cap_cpu_percent,
+  CAST(NULL AS INT) AS min_iops_per_volume,
+  CAST(NULL AS INT) AS max_iops_per_volume,
+  CAST(NULL AS INT) AS read_io_queued_total,
+  CAST(NULL AS INT) AS read_io_issued_total,
+  CAST(CASE p.id WHEN 2 THEN LEAST(io.r, 2147483647) ELSE 0 END AS INT) AS read_io_completed_total,
+  CAST(NULL AS INT) AS read_io_throttled_total,
+  CAST(CASE p.id WHEN 2 THEN io.rb ELSE 0 END AS BIGINT) AS read_bytes_total,
+  CAST(CASE p.id WHEN 2 THEN io.rms ELSE 0 END AS BIGINT) AS read_io_stall_total_ms,
+  CAST(NULL AS BIGINT) AS read_io_stall_queued_ms,
+  CAST(NULL AS INT) AS write_io_queued_total,
+  CAST(NULL AS INT) AS write_io_issued_total,
+  CAST(CASE p.id WHEN 2 THEN LEAST(io.w, 2147483647) ELSE 0 END AS INT) AS write_io_completed_total,
+  CAST(NULL AS INT) AS write_io_throttled_total,
+  CAST(CASE p.id WHEN 2 THEN io.wb ELSE 0 END AS BIGINT) AS write_bytes_total,
+  CAST(CASE p.id WHEN 2 THEN io.wms ELSE 0 END AS BIGINT) AS write_io_stall_total_ms,
+  CAST(NULL AS BIGINT) AS write_io_stall_queued_ms,
+  CAST(NULL AS INT) AS io_issue_violations_total,
+  CAST(NULL AS BIGINT) AS io_issue_delay_total_ms,
+  CAST(NULL AS BIGINT) AS io_issue_ahead_total_ms,
+  CAST(NULL AS INT) AS reserved_io_limited_by_volume_total,
+  CAST(NULL AS BIGINT) AS io_issue_delay_non_throttled_total_ms,
+  CAST(0 AS BIGINT) AS total_cpu_delayed_ms,
+  CAST(CASE p.id WHEN 2 THEN i.user_ms + i.system_ms ELSE 0 END AS BIGINT) AS total_cpu_active_ms,
+  CAST(0 AS BIGINT) AS total_cpu_violation_delay_ms,
+  CAST(0 AS BIGINT) AS total_cpu_violation_sec,
+  CAST(0 AS BIGINT) AS total_cpu_usage_preemptive_ms
+FROM sys.babelfish_os_info(sys.babelfish_max_server_memory()) i
+CROSS JOIN (SELECT CAST(SUM(f.reads) AS BIGINT) AS r, CAST(SUM(f.read_bytes) AS BIGINT) AS rb, CAST(SUM(f.read_ms) AS BIGINT) AS rms, CAST(SUM(f.writes) AS BIGINT) AS w, CAST(SUM(f.written_bytes) AS BIGINT) AS wb, CAST(SUM(f.write_ms) AS BIGINT) AS wms FROM sys.babelfish_file_io() f) AS io
+CROSS JOIN (VALUES (1, 'internal'), (2, 'default')) AS p(id, name)
+WHERE sys.babelfish_require_server_state();
+GRANT SELECT ON sys.dm_resource_governor_resource_pools TO PUBLIC;
+
+CREATE OR REPLACE VIEW sys.dm_resource_governor_workload_groups AS
+SELECT
+  CAST(p.id AS INT) AS group_id,
+  CAST(p.name AS sys.nvarchar(256)) AS name,
+  CAST(p.id AS INT) AS pool_id,
+  CAST(2 AS INT) AS external_pool_id,
+  CAST(pg_catalog.pg_postmaster_start_time() AS sys.datetime) AS statistics_start_time,
+  CAST(CASE p.id WHEN 2 THEN c.batches ELSE 0 END AS BIGINT) AS total_request_count,
+  CAST(0 AS BIGINT) AS total_queued_request_count,
+  CAST(CASE p.id WHEN 2 THEN i.active ELSE 0 END AS INT) AS active_request_count,
+  CAST(0 AS INT) AS queued_request_count,
+  CAST(0 AS BIGINT) AS total_cpu_limit_violation_count,
+  CAST(CASE p.id WHEN 2 THEN i.user_ms + i.system_ms ELSE 0 END AS BIGINT) AS total_cpu_usage_ms,
+  CAST(0 AS BIGINT) AS max_request_cpu_time_ms,
+  CAST(CASE p.id WHEN 2 THEN c.blocked ELSE 0 END AS INT) AS blocked_task_count,
+  CAST(CASE p.id WHEN 2 THEN c.waits ELSE 0 END AS BIGINT) AS total_lock_wait_count,
+  CAST(CASE p.id WHEN 2 THEN c.wait_ms ELSE 0 END AS BIGINT) AS total_lock_wait_time_ms,
+  CAST(CASE p.id WHEN 2 THEN c.compilations ELSE 0 END AS BIGINT) AS total_query_optimization_count,
+  CAST(0 AS BIGINT) AS total_suboptimal_plan_generation_count,
+  CAST(0 AS BIGINT) AS total_reduced_memgrant_count,
+  CAST(0 AS BIGINT) AS max_request_grant_memory_kb,
+  CAST(0 AS BIGINT) AS active_parallel_thread_count,
+  CAST('Medium' AS sys.nvarchar(256)) AS importance,
+  CAST(25 AS INT) AS request_max_memory_grant_percent,
+  CAST(0 AS INT) AS request_max_cpu_time_sec,
+  CAST(0 AS INT) AS request_memory_grant_timeout_sec,
+  CAST(0 AS INT) AS group_max_requests,
+  CAST(0 AS INT) AS max_dop,
+  CAST(1 AS INT) AS effective_max_dop,
+  CAST(0 AS BIGINT) AS total_cpu_usage_preemptive_ms,
+  CAST(25 AS FLOAT8) AS request_max_memory_grant_percent_numeric
+FROM sys.babelfish_os_info(sys.babelfish_max_server_memory()) i
+CROSS JOIN (
+  SELECT MAX(CASE p.counter_name WHEN 'Batch Requests/sec' THEN p.cntr_value END) AS batches,
+    MAX(CASE p.counter_name WHEN 'Processes blocked' THEN p.cntr_value END) AS blocked,
+    MAX(CASE p.counter_name WHEN 'Lock Waits/sec' THEN p.cntr_value END) AS waits,
+    MAX(CASE p.counter_name WHEN 'Lock Wait Time (ms)' THEN p.cntr_value END) AS wait_ms,
+    MAX(CASE p.counter_name WHEN 'SQL Compilations/sec' THEN p.cntr_value END) AS compilations
+  FROM sys.babelfish_performance_counters(0, false) p) AS c
+CROSS JOIN (VALUES (1, 'internal'), (2, 'default')) AS p(id, name)
+WHERE sys.babelfish_require_server_state();
+GRANT SELECT ON sys.dm_resource_governor_workload_groups TO PUBLIC;
 
 /* End of server state: views */
