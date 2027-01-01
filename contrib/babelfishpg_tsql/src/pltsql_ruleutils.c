@@ -115,6 +115,7 @@ typedef struct
 									 * handling */
 	Bitmapset  *appendparents;	/* if not null, map child Vars of these relids
 								 * back to the parent rel */
+	bool		unknown_node;	/* met a node that get_rule_expr cannot print */
 } deparse_context;
 
 /*
@@ -730,7 +731,16 @@ tsql_get_constraintdef_worker(Oid constraintId, bool fullCommand,
 				if (conForm->conrelid != InvalidOid)
 				{
 					/* relation constraint */
-					context = deparse_context_for(get_relation_name(conForm->conrelid),
+					char	   *relname = get_rel_name(conForm->conrelid);
+
+					/* another session has just dropped the table */
+					if (relname == NULL && missing_ok)
+					{
+						systable_endscan(scandesc);
+						table_close(relation, AccessShareLock);
+						return NULL;
+					}
+					context = deparse_context_for(relname ? relname : get_relation_name(conForm->conrelid),
 												  conForm->conrelid);
 				}
 				else
@@ -1174,7 +1184,20 @@ deparse_expression_pretty(Node *expr, List *dpcontext,
 	context.special_exprkind = EXPR_KIND_NONE;
 	context.appendparents = NULL;
 
+	context.unknown_node = false;
+
 	get_rule_expr(expr, &context, showimplicit);
+
+	/*
+	 * The catalog views call this for every row, so a node that is not known
+	 * here must not be an error: it would hide all the other rows as well.
+	 * PostgreSQL prints every node, in its own dialect.
+	 */
+	if (context.unknown_node)
+	{
+		pfree(buf.data);
+		return deparse_expression(expr, dpcontext, forceprefix, showimplicit);
+	}
 
 	return buf.data;
 }
@@ -1478,8 +1501,143 @@ get_rule_expr(Node *node, deparse_context *context,
 			appendStringInfoString(buf, "DEFAULT");
 			break;
 
+		case T_NamedArgExpr:
+			get_rule_expr((Node *) ((NamedArgExpr *) node)->arg, context, showimplicit);
+			break;
+
+		case T_DistinctExpr:
+			{
+				DistinctExpr *expr = (DistinctExpr *) node;
+
+				if (!PRETTY_PAREN(context))
+					appendStringInfoChar(buf, '(');
+				get_rule_expr_paren((Node *) linitial(expr->args), context, false, node);
+				appendStringInfoString(buf, " IS DISTINCT FROM ");
+				get_rule_expr_paren((Node *) lsecond(expr->args), context, false, node);
+				if (!PRETTY_PAREN(context))
+					appendStringInfoChar(buf, ')');
+			}
+			break;
+
+		case T_NullIfExpr:
+			{
+				NullIfExpr *nullifexpr = (NullIfExpr *) node;
+
+				appendStringInfoString(buf, "NULLIF(");
+				get_rule_expr((Node *) nullifexpr->args, context, false);
+				appendStringInfoChar(buf, ')');
+			}
+			break;
+
+		case T_MinMaxExpr:
+			{
+				MinMaxExpr *minmaxexpr = (MinMaxExpr *) node;
+
+				appendStringInfoString(buf, minmaxexpr->op == IS_GREATEST ? "GREATEST(" : "LEAST(");
+				get_rule_expr((Node *) minmaxexpr->args, context, false);
+				appendStringInfoChar(buf, ')');
+			}
+			break;
+
+		case T_ArrayCoerceExpr:
+			/* the list of an IN whose elements are converted */
+			get_rule_expr_paren((Node *) ((ArrayCoerceExpr *) node)->arg, context, false, node);
+			break;
+
+		case T_CaseExpr:
+			{
+				CaseExpr   *caseexpr = (CaseExpr *) node;
+				ListCell   *temp;
+
+				appendStringInfoString(buf, "CASE");
+				if (caseexpr->arg)
+				{
+					appendStringInfoChar(buf, ' ');
+					get_rule_expr((Node *) caseexpr->arg, context, false);
+				}
+				foreach(temp, caseexpr->args)
+				{
+					CaseWhen   *when = (CaseWhen *) lfirst(temp);
+					Node	   *w = (Node *) when->expr;
+
+					/*
+					 * For CASE x WHEN y the parser has made a comparison of a
+					 * CaseTestExpr with y, of which only y is shown. There may
+					 * be a conversion of the CaseTestExpr.  A comparison of
+					 * another form is shown as it is.
+					 */
+					if (caseexpr->arg && IsA(w, OpExpr))
+					{
+						List	   *args = ((OpExpr *) w)->args;
+
+						if (list_length(args) == 2 &&
+							IsA(strip_implicit_coercions(linitial(args)), CaseTestExpr))
+							w = (Node *) lsecond(args);
+					}
+					appendStringInfoString(buf, " WHEN ");
+					get_rule_expr(w, context, false);
+					appendStringInfoString(buf, " THEN ");
+					get_rule_expr((Node *) when->result, context, false);
+				}
+
+				/* without an ELSE the parser adds a NULL; ELSE NULL means the same */
+				if (caseexpr->defresult != NULL &&
+					!(IsA(caseexpr->defresult, Const) && ((Const *) caseexpr->defresult)->constisnull))
+				{
+					appendStringInfoString(buf, " ELSE ");
+					get_rule_expr((Node *) caseexpr->defresult, context, false);
+				}
+				appendStringInfoString(buf, " END");
+			}
+			break;
+
+		case T_CaseTestExpr:
+			/* only where the comparison of a simple CASE is not as expected */
+			appendStringInfoString(buf, "CASE_TEST_EXPR");
+			break;
+
+		case T_BooleanTest:
+			{
+				BooleanTest *btest = (BooleanTest *) node;
+				const char *test = NULL;
+
+				switch (btest->booltesttype)
+				{
+					case IS_TRUE:
+						test = " IS TRUE";
+						break;
+					case IS_NOT_TRUE:
+						test = " IS NOT TRUE";
+						break;
+					case IS_FALSE:
+						test = " IS FALSE";
+						break;
+					case IS_NOT_FALSE:
+						test = " IS NOT FALSE";
+						break;
+					case IS_UNKNOWN:
+						test = " IS UNKNOWN";
+						break;
+					case IS_NOT_UNKNOWN:
+						test = " IS NOT UNKNOWN";
+						break;
+				}
+				if (!PRETTY_PAREN(context))
+					appendStringInfoChar(buf, '(');
+				get_rule_expr_paren((Node *) btest->arg, context, false, node);
+				appendStringInfoString(buf, test);
+				if (!PRETTY_PAREN(context))
+					appendStringInfoChar(buf, ')');
+			}
+			break;
+
+		case T_CoerceToDomainValue:
+			appendStringInfoString(buf, "VALUE");
+			break;
+
 		default:
-			elog(ERROR, "unrecognized node type: %d", (int) nodeTag(node));
+			/* deparse_expression_pretty lets PostgreSQL print the expression */
+			context->unknown_node = true;
 			break;
 	}
 }

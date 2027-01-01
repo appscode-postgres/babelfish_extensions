@@ -1,0 +1,38 @@
+-- tsql
+CREATE TABLE cue_t (a int CONSTRAINT cue_df DEFAULT 5, b int, CONSTRAINT cue_ck CHECK (a > 0))
+GO
+-- psql
+-- expressions that only PostgreSQL can write: the T-SQL views show them as PostgreSQL does, and the other rows
+ALTER TABLE master_dbo.cue_t ADD CONSTRAINT cue_array CHECK ((ARRAY[a, b])[1] IS NOT NULL)
+GO
+ALTER TABLE master_dbo.cue_t ADD CONSTRAINT cue_row CHECK (ROW(a, b) <> ROW(1, 1))
+GO
+ALTER TABLE master_dbo.cue_t ADD COLUMN c pg_catalog.text DEFAULT CURRENT_USER
+GO
+-- tsql
+SELECT name, definition FROM sys.check_constraints WHERE name LIKE 'cue_%' ORDER BY name
+GO
+~~START~~
+varchar#!#nvarchar
+cue_array#!#(((ARRAY[a, b])[1] IS NOT NULL))
+cue_ck#!#((a > 0))
+cue_row#!#(((a <> 1) OR (b <> 1)))
+~~END~~
+
+SELECT definition FROM sys.default_constraints WHERE parent_object_id = OBJECT_ID('cue_t') ORDER BY parent_column_id
+GO
+~~START~~
+nvarchar
+((5))
+CURRENT_USER
+~~END~~
+
+SELECT COUNT(*) FROM sys.syscomments WHERE id IN (SELECT object_id FROM sys.check_constraints WHERE name LIKE 'cue_%')
+GO
+~~START~~
+int
+3
+~~END~~
+
+DROP TABLE cue_t
+GO
