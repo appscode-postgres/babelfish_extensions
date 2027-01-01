@@ -15,10 +15,12 @@
  * The counter is not right in three cases.
  *
  * A session sends its changes when it is idle and at most once per second, so
- * those of other sessions come late.
+ * those of other sessions come late: if a session has just sent something, and
+ * then stays idle after the commit, 10 seconds (PGSTAT_IDLE_INTERVAL).
  *
- * It can stay wrong by a few rows, see counter_is_consistent(): a small table is
- * counted then.
+ * It can stay wrong if several sessions change a table at the same time, and by
+ * as many rows as they changed, see counter_is_consistent().  A small table is
+ * counted then, a large one is checked, see checked_rows().
  *
  * And the statistics are lost in a crash, and with pg_stat_reset(): after that
  * the counter starts at 0 for a table that has rows.  It is right again after
@@ -263,8 +265,8 @@ probe_rows(Oid relid)
  * Do the counters of the table agree with each other?  The counter of live rows
  * is not allowed to be negative: if one session inserts a row, and another
  * deletes it and sends that first, 0 - 1 + 1 is 1, and stays so.  An ANALYZE
- * sees committed rows that their session has yet to send, which are added once
- * more afterwards.  Without such an accident live rows are the inserted minus the
+ * sees committed changes that their session has yet to send, which are added once
+ * more afterwards: a load right before it counts twice.  Without such an accident live rows are the inserted minus the
  * deleted ones, and dead rows the updated and deleted ones, or nothing has
  * changed since the last ANALYZE.  A rollback looks like an accident too, as the
  * counters of inserted and deleted rows include what was rolled back.
@@ -279,6 +281,50 @@ counter_is_consistent(PgStat_StatTabEntry *shared)
 }
 
 /*
+ * The number of rows of a table of more than PROBE_PAGES pages whose counter is
+ * not consistent.  "inserted" and "deleted" are those since the statistics began.
+ *
+ * If that was before the table was created, it cannot have more rows than were
+ * ever inserted.  This makes the count exact after one or more loads, if nothing
+ * was deleted and no load rolled back.
+ *
+ * For the rest there is a second opinion: the rows per page at the last ANALYZE
+ * or VACUUM times the present pages, or the inserted minus the deleted rows if
+ * there was none.  If both agree within a tenth, the counter is good enough.  If
+ * not, PROBE_PAGES pages of the table tell which of them is nearer.
+ *
+ * So the error that can remain is about a tenth of the table, as long as one of
+ * the two is right and the pages looked at are like the others.  It is larger if
+ * neither is right, as with a load counted twice and then many rows deleted that
+ * have not been vacuumed: then it is that of the nearer one.  The next ANALYZE
+ * ends it.
+ */
+static int64
+checked_rows(Oid relid, HeapTuple classtup, int64 live, int64 inserted, int64 deleted, int64 pages)
+{
+	Form_pg_class form = (Form_pg_class) GETSTRUCT(classtup);
+	double		other;
+	double		sample;
+
+	if (live > inserted && inserted > 0 && stats_since_creation(classtup))
+		live = inserted;
+
+	if (form->reltuples >= 0 && form->relpages > 0)
+		other = (double) form->reltuples / form->relpages * pages;
+	else
+		other = Max(inserted - deleted, 0);
+	if (fabs(live - other) <= Max(live, other) / 10)
+		return live;
+
+	sample = probe_rows(relid);
+	if (sample == 0)
+		return 0;				/* searched, there is none */
+	if (sample > 0 && fabs(other - sample) < fabs(live - sample))
+		return Max((int64) rint(other), 1);
+	return live;
+}
+
+/*
  * The number of rows of one table, see the head of the file.
  */
 static int64
@@ -290,6 +336,8 @@ table_rows(Oid relid, HeapTuple classtup)
 	PgStat_StatTabEntry *to_free;
 	int			save_consistency = pgstat_fetch_consistency;
 	int64		live = 0;
+	int64		inserted = 0;
+	int64		deleted = 0;
 	bool		complete = false;
 	bool		consistent = true;
 	int64		pages;
@@ -306,6 +354,8 @@ table_rows(Oid relid, HeapTuple classtup)
 	if (shared != NULL)
 	{
 		live = shared->live_tuples;
+		inserted = shared->tuples_inserted;
+		deleted = shared->tuples_deleted;
 		consistent = counter_is_consistent(shared);
 		/* each of these has set the counter to what it found in the table */
 		complete = (shared->vacuum_count + shared->autovacuum_count + shared->analyze_count + shared->autoanalyze_count) > 0;
@@ -325,6 +375,8 @@ table_rows(Oid relid, HeapTuple classtup)
 			complete = true;
 		}
 		live += status->counts.delta_live_tuples;
+		inserted += status->counts.tuples_inserted;
+		deleted += status->counts.tuples_deleted;
 
 		/* and the open transaction, from the outside in: a TRUNCATE takes off all that was before */
 		for (PgStat_TableXactStatus *trans = status->trans; trans != NULL; trans = trans->upper)
@@ -339,6 +391,8 @@ table_rows(Oid relid, HeapTuple classtup)
 				complete = true;
 			}
 			live += trans->tuples_inserted - trans->tuples_deleted;
+			inserted += trans->tuples_inserted;
+			deleted += trans->tuples_deleted;
 		}
 		list_free(levels);
 	}
@@ -354,9 +408,8 @@ table_rows(Oid relid, HeapTuple classtup)
 	if (pages == 0)
 		return 0;
 
-	/* wrong by a few rows at most, that does not matter for a large table */
 	if (live > 0 && complete && pages > PROBE_PAGES)
-		return live;
+		return checked_rows(relid, classtup, live, inserted, deleted, pages);
 
 	/*
 	 * The statistics were lost or are not right, or they say that the table is
