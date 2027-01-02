@@ -1215,9 +1215,9 @@ typedef struct PLtsql_stmt_execsql
 	bool        is_schemabinding; /* Is schema binding? */
 
 	/*
-	 * INSERT ... EXEC sp_executesql.  exec_sp is the sp_executesql call, and
-	 * exec_sp_insert the same INSERT reading from it the way it would from
-	 * EXEC of a string.
+	 * INSERT ... EXEC sp_executesql, and INSERT ... EXEC (string).  exec_sp is
+	 * the EXEC on its own, and exec_sp_insert the same INSERT reading from
+	 * EXEC(''), in the place of which it runs exec_sp.
 	 *
 	 * For any INSERT ... EXEC, exec_sp_name_dno is the variable holding the
 	 * procedure name in EXEC @name, else -1, and return_code_dno the one for
@@ -1647,7 +1647,7 @@ typedef struct PLtsql_execstate
 	/* running an INSERT ... EXECUTE, its triggers included */
 	bool		in_insert_exec;
 
-	/* INSERT to run around the sp_executesql call being made */
+	/* INSERT to run around the EXEC being made, see exec_insert_exec_sp() */
 	PLtsql_stmt_execsql *pending_insert;
 
 	uint64		cursor_owner;	/* identifies it in cursor.c */

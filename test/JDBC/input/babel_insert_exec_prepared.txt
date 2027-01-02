@@ -1,0 +1,20 @@
+# INSERT ... EXEC sent by a driver as a prepared statement with parameters (sp_prepexec and sp_execute)
+CREATE TABLE iep_src(i int, s varchar(20))
+INSERT iep_src VALUES (1, 'a'), (2, 'b'), (3, 'c')
+CREATE TABLE iep_t(i int, s varchar(20))
+CREATE PROCEDURE iep_p @n int AS EXEC sp_executesql N'SELECT i, s FROM iep_src WHERE i >= @m', N'@m int', @m = @n; EXEC('SELECT i + 10, s FROM iep_src WHERE i = ' + @n)
+prepst#!#INSERT iep_t EXEC iep_p @a#!#int|-|a|-|2
+prepst#!#exec#!#int|-|a|-|3
+SELECT i, s FROM iep_t ORDER BY i
+TRUNCATE TABLE iep_t
+prepst#!#INSERT iep_t EXEC(@q)#!#nvarchar|-|q|-|EXEC iep_p 1
+prepst#!#exec#!#nvarchar|-|q|-|SELECT 77, 'text'
+prepst#!#INSERT iep_t(s, i) EXEC(N'SELECT s, i + 100 FROM iep_src WHERE i = ' + @q)#!#nvarchar|-|q|-|2
+prepst#!#INSERT iep_t EXEC sp_executesql @q#!#nvarchar|-|q|-|SELECT i + 200, s FROM iep_src WHERE i = 2
+SELECT i, s FROM iep_t ORDER BY i
+prepst#!#INSERT iep_t EXEC(@q)#!#nvarchar|-|q|-|SELECT 1, 2, 3
+prepst#!#EXEC iep_p @a#!#int|-|a|-|3
+SELECT COUNT(*) FROM iep_t
+DROP PROCEDURE iep_p
+DROP TABLE iep_t
+DROP TABLE iep_src

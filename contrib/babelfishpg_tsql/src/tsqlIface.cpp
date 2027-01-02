@@ -211,7 +211,8 @@ static PLtsql_var *lookup_cursor(TSqlParser::Cursor_nameContext *ctx, int lineno
 static int read_extended_cursor_option(TSqlParser::Declare_cursor_optionsContext *ctx, int current_cursor_option);
 static PLtsql_stmt *makeDeclTableStmt(PLtsql_variable *var, PLtsql_type *type, int lineno);
 static void *makeReturnQueryStmt(TSqlParser::Select_statement_standaloneContext *ctx, bool itvf);
-static PLtsql_stmt *makeSpExecutesqlAlternative(TSqlParser::Execute_bodyContext *body, int lineno, int *name_dno);
+static PLtsql_stmt *makeSpExecutesqlAlternative(TSqlParser::Execute_bodyContext *body, int lineno, int *name_dno, bool insert = false);
+static PLtsql_stmt *makeExecBatch(TSqlParser::Execute_bodyContext *body, int lineno, ParseTree *fragment);
 static PLtsql_stmt *makeSpStatement(const std::string& sp_name, TSqlParser::Execute_statement_argContext *sp_args, int lineno, int return_code_dno);
 static void makeSpParams(TSqlParser::Execute_statement_argContext *ctx, std::vector<tsql_exec_param *> &params);
 static tsql_exec_param *makeSpParam(TSqlParser::Execute_statement_arg_namedContext *ctx);
@@ -2417,7 +2418,8 @@ public:
 		/*
 		 * INSERT ... EXEC sp_executesql: sp_executesql is not a procedure, so
 		 * the INSERT reads from an EXEC of a string, and the executor hands
-		 * it the sp_executesql call.  This must precede run().
+		 * it the sp_executesql call.  The same for INSERT ... EXEC (@string),
+		 * as the backend parser knows a literal only.  This must precede run().
 		 */
 		PLtsql_expr *insert_query = nullptr;
 
@@ -2425,7 +2427,40 @@ public:
 		{
 			auto	   *es = ctx->insert_statement()->insert_statement_value()->execute_statement();
 
-			stmt->exec_sp = makeSpExecutesqlAlternative(es->execute_body(), getLineNo(ctx), &stmt->exec_sp_name_dno);
+			/* there is no plan to recompile; the other options are an error in SQL Server too */
+			for (auto *opt : es->execute_body()->execute_option())
+			{
+				if (!opt->RECOMPILE())
+				{
+					auto		at = getLineAndPos(opt);
+
+					throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, format_errmsg("syntax error near %s at line %lu and character position %lu", ("'" + getFullText(opt->SETS()) + "'").c_str(), (int64_t) at.first, (int64_t) at.second), at);
+				}
+				statementMutator->add(opt->getStart()->getStartIndex(), getFullText(opt), "");
+			}
+			for (auto *comma : es->execute_body()->COMMA())
+				statementMutator->add(comma->getSymbol()->getStartIndex(), ",", "");
+			if (es->execute_body()->WITH())
+				statementMutator->add(es->execute_body()->WITH()->getSymbol()->getStartIndex(), getFullText(es->execute_body()->WITH()), "");
+
+			if (ctx->insert_statement()->TOP())
+				throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "TOP in an INSERT ... EXEC statement is not currently supported in Babelfish", getLineAndPos(ctx->insert_statement()->TOP()));
+
+			/* not to be dropped silently with the text of the EXEC */
+			if (!es->execute_body()->execute_var_string_option().empty())
+				throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "The AS and AT clauses of INSERT ... EXEC (string) are not currently supported in Babelfish", getLineAndPos(es->execute_body()->execute_var_string_option()[0]));
+
+			if (es->execute_body()->LR_BRACKET())
+			{
+				stmt->exec_sp = makeExecBatch(es->execute_body(), getLineNo(ctx), es);
+
+				PLtsql_expr_query_mutator mutator(((PLtsql_stmt_exec_batch *) stmt->exec_sp)->expr, es);
+				mutator.markSelectFragment(es);
+				add_rewritten_query_fragment_to_mutator(&mutator);
+				mutator.run();
+			}
+			else
+				stmt->exec_sp = makeSpExecutesqlAlternative(es->execute_body(), getLineNo(ctx), &stmt->exec_sp_name_dno, true);
 			if (stmt->exec_sp)
 				insert_query = statementMutator->rewrittenHead(es->getStart()->getStartIndex(), "EXEC('')");
 		}
@@ -6745,6 +6780,26 @@ makeInsertBulkStatement(TSqlParser::Dml_statementContext *ctx)
 	return (PLtsql_stmt *) stmt;
 }
 
+/*
+ * EXEC (string + string ...).  The offsets in the text that rewrites need are
+ * recorded for fragment.
+ */
+static PLtsql_stmt *
+makeExecBatch(TSqlParser::Execute_bodyContext *body, int lineno, ParseTree *fragment)
+{
+	PLtsql_stmt_exec_batch *result = (PLtsql_stmt_exec_batch *) palloc0(sizeof(*result));
+	std::vector<TSqlParser::Execute_var_stringContext *> strings = body->execute_var_string();
+	Token	   *first = strings.front()->getStart();
+	Token	   *last = strings.back()->getStop();
+
+	result->cmd_type = PLTSQL_STMT_EXEC_BATCH;
+	result->lineno = lineno;
+	result->expr = makeTsqlExpr(first->getInputStream()->getText(misc::Interval(first->getStartIndex(), last->getStopIndex())), true);
+	recordSelectFragmentOffsets(fragment, first->getStartIndex(), last->getStopIndex(), 0);
+
+	return (PLtsql_stmt *) result;
+}
+
 PLtsql_stmt *
 makeExecuteStatement(TSqlParser::Execute_statementContext *ctx)
 {
@@ -6753,28 +6808,7 @@ makeExecuteStatement(TSqlParser::Execute_statementContext *ctx)
 
 	if (body->LR_BRACKET()) /* execute a character string */
 	{
-		PLtsql_stmt_exec_batch *result = (PLtsql_stmt_exec_batch *) palloc0(sizeof(*result));
-		result->cmd_type = PLTSQL_STMT_EXEC_BATCH;
-		result->lineno = getLineNo(ctx);
-
-		std::vector<TSqlParser::Execute_var_stringContext *> exec_strings = body->execute_var_string();
-		std::stringstream ss;
-		if (!exec_strings.empty())
-		{
-			ss << ::getFullText(exec_strings[0]);
-			for (size_t i = 1; i < exec_strings.size(); i++)
-			{
-				ss << " + " << ::getFullText(exec_strings[i]);
-			}
-		}
-		std::string expr_query = ss.str();
-		result->expr = makeTsqlExpr(expr_query, true);
-		if (!exec_strings.empty())
-		{
-			recordSelectFragmentOffsets(ctx->parent, exec_strings[0]->getStart()->getStartIndex(), exec_strings[exec_strings.size()-1]->getStop()->getStopIndex(), 0);
-		}
-
-		return (PLtsql_stmt *) result;
+		return makeExecBatch(body, getLineNo(ctx), ctx->parent);
 	}
 	else /* execute a stored procedure or function */
 	{
@@ -11499,8 +11533,9 @@ read_extended_cursor_option(TSqlParser::Declare_cursor_optionsContext *ctx, int 
  * holding the procedure name in EXEC @name, else -1.
  */
 static PLtsql_stmt *
-makeSpExecutesqlAlternative(TSqlParser::Execute_bodyContext *body, int lineno, int *name_dno)
+makeSpExecutesqlAlternative(TSqlParser::Execute_bodyContext *body, int lineno, int *name_dno, bool insert)
 {
+	std::string called = "sp_executesql";
 	int			return_code_dno = -1;
 	auto	   *name = body->func_proc_name_server_database_schema();
 
@@ -11516,7 +11551,14 @@ makeSpExecutesqlAlternative(TSqlParser::Execute_bodyContext *body, int lineno, i
 		std::string proc = name->procedure ? stripQuoteFromId(name->procedure) : "";
 		std::string schema = name->schema ? stripQuoteFromId(name->schema) : "";
 
-		if (!string_matches(proc.c_str(), "sp_executesql") ||
+		/* an INSERT can read from these as well */
+		for (const char *other : {"sp_execute", "sp_prepexec"})
+		{
+			if (insert && string_matches(proc.c_str(), other))
+				called = other;
+		}
+
+		if (!string_matches(proc.c_str(), called.c_str()) ||
 			!(schema.empty() || string_matches(schema.c_str(), "sys") || string_matches(schema.c_str(), "dbo")))
 			return nullptr;
 	}
@@ -11526,7 +11568,7 @@ makeSpExecutesqlAlternative(TSqlParser::Execute_bodyContext *body, int lineno, i
 	if (body->return_status)
 		return_code_dno = getVarno(body->LOCAL_ID()[0]);
 
-	return makeSpStatement("sp_executesql", body->execute_statement_arg(), lineno, return_code_dno);
+	return makeSpStatement(called, body->execute_statement_arg(), lineno, return_code_dno);
 }
 
 static PLtsql_stmt *

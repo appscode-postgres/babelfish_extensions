@@ -1889,6 +1889,34 @@ exec_stmt_exec_batch(PLtsql_execstate *estate, PLtsql_stmt_exec_batch *stmt)
 	return exec_in_call_context(estate, (PLtsql_stmt *) stmt, run_exec_batch);
 }
 
+/*
+ * Run estate->pending_insert, whose source is the call fcinfo of the inline
+ * handler.  Returns the OUTPUT values of the call.
+ */
+static Datum
+run_pending_insert(PLtsql_execstate *estate, FunctionCallInfo fcinfo)
+{
+	PLtsql_stmt_execsql *insert = estate->pending_insert;
+
+	/* insert_exec_block() takes fcinfo, and gives the string its scope */
+	estate->pending_insert = NULL;
+	pltsql_insert_exec_call = fcinfo;
+	pltsql_insert_exec_cxt = CurrentMemoryContext;
+	pltsql_insert_exec_retval = (Datum) 0;
+	PG_TRY();
+	{
+		exec_stmt_execsql(estate, insert);
+	}
+	PG_FINALLY();
+	{
+		pltsql_insert_exec_call = NULL;
+		pltsql_insert_exec_cxt = NULL;
+	}
+	PG_END_TRY();
+
+	return pltsql_insert_exec_retval;
+}
+
 static int
 run_exec_batch(PLtsql_execstate *estate, PLtsql_stmt *pstmt)
 {
@@ -1914,6 +1942,19 @@ run_exec_batch(PLtsql_execstate *estate, PLtsql_stmt *pstmt)
 	 * querystring we have to execute.
 	 */
 	query = exec_eval_expr(estate, stmt->expr, &isnull, &restype, &restypmod);
+	if (estate->pending_insert)
+	{
+		/* of a null string, no rows */
+		codeblock = makeNode(InlineCodeBlock);
+		codeblock->source_text = isnull ? "" : convert_value_to_string(estate, query, restype);
+		codeblock->langIsTrusted = true;
+		MemSet(fcinfo, 0, SizeForFunctionCallInfo(1));
+		fcinfo->nargs = 1;
+		fcinfo->args[0].value = PointerGetDatum(codeblock);
+		run_pending_insert(estate, fcinfo);
+		exec_eval_cleanup(estate);
+		return PLTSQL_RC_OK;
+	}
 	if (isnull)
 	{
 		/* No op in case of null */
@@ -2072,26 +2113,7 @@ execute_batch(PLtsql_execstate *estate, char *batch, InlineCodeBlockArgs *args, 
 	 */
 	fcinfo->isnull = true;
 	if (inserting)
-	{
-		PLtsql_stmt_execsql *insert = estate->pending_insert;
-
-		/* the INSERT calls the inline handler, which uses fcinfo */
-		estate->pending_insert = NULL;
-		pltsql_insert_exec_call = fcinfo;
-		pltsql_insert_exec_cxt = CurrentMemoryContext;
-		pltsql_insert_exec_retval = (Datum) 0;
-		PG_TRY();
-		{
-			exec_stmt_execsql(estate, insert);
-		}
-		PG_FINALLY();
-		{
-			pltsql_insert_exec_call = NULL;
-			pltsql_insert_exec_cxt = NULL;
-		}
-		PG_END_TRY();
-		retval = pltsql_insert_exec_retval;
-	}
+		retval = run_pending_insert(estate, fcinfo);
 	else
 	{
 		PG_TRY();
@@ -5666,6 +5688,7 @@ exec_insert_exec_named(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt)
 	return rc;
 }
 
+/* INSERT ... EXEC sp_executesql and INSERT ... EXEC (string) */
 static int
 exec_insert_exec_sp(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt)
 {
@@ -5674,7 +5697,10 @@ exec_insert_exec_sp(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt)
 	estate->pending_insert = stmt->exec_sp_insert;
 	PG_TRY();
 	{
-		rc = exec_stmt_exec_sp(estate, (PLtsql_stmt_exec_sp *) stmt->exec_sp);
+		if (stmt->exec_sp->cmd_type == PLTSQL_STMT_EXEC_BATCH)
+			rc = exec_stmt_exec_batch(estate, (PLtsql_stmt_exec_batch *) stmt->exec_sp);
+		else
+			rc = exec_stmt_exec_sp(estate, (PLtsql_stmt_exec_sp *) stmt->exec_sp);
 	}
 	PG_FINALLY();
 	{

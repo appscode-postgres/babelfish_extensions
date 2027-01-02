@@ -1,0 +1,73 @@
+# INSERT ... EXEC sent by a driver as a prepared statement with parameters (sp_prepexec and sp_execute)
+CREATE TABLE iep_src(i int, s varchar(20))
+INSERT iep_src VALUES (1, 'a'), (2, 'b'), (3, 'c')
+~~ROW COUNT: 3~~
+
+CREATE TABLE iep_t(i int, s varchar(20))
+CREATE PROCEDURE iep_p @n int AS EXEC sp_executesql N'SELECT i, s FROM iep_src WHERE i >= @m', N'@m int', @m = @n; EXEC('SELECT i + 10, s FROM iep_src WHERE i = ' + @n)
+prepst#!#INSERT iep_t EXEC iep_p ?#!#int|-|a|-|2
+~~ROW COUNT: 3~~
+
+prepst#!#exec#!#int|-|a|-|3
+~~ROW COUNT: 2~~
+
+SELECT i, s FROM iep_t ORDER BY i
+~~START~~
+int#!#varchar
+2#!#b
+3#!#c
+3#!#c
+12#!#b
+13#!#c
+~~END~~
+
+TRUNCATE TABLE iep_t
+prepst#!#INSERT iep_t EXEC(?)#!#nvarchar|-|q|-|EXEC iep_p 1
+~~ROW COUNT: 4~~
+
+prepst#!#exec#!#nvarchar|-|q|-|SELECT 77, 'text'
+~~ROW COUNT: 1~~
+
+prepst#!#INSERT iep_t(s, i) EXEC(N'SELECT s, i + 100 FROM iep_src WHERE i = ' + ?)#!#nvarchar|-|q|-|2
+~~ROW COUNT: 1~~
+
+prepst#!#INSERT iep_t EXEC sp_executesql ?#!#nvarchar|-|q|-|SELECT i + 200, s FROM iep_src WHERE i = 2
+~~ROW COUNT: 1~~
+
+SELECT i, s FROM iep_t ORDER BY i
+~~START~~
+int#!#varchar
+1#!#a
+2#!#b
+3#!#c
+11#!#a
+77#!#text
+102#!#b
+202#!#b
+~~END~~
+
+prepst#!#INSERT iep_t EXEC(?)#!#nvarchar|-|q|-|SELECT 1, 2, 3
+~~ERROR (Code: 213)~~
+
+~~ERROR (Message: Column name or number of supplied values does not match table definition.)~~
+
+prepst#!#EXEC iep_p ?#!#int|-|a|-|3
+~~START~~
+int#!#varchar
+3#!#c
+~~END~~
+
+~~START~~
+int#!#varchar
+13#!#c
+~~END~~
+
+SELECT COUNT(*) FROM iep_t
+~~START~~
+int
+7
+~~END~~
+
+DROP PROCEDURE iep_p
+DROP TABLE iep_t
+DROP TABLE iep_src

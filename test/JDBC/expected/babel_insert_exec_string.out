@@ -1,0 +1,482 @@
+-- INSERT ... EXEC (@string), EXEC (@a + N'text' + @b) and strings of max types as the source, also from
+-- sp_executesql, prepared and in triggers; sp_execute and sp_prepexec as the source.
+CREATE DATABASE babel_iexs_db
+GO
+USE babel_iexs_db
+GO
+SET NOCOUNT ON
+GO
+CREATE TABLE src(i int, s varchar(20)); INSERT src VALUES (1,'a'),(2,'b'),(3,'c');
+CREATE TABLE lg(n int IDENTITY, t varchar(60));
+CREATE TABLE tgt(i int, s varchar(20));
+GO
+CREATE PROCEDURE p_plain AS SELECT i, s FROM src;
+GO
+CREATE PROCEDURE p_spx AS EXEC sp_executesql N'SELECT i, s FROM src WHERE i>=@m', N'@m int', @m=2;
+GO
+
+-- EXEC(@var) forms
+DECLARE @a nvarchar(100)=N'SELECT i, s ', @b varchar(max)='FROM src', @c nvarchar(max)=NULL, @r int; DROP TABLE IF EXISTS #t; CREATE TABLE #t(i int, s varchar(20)); INSERT #t EXEC(@a+@b); SELECT @@ROWCOUNT; INSERT INTO #t (i,s) EXECUTE(@a + N' FROM' + ' src WHERE i=' + '1'); SELECT @@ROWCOUNT; SET @b=REPLICATE(CAST(' ' AS varchar(max)),9000)+@b; INSERT #t EXEC(@a+@b); SELECT @@ROWCOUNT; INSERT #t EXEC(@c); SELECT @@ROWCOUNT; INSERT #t EXEC(''); SELECT @@ROWCOUNT; DECLARE @v TABLE(i int, s varchar(20)); INSERT @v EXEC(@a+@b); SELECT COUNT(*) FROM @v; SELECT COUNT(*) FROM #t; INSERT #t EXEC('p_spx'); SELECT @@ROWCOUNT; INSERT #t(s,i) EXEC ('EXEC p_plain'); SELECT @@ROWCOUNT;
+GO
+~~START~~
+int
+3
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+int
+3
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+~~START~~
+int
+3
+~~END~~
+
+~~START~~
+int
+7
+~~END~~
+
+~~START~~
+int
+2
+~~END~~
+
+~~ERROR (Code: 8114)~~
+
+~~ERROR (Message: invalid input syntax for type integer: "a")~~
+
+DECLARE @a nvarchar(100)=N'SELECT 1,2,3'; INSERT tgt EXEC(@a); SELECT 'next';
+GO
+~~ERROR (Code: 213)~~
+
+~~ERROR (Message: Column name or number of supplied values does not match table definition.)~~
+
+DECLARE @a nvarchar(100)=N'SELECT FROM WHERE'; INSERT tgt EXEC(@a); SELECT 'next';
+GO
+~~ERROR (Code: 102)~~
+
+~~ERROR (Message: syntax error near 'FROM' at line 1 and character position 7)~~
+
+~~START~~
+varchar
+next
+~~END~~
+
+DECLARE @a nvarchar(100)=N'USE tempdb; SELECT 1, DB_NAME()'; INSERT tgt EXEC(@a); SELECT * FROM tgt; SELECT CASE WHEN DB_NAME()='tempdb' THEN 'moved' ELSE 'back' END; TRUNCATE TABLE tgt;
+GO
+~~START~~
+int#!#varchar
+1#!#tempdb
+~~END~~
+
+~~START~~
+varchar
+back
+~~END~~
+
+DECLARE @a int=5; INSERT tgt EXEC(@a); SELECT 'next';
+GO
+~~ERROR (Code: 102)~~
+
+~~ERROR (Message: syntax error near '5' at line 1 and character position 0)~~
+
+~~START~~
+varchar
+next
+~~END~~
+
+
+-- outer sp_executesql does the INSERT EXEC itself, and prepared
+DROP TABLE IF EXISTS #t; CREATE TABLE #t(i int, s varchar(20)); EXEC sp_executesql N'INSERT #t EXEC p_spx; SELECT @@ROWCOUNT; INSERT #t EXEC(@q); SELECT @@ROWCOUNT', N'@q nvarchar(100)', N'EXEC p_spx'; SELECT COUNT(*) FROM #t; DECLARE @h int; EXEC sp_prepexec @h OUTPUT, N'@q nvarchar(100)', N'INSERT #t EXEC(@q)', N'EXEC p_spx'; EXEC sp_execute @h, N'SELECT 1,''z'''; EXEC sp_unprepare @h; SELECT COUNT(*) FROM #t;
+GO
+~~START~~
+int
+2
+~~END~~
+
+~~START~~
+int
+2
+~~END~~
+
+~~START~~
+int
+4
+~~END~~
+
+~~START~~
+int
+7
+~~END~~
+
+
+-- INSERT EXEC in trigger and in function
+CREATE TABLE tr25(i int);
+GO
+CREATE TRIGGER t25 ON tr25 AFTER INSERT AS INSERT tgt EXEC p_spx; DECLARE @q varchar(99)='SELECT 9,''tr'''; INSERT tgt EXEC(@q);
+GO
+INSERT tr25 VALUES(1); SELECT * FROM tgt; TRUNCATE TABLE tgt;
+GO
+~~START~~
+int#!#varchar
+2#!#b
+3#!#c
+9#!#tr
+~~END~~
+
+
+-- COMMIT with two open transactions outside
+CREATE PROCEDURE b01 AS SELECT 1,'x'; EXEC('COMMIT'); SELECT @@TRANCOUNT,'y';
+GO
+BEGIN TRAN; BEGIN TRAN; INSERT tgt EXEC b01; SELECT @@ERROR, @@TRANCOUNT;
+GO
+~~ERROR (Code: 266)~~
+
+~~ERROR (Message: Transaction count after execution indicates a mismatch number of BEGIN and COMMIT statements. Previous count 2 current count 1)~~
+
+~~START~~
+int#!#int
+266#!#1
+~~END~~
+
+SELECT @@TRANCOUNT; IF @@TRANCOUNT>0 ROLLBACK; SELECT * FROM tgt; TRUNCATE TABLE tgt;
+GO
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+int#!#varchar
+~~END~~
+
+
+-- sp_execute and sp_prepexec as the source
+DECLARE @h int; EXEC sp_prepare @h OUTPUT, N'@p int', N'SELECT @p, ''prep'''; INSERT tgt EXEC sp_execute @h, 5; SELECT @@ROWCOUNT; EXEC sp_unprepare @h; SELECT * FROM tgt; TRUNCATE TABLE tgt;
+GO
+~~START~~
+int#!#varchar
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+int#!#varchar
+5#!#prep
+~~END~~
+
+DECLARE @h int; INSERT tgt EXEC sp_prepexec @h OUTPUT, N'@p int', N'SELECT @p, ''prepexec''', 6; SELECT @@ROWCOUNT; SELECT CASE WHEN @h>0 THEN 'handle' END; SELECT * FROM tgt; TRUNCATE TABLE tgt;
+GO
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+varchar
+handle
+~~END~~
+
+~~START~~
+int#!#varchar
+6#!#prepexec
+~~END~~
+
+CREATE PROCEDURE b02 AS DECLARE @h int; EXEC sp_prepexec @h OUTPUT, N'@p int', N'SELECT @p, ''prepexec''', 6; EXEC sp_execute @h, 7; EXEC sp_unprepare @h;
+GO
+INSERT tgt EXEC b02; SELECT @@ROWCOUNT; SELECT * FROM tgt; TRUNCATE TABLE tgt;
+GO
+~~START~~
+int
+2
+~~END~~
+
+~~START~~
+int#!#varchar
+6#!#prepexec
+7#!#prepexec
+~~END~~
+
+
+-- conversions
+CREATE TABLE cv(i int); CREATE TABLE cd(d datetime); CREATE TABLE cs(s varchar(5)); CREATE TABLE cn(n decimal(4,2)); CREATE TABLE cb(b varbinary(4));
+GO
+INSERT cv EXEC('SELECT 3000000000'); SELECT @@ERROR;
+GO
+~~ERROR (Code: 8114)~~
+
+~~ERROR (Message: integer out of range)~~
+
+INSERT cv EXEC('SELECT 12.7'); SELECT @@ERROR; SELECT * FROM cv;
+GO
+~~START~~
+int
+0
+~~END~~
+
+~~START~~
+int
+12
+~~END~~
+
+INSERT cd EXEC('SELECT 5'); SELECT @@ERROR; SELECT * FROM cd;
+GO
+~~START~~
+int
+0
+~~END~~
+
+~~START~~
+datetime
+1900-01-06 00:00:00.0
+~~END~~
+
+INSERT cd EXEC('SELECT ''notadate'''); SELECT @@ERROR;
+GO
+~~ERROR (Code: 8114)~~
+
+~~ERROR (Message: invalid input syntax for type datetime: "notadate")~~
+
+INSERT cs EXEC('SELECT 123456'); SELECT @@ERROR;
+GO
+~~ERROR (Code: 8152)~~
+
+~~ERROR (Message: value too long for type character varying(5))~~
+
+~~START~~
+int
+8152
+~~END~~
+
+INSERT cs EXEC('SELECT CAST(''ab'' AS char(20))'); SELECT @@ERROR; SELECT s, DATALENGTH(s) FROM cs;
+GO
+~~START~~
+int
+0
+~~END~~
+
+~~START~~
+varchar#!#int
+ab   #!#5
+~~END~~
+
+INSERT cn EXEC('SELECT 123.456'); SELECT @@ERROR;
+GO
+~~ERROR (Code: 8114)~~
+
+~~ERROR (Message: numeric field overflow)~~
+
+INSERT cn EXEC('SELECT 12.345'); SELECT @@ERROR; SELECT * FROM cn;
+GO
+~~START~~
+int
+0
+~~END~~
+
+~~START~~
+numeric
+12.35
+~~END~~
+
+
+-- system procedure with several result sets; sp_help; DBCC; no columns
+INSERT tgt EXEC ('DBCC CHECKIDENT(''lg'', NORESEED) WITH NO_INFOMSGS'); SELECT @@ROWCOUNT;
+GO
+~~START~~
+int
+0
+~~END~~
+
+INSERT tgt EXEC nosuchproc; SELECT @@ERROR;
+GO
+~~ERROR (Code: 2812)~~
+
+~~ERROR (Message: procedure nosuchproc() does not exist)~~
+
+~~START~~
+int
+2812
+~~END~~
+
+INSERT tgt EXEC ('EXEC nosuchproc'); SELECT @@ERROR;
+GO
+~~ERROR (Code: 2812)~~
+
+~~ERROR (Message: procedure nosuchproc() does not exist)~~
+
+~~START~~
+int
+2812
+~~END~~
+
+INSERT nosuchtable EXEC p_plain; SELECT @@ERROR;
+GO
+~~ERROR (Code: 208)~~
+
+~~ERROR (Message: relation "nosuchtable" does not exist)~~
+
+
+-- target columns: computed, rowversion, list
+CREATE TABLE tc(a int, b AS a+1, d varchar(9) DEFAULT 'dd', g uniqueidentifier DEFAULT NEWID(), k int IDENTITY);
+GO
+CREATE PROCEDURE b13 AS EXEC('SELECT 5; SELECT 6');
+GO
+INSERT tc(a) EXEC b13; SELECT a,b,d,k,CASE WHEN g IS NULL THEN 'null' ELSE 'guid' END FROM tc;
+GO
+~~START~~
+int#!#int#!#varchar#!#int#!#varchar
+5#!#6#!#dd#!#1#!#guid
+6#!#7#!#dd#!#2#!#guid
+~~END~~
+
+INSERT tc(b) EXEC b13; SELECT @@ERROR;
+GO
+~~ERROR (Code: 271)~~
+
+~~ERROR (Message: The column "b" cannot be modified because it is a computed column.)~~
+
+~~START~~
+int
+271
+~~END~~
+
+INSERT tc(a,a) EXEC('SELECT 1,2'); SELECT @@ERROR;
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: column "a" specified more than once)~~
+
+
+-- RECOMPILE and RESULT SETS
+INSERT tgt EXEC p_plain WITH RECOMPILE; SELECT @@ROWCOUNT; INSERT tgt EXEC sp_executesql N'SELECT 1,''r''' WITH RECOMPILE; SELECT @@ROWCOUNT; TRUNCATE TABLE tgt
+GO
+~~START~~
+int
+3
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+INSERT tgt EXEC sp_executesql N'SELECT 1,''r''' WITH RESULT SETS ((a int, b varchar(9)))
+GO
+~~ERROR (Code: 102)~~
+
+~~ERROR (Message: syntax error near 'SETS' at line 1 and character position 53)~~
+
+-- double quotes, a variable only known in a procedure, a long concatenation, a table variable, a default database
+SET QUOTED_IDENTIFIER OFF
+GO
+DECLARE @w varchar(20) = "FROM src"; INSERT tgt EXEC("SELECT i, 'it''s' " + @w + " WHERE i < 3"); SELECT @@ROWCOUNT; SELECT i, s FROM tgt ORDER BY i; TRUNCATE TABLE tgt
+GO
+~~START~~
+int
+2
+~~END~~
+
+~~START~~
+int#!#varchar
+1#!#it's
+2#!#it's
+~~END~~
+
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE PROCEDURE c01 @where nvarchar(max), @n int OUTPUT AS DECLARE @v TABLE(i int, s varchar(20)); INSERT @v (s, i) EXEC (N'SELECT s, i FROM src ' + @where + N' ORDER BY i DESC'); SET @n = @@ROWCOUNT; SELECT i, s FROM @v ORDER BY i;
+GO
+DECLARE @n int; EXEC c01 N'WHERE i > 1', @n OUTPUT; SELECT @n; EXEC c01 N'WHERE i > 99', @n OUTPUT; SELECT @n
+GO
+~~START~~
+int#!#varchar
+2#!#b
+3#!#c
+~~END~~
+
+~~START~~
+int
+2
+~~END~~
+
+~~START~~
+int#!#varchar
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+DECLARE @s varchar(max) = 'SELECT 1, ''tail''', @pad varchar(max) = REPLICATE(CAST('-- a comment line' + CHAR(10) AS varchar(max)), 20000); INSERT babel_iexs_db.dbo.tgt EXEC (@pad + @s); SELECT LEN(@pad); SELECT i, s FROM tgt; TRUNCATE TABLE tgt
+GO
+~~START~~
+int
+360000
+~~END~~
+
+~~START~~
+int#!#varchar
+1#!#tail
+~~END~~
+
+-- as often as the loop runs
+DECLARE @i int = 0, @s nvarchar(100); WHILE @i < 5 BEGIN SET @s = N'SELECT ' + CAST(@i AS nvarchar(5)) + N', ''loop'''; INSERT tgt EXEC (@s); SET @i = @i + 1 END; SELECT i, s FROM tgt ORDER BY i; TRUNCATE TABLE tgt
+GO
+~~START~~
+int#!#varchar
+0#!#loop
+1#!#loop
+2#!#loop
+3#!#loop
+4#!#loop
+~~END~~
+
+
+-- options and clauses with a procedure as the source
+INSERT tgt EXEC p_plain WITH RECOMPILE; SELECT @@ROWCOUNT; TRUNCATE TABLE tgt;
+GO
+~~START~~
+int
+3
+~~END~~
+
+INSERT TOP (2) INTO tgt EXEC p_plain; SELECT @@ROWCOUNT;
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: TOP in an INSERT ... EXEC statement is not currently supported in Babelfish)~~
+
+TRUNCATE TABLE tgt; INSERT tgt EXEC ('SELECT 1, USER_NAME()') AS USER='dbo'; SELECT * FROM tgt; TRUNCATE TABLE tgt;
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: The AS and AT clauses of INSERT ... EXEC (string) are not currently supported in Babelfish)~~
+
+
+DROP TABLE IF EXISTS #t, #x, #s, #c, #w, #d, #n
+GO
+USE master
+GO
+DROP DATABASE babel_iexs_db
+GO
