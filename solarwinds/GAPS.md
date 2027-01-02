@@ -9,6 +9,8 @@ The rest of this file describes the unmodified 6.1 build. This branch adds:
   `sp_configure` / `RECONFIGURE` (`escape_hatch_sp_configure`)
 * T-SQL loops no longer grow per statement; client timeouts and cancels stop the statement
 * a client timeout or cancel with XACT_ABORT ON rolls the transaction back, whatever was running
+* `EXEC ('...') AT server` and `AS USER | LOGIN` are no longer ignored: error 7202, 15517 or 15406 as in SQL Server,
+  or "not supported"; the string runs only if the principal is the one that is running
 * nor do loops that catch errors with TRY/CATCH, call `sp_executesql`, `EXEC('...')` or the
   `sp_cursor*` procedures, or return a result set per iteration
 * the image reports SQL Server 2022 and turns on the three escape hatches above

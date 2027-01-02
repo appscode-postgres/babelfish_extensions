@@ -173,6 +173,10 @@ typedef struct PLtsql_stmt_exec_batch
 	PLtsql_stmt_type cmd_type;
 	int			lineno;
 	PLtsql_expr *expr;
+	char	   *as_user;		/* AS USER = 'name' */
+	char	   *as_login;		/* AS LOGIN = 'name' */
+	char	   *at_server;		/* AT name */
+	bool		at_data_source; /* the name is that of a data source */
 } PLtsql_stmt_exec_batch;
 
 typedef struct PLtsql_stmt_raiserror

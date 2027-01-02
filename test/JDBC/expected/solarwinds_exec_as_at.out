@@ -1,0 +1,529 @@
+-- tsql
+-- EXEC (string) AS USER | LOGIN and AT server were ignored: the string ran on
+-- this server with the rights of the caller. Nothing of it may run now, unless
+-- the principal is the one that is running already.
+CREATE DATABASE sw_asat_db
+GO
+USE sw_asat_db
+GO
+CREATE TABLE sw_asat_t (a INT, b VARCHAR(30))
+GO
+CREATE LOGIN sw_asat_login WITH PASSWORD = '12345678'
+GO
+CREATE LOGIN sw_asat_other WITH PASSWORD = '12345678'
+GO
+CREATE USER sw_asat_user FOR LOGIN sw_asat_login
+GO
+CREATE USER sw_asat_user2 FOR LOGIN sw_asat_other
+GO
+CREATE ROLE sw_asat_role
+GO
+GRANT SELECT, INSERT ON sw_asat_t TO sw_asat_user
+GO
+
+-- a server that does not exist: 7202, the batch goes on
+EXEC ('INSERT INTO sw_asat_t VALUES (1, ''ran'')') AT nosuch; SELECT @@ERROR, 'next statement'
+GO
+~~ERROR (Code: 7202)~~
+
+~~ERROR (Message: Could not find server 'nosuch' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.)~~
+
+~~START~~
+int#!#varchar
+7202#!#next statement
+~~END~~
+
+EXEC ('INSERT INTO sw_asat_t VALUES (1, ''ran'')') AT [No Such Server]
+GO
+~~ERROR (Code: 7202)~~
+
+~~ERROR (Message: Could not find server 'No Such Server' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.)~~
+
+DECLARE @q NVARCHAR(100) = 'INSERT INTO sw_asat_t VALUES (1, ''ran'')'; EXEC (@q + ' ') AT nosuch
+GO
+~~ERROR (Code: 7202)~~
+
+~~ERROR (Message: Could not find server 'nosuch' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.)~~
+
+DECLARE @q NVARCHAR(100); EXEC (@q) AT nosuch
+GO
+~~ERROR (Code: 7202)~~
+
+~~ERROR (Message: Could not find server 'nosuch' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.)~~
+
+-- values for the ? in the string
+DECLARE @o INT; EXEC ('INSERT INTO sw_asat_t VALUES (?, ?)', 3, 'ran') AT nosuch; EXEC ('SELECT ?, ?, ?, ?', @o OUTPUT, NULL, -1.5, 0x12) AT nosuch; EXEC ('SELECT ?, ?', DEFAULT, abc) AT nosuch
+GO
+~~ERROR (Code: 7202)~~
+
+~~ERROR (Message: Could not find server 'nosuch' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.)~~
+
+~~ERROR (Code: 7202)~~
+
+~~ERROR (Message: Could not find server 'nosuch' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.)~~
+
+~~ERROR (Code: 7202)~~
+
+~~ERROR (Message: Could not find server 'nosuch' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.)~~
+
+-- without AT there are none
+EXEC ('SELECT ?', 3)
+GO
+~~ERROR (Code: 102)~~
+
+~~ERROR (Message: syntax error near ')' at line 2 and character position 48)~~
+
+EXEC ('SELECT ?', 3) AS USER = 'dbo'
+GO
+~~ERROR (Code: 102)~~
+
+~~ERROR (Message: syntax error near ')' at line 1 and character position 19)~~
+
+EXEC ('SELECT ?', @nope) AT nosuch
+GO
+~~ERROR (Code: 137)~~
+
+~~ERROR (Message: "@nope" is not a known variable)~~
+
+DECLARE @s SYSNAME = 'nosuch'; EXEC ('SELECT 1') AT @s
+GO
+~~ERROR (Code: 102)~~
+
+~~ERROR (Message: syntax error near '@s' at line 1 and character position 52)~~
+
+EXEC ('SELECT 1') AT DATA_SOURCE nosuch
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: EXECUTE (string) AT DATA_SOURCE is not currently supported in Babelfish)~~
+
+EXEC ('SELECT 1') AS USER = 'dbo' AT nosuch
+GO
+~~ERROR (Code: 7202)~~
+
+~~ERROR (Message: Could not find server 'nosuch' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.)~~
+
+EXEC ('SELECT 1') AS USER = 'nosuchuser' AT nosuch
+GO
+~~ERROR (Code: 15517)~~
+
+~~ERROR (Message: Cannot execute as the database principal because the principal "nosuchuser" does not exist, this type of principal cannot be impersonated, or you do not have permission.)~~
+
+EXEC ('SELECT 1') AT nosuch AS USER = 'dbo'
+GO
+~~ERROR (Code: 102)~~
+
+~~ERROR (Message: syntax error near 'AS' at line 1 and character position 28)~~
+
+-- this server itself is no remote server, as on SQL Server
+DECLARE @q NVARCHAR(200) = 'EXEC (''INSERT INTO sw_asat_t VALUES (2, ''''ran'''')'') AT ' + QUOTENAME(@@SERVERNAME); BEGIN TRY EXEC (@q) END TRY BEGIN CATCH SELECT ERROR_NUMBER(), ERROR_SEVERITY(), ERROR_STATE(), XACT_STATE() END CATCH
+GO
+~~START~~
+int#!#int#!#int#!#smallint
+18483#!#14#!#1#!#0
+~~END~~
+
+
+-- transactions: 7202 ends the statement only
+BEGIN TRAN; INSERT INTO sw_asat_t VALUES (4, 'tran'); EXEC ('SELECT 1') AT nosuch; SELECT @@TRANCOUNT, COUNT(*) FROM sw_asat_t; ROLLBACK
+GO
+~~ROW COUNT: 1~~
+
+~~ERROR (Code: 7202)~~
+
+~~ERROR (Message: Could not find server 'nosuch' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.)~~
+
+~~START~~
+int#!#int
+1#!#1
+~~END~~
+
+SET XACT_ABORT ON; BEGIN TRAN; INSERT INTO sw_asat_t VALUES (4, 'tran'); EXEC ('SELECT 1') AT nosuch; SELECT 'not reached'
+GO
+~~ROW COUNT: 1~~
+
+~~ERROR (Code: 7202)~~
+
+~~ERROR (Message: Could not find server 'nosuch' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.)~~
+
+SELECT @@TRANCOUNT, COUNT(*) FROM sw_asat_t; SET XACT_ABORT OFF
+GO
+~~START~~
+int#!#int
+0#!#0
+~~END~~
+
+BEGIN TRY EXEC ('SELECT 1') AT nosuch END TRY BEGIN CATCH SELECT ERROR_NUMBER(), ERROR_SEVERITY(), ERROR_STATE(), XACT_STATE() END CATCH
+GO
+~~START~~
+int#!#int#!#int#!#smallint
+7202#!#11#!#2#!#0
+~~END~~
+
+BEGIN TRAN; BEGIN TRY EXEC ('SELECT 1') AT nosuch END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; COMMIT
+GO
+~~START~~
+int#!#smallint
+7202#!#1
+~~END~~
+
+
+-- procedures and triggers are made, the error comes with the line
+CREATE PROCEDURE sw_asat_p @n INT AS
+IF @n = 1
+  EXEC ('INSERT INTO sw_asat_t VALUES (5, ''ran'')') AT nosuch
+IF @n = 2
+  EXEC ('INSERT INTO sw_asat_t VALUES (5, ''ran'')') AS USER = 'nosuchuser'
+IF @n = 3
+  INSERT INTO sw_asat_t EXEC ('SELECT 5, ''ran''') AT nosuch
+SELECT 'procedure goes on', @n
+GO
+EXEC sw_asat_p 0
+GO
+~~START~~
+varchar#!#int
+procedure goes on#!#0
+~~END~~
+
+EXEC sw_asat_p 1
+GO
+~~ERROR (Code: 7202)~~
+
+~~ERROR (Message: Could not find server 'nosuch' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.)~~
+
+~~START~~
+varchar#!#int
+procedure goes on#!#1
+~~END~~
+
+EXEC sw_asat_p 2
+GO
+~~ERROR (Code: 15517)~~
+
+~~ERROR (Message: Cannot execute as the database principal because the principal "nosuchuser" does not exist, this type of principal cannot be impersonated, or you do not have permission.)~~
+
+EXEC sw_asat_p 3
+GO
+~~ERROR (Code: 7202)~~
+
+~~ERROR (Message: Could not find server 'nosuch' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.)~~
+
+~~START~~
+varchar#!#int
+procedure goes on#!#3
+~~END~~
+
+BEGIN TRY EXEC sw_asat_p 1 END TRY BEGIN CATCH SELECT ERROR_NUMBER(), ERROR_PROCEDURE(), ERROR_LINE() END CATCH
+GO
+~~START~~
+int#!#nvarchar#!#int
+7202#!#sw_asat_p#!#4
+~~END~~
+
+CREATE TABLE sw_asat_trg (a INT)
+GO
+CREATE TRIGGER sw_asat_tr ON sw_asat_trg AFTER INSERT AS EXEC ('INSERT INTO sw_asat_t VALUES (6, ''ran'')') AT nosuch
+GO
+INSERT INTO sw_asat_trg VALUES (1)
+GO
+~~ERROR (Code: 7202)~~
+
+~~ERROR (Message: Could not find server 'nosuch' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.)~~
+
+SELECT COUNT(*) FROM sw_asat_trg
+GO
+~~START~~
+int
+0
+~~END~~
+
+EXEC ('EXEC (''SELECT 1'') AT nosuch; SELECT ''string goes on''')
+GO
+~~ERROR (Code: 7202)~~
+
+~~ERROR (Message: Could not find server 'nosuch' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.)~~
+
+~~START~~
+varchar
+string goes on
+~~END~~
+
+
+-- INSERT ... EXEC
+INSERT INTO sw_asat_t EXEC ('SELECT 7, ''ran''') AT nosuch
+GO
+~~ERROR (Code: 7202)~~
+
+~~ERROR (Message: Could not find server 'nosuch' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.)~~
+
+INSERT INTO sw_asat_t EXEC ('SELECT ?, ?', 7, 'ran') AT nosuch
+GO
+~~ERROR (Code: 7202)~~
+
+~~ERROR (Message: Could not find server 'nosuch' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.)~~
+
+INSERT INTO sw_asat_t EXEC ('SELECT 7, ''ran''') AS USER = 'nosuchuser'
+GO
+~~ERROR (Code: 15517)~~
+
+~~ERROR (Message: Cannot execute as the database principal because the principal "nosuchuser" does not exist, this type of principal cannot be impersonated, or you do not have permission.)~~
+
+INSERT INTO sw_asat_t EXEC ('SELECT 7, ''ran''') AS LOGIN = 'nosuchlogin'
+GO
+~~ERROR (Code: 15406)~~
+
+~~ERROR (Message: Cannot execute as the server principal because the principal "nosuchlogin" does not exist, this type of principal cannot be impersonated, or you do not have permission.)~~
+
+INSERT INTO sw_asat_t (b, a) EXEC ('SELECT USER_NAME(), 8') AS USER = 'dbo'
+GO
+~~WARNING (Code: 0)~~
+
+~~WARNING (Message: EXECUTE (string) AS USER = 'dbo': in Babelfish the string keeps the rights that the login has on the server and in other databases.  Server SQLState: S0001)~~
+
+~~ROW COUNT: 1~~
+
+SELECT * FROM sw_asat_t
+GO
+~~START~~
+int#!#varchar
+8#!#dbo
+~~END~~
+
+DELETE sw_asat_t
+GO
+~~ROW COUNT: 1~~
+
+
+-- a principal that does not exist or is none that can be impersonated
+EXEC ('INSERT INTO sw_asat_t VALUES (9, ''ran'')') AS USER = 'nosuchuser'; SELECT 'not reached'
+GO
+~~ERROR (Code: 15517)~~
+
+~~ERROR (Message: Cannot execute as the database principal because the principal "nosuchuser" does not exist, this type of principal cannot be impersonated, or you do not have permission.)~~
+
+EXEC ('INSERT INTO sw_asat_t VALUES (9, ''ran'')') AS LOGIN = 'nosuchlogin'; SELECT 'not reached'
+GO
+~~ERROR (Code: 15406)~~
+
+~~ERROR (Message: Cannot execute as the server principal because the principal "nosuchlogin" does not exist, this type of principal cannot be impersonated, or you do not have permission.)~~
+
+EXEC ('SELECT 1') AS USER = N'no''such'
+GO
+~~ERROR (Code: 15517)~~
+
+~~ERROR (Message: Cannot execute as the database principal because the principal "no'such" does not exist, this type of principal cannot be impersonated, or you do not have permission.)~~
+
+EXEC ('SELECT 1') AS USER = 'sw_asat_role'
+GO
+~~ERROR (Code: 15517)~~
+
+~~ERROR (Message: Cannot execute as the database principal because the principal "sw_asat_role" does not exist, this type of principal cannot be impersonated, or you do not have permission.)~~
+
+EXEC ('SELECT 1') AS USER = 'db_owner'
+GO
+~~ERROR (Code: 15517)~~
+
+~~ERROR (Message: Cannot execute as the database principal because the principal "db_owner" does not exist, this type of principal cannot be impersonated, or you do not have permission.)~~
+
+EXEC ('SELECT 1') AS USER = 'public'
+GO
+~~ERROR (Code: 15517)~~
+
+~~ERROR (Message: Cannot execute as the database principal because the principal "public" does not exist, this type of principal cannot be impersonated, or you do not have permission.)~~
+
+EXEC ('SELECT 1') AS LOGIN = 'sysadmin'
+GO
+~~ERROR (Code: 15406)~~
+
+~~ERROR (Message: Cannot execute as the server principal because the principal "sysadmin" does not exist, this type of principal cannot be impersonated, or you do not have permission.)~~
+
+EXEC ('SELECT 1') AS LOGIN = 'sw_asat_user'
+GO
+~~ERROR (Code: 15406)~~
+
+~~ERROR (Message: Cannot execute as the server principal because the principal "sw_asat_user" does not exist, this type of principal cannot be impersonated, or you do not have permission.)~~
+
+EXEC ('SELECT 1') AS USER = 'sw_asat_login'
+GO
+~~ERROR (Code: 15517)~~
+
+~~ERROR (Message: Cannot execute as the database principal because the principal "sw_asat_login" does not exist, this type of principal cannot be impersonated, or you do not have permission.)~~
+
+EXEC ('SELECT 1') AS USER = ''
+GO
+~~ERROR (Code: 102)~~
+
+~~ERROR (Message: syntax error near 'USER' at line 1 and character position 21)~~
+
+EXEC ('SELECT 1') AS CALLER
+GO
+~~ERROR (Code: 102)~~
+
+~~ERROR (Message: syntax error near 'CALLER' at line 1 and character position 21)~~
+
+DECLARE @u SYSNAME = 'dbo'; EXEC ('SELECT 1') AS USER = @u
+GO
+~~ERROR (Code: 102)~~
+
+~~ERROR (Message: syntax error near '@u' at line 1 and character position 56)~~
+
+BEGIN TRAN; INSERT INTO sw_asat_t VALUES (10, 'tran'); EXEC ('SELECT 1') AS USER = 'nosuchuser'; SELECT 'not reached'
+GO
+~~ROW COUNT: 1~~
+
+~~ERROR (Code: 15517)~~
+
+~~ERROR (Message: Cannot execute as the database principal because the principal "nosuchuser" does not exist, this type of principal cannot be impersonated, or you do not have permission.)~~
+
+SELECT @@TRANCOUNT, COUNT(*) FROM sw_asat_t
+GO
+~~START~~
+int#!#int
+0#!#0
+~~END~~
+
+BEGIN TRAN; BEGIN TRY EXEC ('SELECT 1') AS LOGIN = 'nosuchlogin' END TRY BEGIN CATCH SELECT ERROR_NUMBER(), ERROR_SEVERITY(), ERROR_STATE(), XACT_STATE(); ROLLBACK END CATCH
+GO
+~~START~~
+int#!#int#!#int#!#smallint
+15406#!#16#!#1#!#-1
+~~END~~
+
+
+-- one that exists, but the rights cannot be switched
+EXEC ('INSERT INTO sw_asat_t VALUES (11, ''ran'')') AS USER = 'sw_asat_user'
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: EXECUTE (string) AS USER = 'sw_asat_user' is not currently supported in Babelfish for a user other than the current one)~~
+
+EXEC ('INSERT INTO sw_asat_t VALUES (11, ''ran'')') AS LOGIN = 'sw_asat_login'
+GO
+~~ERROR (Code: 33557097)~~
+
+~~ERROR (Message: EXECUTE (string) AS LOGIN = 'sw_asat_login' is not currently supported in Babelfish for a login other than the current one)~~
+
+-- the one that is running
+EXEC ('SELECT USER_NAME(), 1') AS USER = 'dbo'
+GO
+~~WARNING (Code: 0)~~
+
+~~WARNING (Message: EXECUTE (string) AS USER = 'dbo': in Babelfish the string keeps the rights that the login has on the server and in other databases.  Server SQLState: S0001)~~
+
+~~START~~
+nvarchar#!#int
+dbo#!#1
+~~END~~
+
+EXEC ('SELECT USER_NAME(), 2') AS USER = N'DBO  '
+GO
+~~WARNING (Code: 0)~~
+
+~~WARNING (Message: EXECUTE (string) AS USER = 'DBO  ': in Babelfish the string keeps the rights that the login has on the server and in other databases.  Server SQLState: S0001)~~
+
+~~START~~
+nvarchar#!#int
+dbo#!#2
+~~END~~
+
+DECLARE @q NVARCHAR(200) = 'EXEC (''SELECT 3'') AS LOGIN = ''' + SUSER_NAME() + ''''; EXEC (@q)
+GO
+~~START~~
+int
+3
+~~END~~
+
+EXEC ('SELECT 1/0; SELECT 4') AS USER = 'dbo'; SELECT USER_NAME()
+GO
+~~ERROR (Code: 8134)~~
+
+~~ERROR (Message: division by zero)~~
+
+~~START~~
+int
+4
+~~END~~
+
+~~START~~
+nvarchar
+dbo
+~~END~~
+
+SELECT COUNT(*) FROM sw_asat_t
+GO
+~~START~~
+int
+0
+~~END~~
+
+
+-- tsql user=sw_asat_login password=12345678
+USE sw_asat_db
+GO
+EXEC ('SELECT USER_NAME(), SUSER_NAME()') AS USER = 'sw_asat_user'
+GO
+~~WARNING (Code: 0)~~
+
+~~WARNING (Message: EXECUTE (string) AS USER = 'sw_asat_user': in Babelfish the string keeps the rights that the login has on the server and in other databases.  Server SQLState: S0001)~~
+
+~~START~~
+nvarchar#!#nvarchar
+sw_asat_user#!#sw_asat_login
+~~END~~
+
+EXEC ('SELECT USER_NAME(), SUSER_NAME()') AS LOGIN = 'SW_asat_login'
+GO
+~~START~~
+nvarchar#!#nvarchar
+sw_asat_user#!#sw_asat_login
+~~END~~
+
+EXEC ('INSERT INTO sw_asat_t VALUES (12, ''ran'')') AS USER = 'dbo'
+GO
+~~ERROR (Code: 15517)~~
+
+~~ERROR (Message: Cannot execute as the database principal because the principal "dbo" does not exist, this type of principal cannot be impersonated, or you do not have permission.)~~
+
+EXEC ('INSERT INTO sw_asat_t VALUES (12, ''ran'')') AS USER = 'sw_asat_user2'
+GO
+~~ERROR (Code: 15517)~~
+
+~~ERROR (Message: Cannot execute as the database principal because the principal "sw_asat_user2" does not exist, this type of principal cannot be impersonated, or you do not have permission.)~~
+
+EXEC ('INSERT INTO sw_asat_t VALUES (12, ''ran'')') AS LOGIN = 'sw_asat_other'
+GO
+~~ERROR (Code: 15406)~~
+
+~~ERROR (Message: Cannot execute as the server principal because the principal "sw_asat_other" does not exist, this type of principal cannot be impersonated, or you do not have permission.)~~
+
+INSERT INTO sw_asat_t EXEC ('SELECT 12, ''ran''') AS USER = 'dbo'
+GO
+~~ERROR (Code: 15517)~~
+
+~~ERROR (Message: Cannot execute as the database principal because the principal "dbo" does not exist, this type of principal cannot be impersonated, or you do not have permission.)~~
+
+EXEC ('INSERT INTO sw_asat_t VALUES (12, ''ran'')') AT nosuch
+GO
+~~ERROR (Code: 7202)~~
+
+~~ERROR (Message: Could not find server 'nosuch' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.)~~
+
+SELECT COUNT(*) FROM sw_asat_t
+GO
+~~START~~
+int
+0
+~~END~~
+
+
+-- terminate-tsql-conn user=sw_asat_login password=12345678
+
+-- tsql
+USE master
+GO
+DROP DATABASE sw_asat_db
+GO
+DROP LOGIN sw_asat_login
+GO
+DROP LOGIN sw_asat_other
+GO

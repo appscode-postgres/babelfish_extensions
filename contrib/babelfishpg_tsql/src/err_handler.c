@@ -113,6 +113,7 @@ is_ignorable_error(int pg_error_code, uint8_t override_flag)
 		case SQL_ERROR_248:
 		case SQL_ERROR_2628:
 		case SQL_ERROR_2812:
+		case SQL_ERROR_7202:
 		case SQL_ERROR_8164:
 		case SQL_ERROR_232:
 		case SQL_ERROR_3902:
@@ -306,6 +307,9 @@ is_batch_txn_aborting_error(int pg_error_code, uint8_t override_flag)
 		case SQL_ERROR_11701:
 		case SQL_ERROR_3616:
 		case SQL_ERROR_911:
+		case SQL_ERROR_15406:
+		case SQL_ERROR_15517:
+		case SQL_ERROR_18483:
 			{
 				elog(DEBUG1, "TSQL TXN is_batch_txn_aborting_error %d", latest_error_code);
 				return true;

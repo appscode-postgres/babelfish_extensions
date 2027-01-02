@@ -1,0 +1,195 @@
+-- tsql
+-- EXEC (string) AS USER | LOGIN and AT server were ignored: the string ran on
+-- this server with the rights of the caller. Nothing of it may run now, unless
+-- the principal is the one that is running already.
+CREATE DATABASE sw_asat_db
+GO
+USE sw_asat_db
+GO
+CREATE TABLE sw_asat_t (a INT, b VARCHAR(30))
+GO
+CREATE LOGIN sw_asat_login WITH PASSWORD = '12345678'
+GO
+CREATE LOGIN sw_asat_other WITH PASSWORD = '12345678'
+GO
+CREATE USER sw_asat_user FOR LOGIN sw_asat_login
+GO
+CREATE USER sw_asat_user2 FOR LOGIN sw_asat_other
+GO
+CREATE ROLE sw_asat_role
+GO
+GRANT SELECT, INSERT ON sw_asat_t TO sw_asat_user
+GO
+
+-- a server that does not exist: 7202, the batch goes on
+EXEC ('INSERT INTO sw_asat_t VALUES (1, ''ran'')') AT nosuch; SELECT @@ERROR, 'next statement'
+GO
+EXEC ('INSERT INTO sw_asat_t VALUES (1, ''ran'')') AT [No Such Server]
+GO
+DECLARE @q NVARCHAR(100) = 'INSERT INTO sw_asat_t VALUES (1, ''ran'')'; EXEC (@q + ' ') AT nosuch
+GO
+DECLARE @q NVARCHAR(100); EXEC (@q) AT nosuch
+GO
+-- values for the ? in the string
+DECLARE @o INT; EXEC ('INSERT INTO sw_asat_t VALUES (?, ?)', 3, 'ran') AT nosuch; EXEC ('SELECT ?, ?, ?, ?', @o OUTPUT, NULL, -1.5, 0x12) AT nosuch; EXEC ('SELECT ?, ?', DEFAULT, abc) AT nosuch
+GO
+-- without AT there are none
+EXEC ('SELECT ?', 3)
+GO
+EXEC ('SELECT ?', 3) AS USER = 'dbo'
+GO
+EXEC ('SELECT ?', @nope) AT nosuch
+GO
+DECLARE @s SYSNAME = 'nosuch'; EXEC ('SELECT 1') AT @s
+GO
+EXEC ('SELECT 1') AT DATA_SOURCE nosuch
+GO
+EXEC ('SELECT 1') AS USER = 'dbo' AT nosuch
+GO
+EXEC ('SELECT 1') AS USER = 'nosuchuser' AT nosuch
+GO
+EXEC ('SELECT 1') AT nosuch AS USER = 'dbo'
+GO
+-- this server itself is no remote server, as on SQL Server
+DECLARE @q NVARCHAR(200) = 'EXEC (''INSERT INTO sw_asat_t VALUES (2, ''''ran'''')'') AT ' + QUOTENAME(@@SERVERNAME); BEGIN TRY EXEC (@q) END TRY BEGIN CATCH SELECT ERROR_NUMBER(), ERROR_SEVERITY(), ERROR_STATE(), XACT_STATE() END CATCH
+GO
+
+-- transactions: 7202 ends the statement only
+BEGIN TRAN; INSERT INTO sw_asat_t VALUES (4, 'tran'); EXEC ('SELECT 1') AT nosuch; SELECT @@TRANCOUNT, COUNT(*) FROM sw_asat_t; ROLLBACK
+GO
+SET XACT_ABORT ON; BEGIN TRAN; INSERT INTO sw_asat_t VALUES (4, 'tran'); EXEC ('SELECT 1') AT nosuch; SELECT 'not reached'
+GO
+SELECT @@TRANCOUNT, COUNT(*) FROM sw_asat_t; SET XACT_ABORT OFF
+GO
+BEGIN TRY EXEC ('SELECT 1') AT nosuch END TRY BEGIN CATCH SELECT ERROR_NUMBER(), ERROR_SEVERITY(), ERROR_STATE(), XACT_STATE() END CATCH
+GO
+BEGIN TRAN; BEGIN TRY EXEC ('SELECT 1') AT nosuch END TRY BEGIN CATCH SELECT ERROR_NUMBER(), XACT_STATE() END CATCH; COMMIT
+GO
+
+-- procedures and triggers are made, the error comes with the line
+CREATE PROCEDURE sw_asat_p @n INT AS
+IF @n = 1
+  EXEC ('INSERT INTO sw_asat_t VALUES (5, ''ran'')') AT nosuch
+IF @n = 2
+  EXEC ('INSERT INTO sw_asat_t VALUES (5, ''ran'')') AS USER = 'nosuchuser'
+IF @n = 3
+  INSERT INTO sw_asat_t EXEC ('SELECT 5, ''ran''') AT nosuch
+SELECT 'procedure goes on', @n
+GO
+EXEC sw_asat_p 0
+GO
+EXEC sw_asat_p 1
+GO
+EXEC sw_asat_p 2
+GO
+EXEC sw_asat_p 3
+GO
+BEGIN TRY EXEC sw_asat_p 1 END TRY BEGIN CATCH SELECT ERROR_NUMBER(), ERROR_PROCEDURE(), ERROR_LINE() END CATCH
+GO
+CREATE TABLE sw_asat_trg (a INT)
+GO
+CREATE TRIGGER sw_asat_tr ON sw_asat_trg AFTER INSERT AS EXEC ('INSERT INTO sw_asat_t VALUES (6, ''ran'')') AT nosuch
+GO
+INSERT INTO sw_asat_trg VALUES (1)
+GO
+SELECT COUNT(*) FROM sw_asat_trg
+GO
+EXEC ('EXEC (''SELECT 1'') AT nosuch; SELECT ''string goes on''')
+GO
+
+-- INSERT ... EXEC
+INSERT INTO sw_asat_t EXEC ('SELECT 7, ''ran''') AT nosuch
+GO
+INSERT INTO sw_asat_t EXEC ('SELECT ?, ?', 7, 'ran') AT nosuch
+GO
+INSERT INTO sw_asat_t EXEC ('SELECT 7, ''ran''') AS USER = 'nosuchuser'
+GO
+INSERT INTO sw_asat_t EXEC ('SELECT 7, ''ran''') AS LOGIN = 'nosuchlogin'
+GO
+INSERT INTO sw_asat_t (b, a) EXEC ('SELECT USER_NAME(), 8') AS USER = 'dbo'
+GO
+SELECT * FROM sw_asat_t
+GO
+DELETE sw_asat_t
+GO
+
+-- a principal that does not exist or is none that can be impersonated
+EXEC ('INSERT INTO sw_asat_t VALUES (9, ''ran'')') AS USER = 'nosuchuser'; SELECT 'not reached'
+GO
+EXEC ('INSERT INTO sw_asat_t VALUES (9, ''ran'')') AS LOGIN = 'nosuchlogin'; SELECT 'not reached'
+GO
+EXEC ('SELECT 1') AS USER = N'no''such'
+GO
+EXEC ('SELECT 1') AS USER = 'sw_asat_role'
+GO
+EXEC ('SELECT 1') AS USER = 'db_owner'
+GO
+EXEC ('SELECT 1') AS USER = 'public'
+GO
+EXEC ('SELECT 1') AS LOGIN = 'sysadmin'
+GO
+EXEC ('SELECT 1') AS LOGIN = 'sw_asat_user'
+GO
+EXEC ('SELECT 1') AS USER = 'sw_asat_login'
+GO
+EXEC ('SELECT 1') AS USER = ''
+GO
+EXEC ('SELECT 1') AS CALLER
+GO
+DECLARE @u SYSNAME = 'dbo'; EXEC ('SELECT 1') AS USER = @u
+GO
+BEGIN TRAN; INSERT INTO sw_asat_t VALUES (10, 'tran'); EXEC ('SELECT 1') AS USER = 'nosuchuser'; SELECT 'not reached'
+GO
+SELECT @@TRANCOUNT, COUNT(*) FROM sw_asat_t
+GO
+BEGIN TRAN; BEGIN TRY EXEC ('SELECT 1') AS LOGIN = 'nosuchlogin' END TRY BEGIN CATCH SELECT ERROR_NUMBER(), ERROR_SEVERITY(), ERROR_STATE(), XACT_STATE(); ROLLBACK END CATCH
+GO
+
+-- one that exists, but the rights cannot be switched
+EXEC ('INSERT INTO sw_asat_t VALUES (11, ''ran'')') AS USER = 'sw_asat_user'
+GO
+EXEC ('INSERT INTO sw_asat_t VALUES (11, ''ran'')') AS LOGIN = 'sw_asat_login'
+GO
+-- the one that is running
+EXEC ('SELECT USER_NAME(), 1') AS USER = 'dbo'
+GO
+EXEC ('SELECT USER_NAME(), 2') AS USER = N'DBO  '
+GO
+DECLARE @q NVARCHAR(200) = 'EXEC (''SELECT 3'') AS LOGIN = ''' + SUSER_NAME() + ''''; EXEC (@q)
+GO
+EXEC ('SELECT 1/0; SELECT 4') AS USER = 'dbo'; SELECT USER_NAME()
+GO
+SELECT COUNT(*) FROM sw_asat_t
+GO
+
+-- tsql user=sw_asat_login password=12345678
+USE sw_asat_db
+GO
+EXEC ('SELECT USER_NAME(), SUSER_NAME()') AS USER = 'sw_asat_user'
+GO
+EXEC ('SELECT USER_NAME(), SUSER_NAME()') AS LOGIN = 'SW_asat_login'
+GO
+EXEC ('INSERT INTO sw_asat_t VALUES (12, ''ran'')') AS USER = 'dbo'
+GO
+EXEC ('INSERT INTO sw_asat_t VALUES (12, ''ran'')') AS USER = 'sw_asat_user2'
+GO
+EXEC ('INSERT INTO sw_asat_t VALUES (12, ''ran'')') AS LOGIN = 'sw_asat_other'
+GO
+INSERT INTO sw_asat_t EXEC ('SELECT 12, ''ran''') AS USER = 'dbo'
+GO
+EXEC ('INSERT INTO sw_asat_t VALUES (12, ''ran'')') AT nosuch
+GO
+SELECT COUNT(*) FROM sw_asat_t
+GO
+
+-- terminate-tsql-conn user=sw_asat_login password=12345678
+
+-- tsql
+USE master
+GO
+DROP DATABASE sw_asat_db
+GO
+DROP LOGIN sw_asat_login
+GO
+DROP LOGIN sw_asat_other
+GO

@@ -1,6 +1,6 @@
 -- EXEC (string + @n) makes a string of a number or date, and NULL adds nothing; EXEC db..sp_executesql, also under another name and as the
 -- source of an INSERT, runs the string in that database; USE in the string ends with it; INSERT ... EXEC
--- starts a transaction under SET IMPLICIT_TRANSACTIONS ON, and its TOP, AT and AS clauses are refused.
+-- starts a transaction under SET IMPLICIT_TRANSACTIONS ON, its TOP is refused, and AT and AS are as in EXEC.
 CREATE DATABASE babel_iexd_db
 GO
 USE babel_iexd_db
@@ -244,21 +244,17 @@ GO
 
 INSERT tgt EXEC ('SELECT 1, ''x''') AT srv
 GO
-~~ERROR (Code: 33557097)~~
+~~ERROR (Code: 7202)~~
 
-~~ERROR (Message: The AS and AT clauses of INSERT ... EXEC (string) are not currently supported in Babelfish)~~
+~~ERROR (Message: Could not find server 'srv' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.)~~
 
 INSERT tgt EXEC ('SELECT 1, ''x''') AS USER = 'dbo'
 GO
-~~ERROR (Code: 33557097)~~
-
-~~ERROR (Message: The AS and AT clauses of INSERT ... EXEC (string) are not currently supported in Babelfish)~~
-
 SELECT COUNT(*) FROM tgt
 GO
 ~~START~~
 int
-0
+1
 ~~END~~
 
 

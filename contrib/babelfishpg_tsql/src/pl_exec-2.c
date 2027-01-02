@@ -22,6 +22,8 @@
 
 #include "catalog.h"
 #include "catalog/index.h"
+#include "commands/defrem.h"
+#include "foreign/foreign.h"
 #include "commands/tablecmds.h"
 #include "nodes/makefuncs.h"
 #include "columnstore.h"
@@ -29,6 +31,7 @@
 #include "dbcmds.h"
 #include "rolecmds.h"
 #include "pl_explain.h"
+#include "multidb.h"
 #include "pltsql.h"
 #include "pltsql_permissions.h"
 #include "rolecmds.h"
@@ -1937,6 +1940,111 @@ run_pending_insert(PLtsql_execstate *estate, FunctionCallInfo fcinfo)
 	return pltsql_insert_exec_retval;
 }
 
+extern char *bbf_servername;
+
+/*
+ * EXEC (string) AS USER | LOGIN = 'name' AT server.  The string must not run
+ * with other rights or on another server than the program asked for, so that
+ * everything we cannot do is an error here, before the string is looked at:
+ *
+ * AS: the rights cannot be switched for the length of the string.  It runs if
+ * the principal is the one that is running already.  For any other the error
+ * is the one of SQL Server if that does not exist or the caller may not
+ * impersonate it, which GRANT IMPERSONATE cannot change, as it is refused.
+ *
+ * AT: there is no client for other servers in this build.  The server itself
+ * gives the error of a SQL Server that has no login mapping for it, which is
+ * how it is installed.
+ */
+static void
+check_exec_batch_context(PLtsql_stmt_exec_batch *stmt)
+{
+	bool		is_sysadmin = role_is_sa(GetSessionUserId()) ||
+		has_privs_of_role(GetSessionUserId(), get_sysadmin_oid());
+
+	if (stmt->as_user)
+	{
+		char	   *db_name = get_cur_db_name();
+		char	   *user = downcase_identifier(stmt->as_user, strlen(stmt->as_user), false, false);
+		char	   *physical;
+		Oid			userid;
+
+		for (int i = strlen(user); i > 0 && user[i - 1] == ' '; i--)
+			user[i - 1] = '\0';
+		physical = get_physical_user_name(db_name, user, false, true);
+		userid = physical ? get_role_oid(physical, true) : InvalidOid;
+		if (OidIsValid(userid) && get_db_principal_kind(userid, db_name) != BBF_USER)
+			userid = InvalidOid;
+
+		if (!OidIsValid(userid) || userid != GetUserId())
+		{
+			if (!OidIsValid(userid) ||
+				!(is_sysadmin || has_privs_of_role(GetUserId(), get_db_owner_oid(db_name, false))))
+				ereport(ERROR,
+						(errcode(ERRCODE_INSUFFICIENT_PRIVILEGE),
+						 errmsg("Cannot execute as the database principal because the principal \"%s\" does not exist, this type of principal cannot be impersonated, or you do not have permission.",
+								stmt->as_user)));
+			ereport(ERROR,
+					(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+					 errmsg("EXECUTE (string) AS USER = '%s' is not currently supported in Babelfish for a user other than the current one",
+							stmt->as_user)));
+		}
+	}
+
+	if (stmt->as_login)
+	{
+		char	   *login = downcase_identifier(stmt->as_login, strlen(stmt->as_login), false, false);
+		Oid			loginid;
+
+		for (int i = strlen(login); i > 0 && login[i - 1] == ' '; i--)
+			login[i - 1] = '\0';
+		truncate_tsql_identifier(login);
+		loginid = get_role_oid(login, true);
+
+		if (!OidIsValid(loginid) || loginid != GetSessionUserId())
+		{
+			if (!OidIsValid(loginid) || !is_login(loginid) || IS_BBF_FIXED_SERVER_ROLE(login) || !is_sysadmin)
+				ereport(ERROR,
+						(errcode(ERRCODE_INSUFFICIENT_PRIVILEGE),
+						 errmsg("Cannot execute as the server principal because the principal \"%s\" does not exist, this type of principal cannot be impersonated, or you do not have permission.",
+								stmt->as_login)));
+			ereport(ERROR,
+					(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+					 errmsg("EXECUTE (string) AS LOGIN = '%s' is not currently supported in Babelfish for a login other than the current one",
+							stmt->as_login)));
+		}
+	}
+
+	if (stmt->at_server)
+	{
+		char	   *server = downcase_identifier(stmt->at_server, strlen(stmt->at_server), false, false);
+
+		if (stmt->at_data_source)
+			ereport(ERROR,
+					(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+					 errmsg("EXECUTE (string) AT DATA_SOURCE is not currently supported in Babelfish")));
+		if (pg_strcasecmp(server, bbf_servername) == 0)
+			ereport(ERROR,
+					(errcode(ERRCODE_SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION),
+					 errmsg("Could not connect to server '%s' because '%s' is not defined as a remote login at the server. Verify that you have specified the correct login name. .",
+							bbf_servername, GetUserNameFromId(GetSessionUserId(), false))));
+		if (!OidIsValid(get_foreign_server_oid(server, true)))
+			ereport(ERROR,
+					(errcode(ERRCODE_UNDEFINED_OBJECT),
+					 errmsg("Could not find server '%s' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.",
+							stmt->at_server)));
+		ereport(ERROR,
+				(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+				 errmsg("EXECUTE (string) AT a linked server is not currently supported in Babelfish")));
+	}
+
+	/* SQL Server takes the rights of the login outside this database away, too */
+	if (stmt->as_user)
+		bbf_send_info(0,
+					  psprintf("EXECUTE (string) AS USER = '%s': in Babelfish the string keeps the rights that the login has on the server and in other databases.",
+							   stmt->as_user));
+}
+
 static int
 run_exec_batch(PLtsql_execstate *estate, PLtsql_stmt *pstmt)
 {
@@ -1956,6 +2064,9 @@ run_exec_batch(PLtsql_execstate *estate, PLtsql_stmt *pstmt)
 	char	   *cur_db_name = NULL;
 
 	LOCAL_FCINFO(fcinfo, 1);
+
+	if (stmt->as_user || stmt->as_login || stmt->at_server)
+		check_exec_batch_context(stmt);
 
 	/*
 	 * First we evaluate the string expression. Its result is the

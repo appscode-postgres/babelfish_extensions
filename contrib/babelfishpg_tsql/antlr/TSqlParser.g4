@@ -2833,13 +2833,24 @@ execute_body_batch
 
 execute_body
     : (return_status=LOCAL_ID EQUAL)? (func_proc_name_server_database_schema (SEMI proc_version=DECIMAL)? | proc_var=LOCAL_ID)  execute_statement_arg? (WITH execute_option (COMMA execute_option)* )?
-    | LR_BRACKET execute_var_string (PLUS execute_var_string)* RR_BRACKET (execute_var_string_option (COMMA execute_var_string_option)* )?
+    | LR_BRACKET execute_var_string (PLUS execute_var_string)* (COMMA execute_at_argument)* RR_BRACKET execute_as_option? execute_at_option?
     ;
   
-execute_var_string_option
+// the values for the ? in the string; only with AT
+execute_at_argument
+    : constant
+    | LOCAL_ID (OUTPUT | OUT)?
+    | DEFAULT
+    | id
+    ;
+
+execute_as_option
     : AS (LOGIN | USER) EQUAL char_string
+    ;
+
+execute_at_option
+    : AT_KEYWORD DATA_SOURCE id
     | AT_KEYWORD linked_server=id
-    | AT_KEYWORD DATA_SOURCE id
     ;
 
 execute_statement_arg

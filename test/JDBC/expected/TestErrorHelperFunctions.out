@@ -318,6 +318,10 @@ P0001#!#%s#!#Conversion failed when converting date and/or time from character s
 42704#!#Could not find table or object ID %s. Check system catalog.#!##!#2573
 42704#!#Cannot find a row in the system catalog with the index ID %s.#!##!#2591
 42704#!#The current database does not contain a file named '%s'.#!##!#15325
+42704#!#Could not find server '%s' in sys.servers. Verify that the correct server name was specified. If necessary, execute the stored procedure sp_addlinkedserver to add the server to sys.servers.#!##!#7202
+42501#!#Cannot execute as the server principal because the principal "%s" does not exist, this type of principal cannot be impersonated, or you do not have permission.#!##!#15406
+42501#!#Cannot execute as the database principal because the principal "%s" does not exist, this type of principal cannot be impersonated, or you do not have permission.#!##!#15517
+08001#!#Could not connect to server '%s' because '%s' is not defined as a remote login at the server. Verify that you have specified the correct login name. .#!##!#18483
 ~~END~~
 
 

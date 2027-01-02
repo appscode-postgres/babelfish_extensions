@@ -1,6 +1,6 @@
 -- EXEC (string + @n) makes a string of a number or date, and NULL adds nothing; EXEC db..sp_executesql, also under another name and as the
 -- source of an INSERT, runs the string in that database; USE in the string ends with it; INSERT ... EXEC
--- starts a transaction under SET IMPLICIT_TRANSACTIONS ON, and its TOP, AT and AS clauses are refused.
+-- starts a transaction under SET IMPLICIT_TRANSACTIONS ON, its TOP is refused, and AT and AS are as in EXEC.
 CREATE DATABASE babel_iexd_db
 GO
 USE babel_iexd_db

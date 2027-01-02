@@ -157,6 +157,7 @@ tsql_system_error_state(int tsql_error_code, ErrorData *edata)
 		case 137:
 		case 220:
 		case 244:
+		case 7202:
 		case 8169:
 			return 2;
 		case 242:

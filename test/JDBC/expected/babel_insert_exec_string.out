@@ -469,9 +469,14 @@ GO
 
 TRUNCATE TABLE tgt; INSERT tgt EXEC ('SELECT 1, USER_NAME()') AS USER='dbo'; SELECT * FROM tgt; TRUNCATE TABLE tgt;
 GO
-~~ERROR (Code: 33557097)~~
+~~WARNING (Code: 0)~~
 
-~~ERROR (Message: The AS and AT clauses of INSERT ... EXEC (string) are not currently supported in Babelfish)~~
+~~WARNING (Message: EXECUTE (string) AS USER = 'dbo': in Babelfish the string keeps the rights that the login has on the server and in other databases.  Server SQLState: S0001)~~
+
+~~START~~
+int#!#varchar
+1#!#dbo
+~~END~~
 
 
 DROP TABLE IF EXISTS #t, #x, #s, #c, #w, #d, #n

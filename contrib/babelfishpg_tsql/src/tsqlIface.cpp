@@ -2448,10 +2448,6 @@ public:
 			if (ctx->insert_statement()->TOP())
 				throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "TOP in an INSERT ... EXEC statement is not currently supported in Babelfish", getLineAndPos(ctx->insert_statement()->TOP()));
 
-			/* not to be dropped silently with the text of the EXEC */
-			if (!es->execute_body()->execute_var_string_option().empty())
-				throw PGErrorWrapperException(ERROR, ERRCODE_FEATURE_NOT_SUPPORTED, "The AS and AT clauses of INSERT ... EXEC (string) are not currently supported in Babelfish", getLineAndPos(es->execute_body()->execute_var_string_option()[0]));
-
 			if (es->execute_body()->LR_BRACKET())
 			{
 				stmt->exec_sp = makeExecBatch(es->execute_body(), getLineNo(ctx), es);
@@ -6811,6 +6807,31 @@ makeInsertBulkStatement(TSqlParser::Dml_statementContext *ctx)
 	return (PLtsql_stmt *) stmt;
 }
 
+static void
+throwSyntaxErrorNear(tree::TerminalNode *node)
+{
+	auto		at = getLineAndPos(node);
+
+	throw PGErrorWrapperException(ERROR, ERRCODE_SYNTAX_ERROR, format_errmsg("syntax error near %s at line %lu and character position %lu", ("'" + getFullText(node) + "'").c_str(), (int64_t) at.first, (int64_t) at.second), at);
+}
+
+/* the value of a string literal: without N and quotes, and with doubled quotes as one */
+static std::string
+stringLiteralValue(const std::string &literal)
+{
+	size_t		open = literal.find_first_of("'\"");
+	std::string value;
+
+	Assert(open != std::string::npos && literal.length() >= open + 2);
+	for (size_t i = open + 1; i < literal.length() - 1; i++)
+	{
+		value += literal[i];
+		if (literal[i] == literal[open])
+			i++;
+	}
+	return value;
+}
+
 /*
  * EXEC (string + string ...).  The offsets in the text that rewrites need are
  * recorded for fragment.
@@ -6827,6 +6848,28 @@ makeExecBatch(TSqlParser::Execute_bodyContext *body, int lineno, ParseTree *frag
 	result->lineno = lineno;
 	result->expr = makeTsqlExpr(first->getInputStream()->getText(misc::Interval(first->getStartIndex(), last->getStopIndex())), true);
 	recordSelectFragmentOffsets(fragment, first->getStartIndex(), last->getStopIndex(), 0);
+
+	/* AS and AT are judged when the statement runs, see check_exec_batch_context() */
+	if (auto *as = body->execute_as_option())
+	{
+		std::string name = stringLiteralValue(getFullText(as->char_string()));
+
+		if (name.empty())
+			throwSyntaxErrorNear(as->LOGIN() ? as->LOGIN() : as->USER());
+		(as->LOGIN() ? result->as_login : result->as_user) = pstrdup(name.c_str());
+	}
+	if (auto *at = body->execute_at_option())
+	{
+		result->at_server = pstrdup(stripQuoteFromId(at->id()).c_str());
+		result->at_data_source = at->DATA_SOURCE() != nullptr;
+	}
+	else if (!body->execute_at_argument().empty())
+		throwSyntaxErrorNear(body->RR_BRACKET());
+	for (auto *arg : body->execute_at_argument())
+	{
+		if (arg->LOCAL_ID())
+			getVarno(arg->LOCAL_ID());	/* an error if it is not declared */
+	}
 
 	return (PLtsql_stmt *) result;
 }
