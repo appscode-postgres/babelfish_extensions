@@ -4397,6 +4397,7 @@ pltsql_estate_setup(PLtsql_execstate *estate,
 	estate->insert_exec = estate->insert_root &&
 		(is_proc || func->fn_is_trigger != PLTSQL_NOT_TRIGGER);
 	estate->in_insert_exec = false;
+	estate->insert_truncated = false;
 	estate->pending_insert = NULL;
 	pltsql_init_cursor_owner(estate);
 

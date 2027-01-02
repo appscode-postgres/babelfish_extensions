@@ -3871,6 +3871,13 @@ insert_exec_receive(TupleTableSlot *slot, DestReceiver *self)
 	MemoryContext oldcontext;
 	int volatile i;
 
+	/*
+	 * After a string that was too long the source goes on, as on SQL Server,
+	 * but the INSERT inserts nothing, whether the error was caught or not.
+	 */
+	if (rec->root->insert_truncated)
+		return true;
+
 	if (rec->as_is)
 	{
 		tuplestore_puttupleslot(rec->store, slot);
@@ -3913,6 +3920,11 @@ insert_exec_receive(TupleTableSlot *slot, DestReceiver *self)
 	}
 	PG_CATCH();
 	{
+		if (geterrcode() == ERRCODE_STRING_DATA_RIGHT_TRUNCATION)
+		{
+			rec->root->insert_truncated = true;
+			tuplestore_clear(rec->store);
+		}
 		rethrow_insert_exec_conversion(rec->cxt);
 		PG_RE_THROW();
 	}

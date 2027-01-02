@@ -925,9 +925,6 @@ SELECT * FROM tgt; TRUNCATE TABLE tgt;
 GO
 ~~START~~
 int#!#varchar
-1#!#x
-8152#!#1
-2#!#y
 ~~END~~
 
 
@@ -1168,6 +1165,63 @@ SELECT * FROM tgt; TRUNCATE TABLE tgt;
 GO
 ~~START~~
 int#!#varchar
+~~END~~
+
+
+-- a string that is too long: the procedure goes on, and nothing is inserted; other caught errors keep the other rows
+CREATE PROCEDURE tr1 AS SELECT 1, 'x'; BEGIN TRY EXEC('SELECT 2, REPLICATE(''x'', 30)') END TRY BEGIN CATCH SELECT ERROR_NUMBER(), 'caught' END CATCH; SELECT 3, 'y'
+GO
+CREATE PROCEDURE tr2 AS SELECT 1, 'x'; EXEC('SELECT 2, REPLICATE(''x'', 30)'); INSERT lg VALUES('tr2'); SELECT 3, 'y'
+GO
+CREATE PROCEDURE tr3 AS SELECT 1, 'x'; BEGIN TRY SELECT n, REPLICATE('x', n * 15) FROM (VALUES (1), (2), (3)) v(n) ORDER BY n END TRY BEGIN CATCH SELECT ERROR_NUMBER(), 'caught' END CATCH; SELECT 3, 'y'
+GO
+CREATE PROCEDURE tr4 AS SELECT 1, 'x'; BEGIN TRY SELECT 1/0, 'q' END TRY BEGIN CATCH SELECT ERROR_NUMBER(), 'caught' END CATCH; SELECT 3, 'y'
+GO
+TRUNCATE TABLE tgt; TRUNCATE TABLE lg; INSERT tgt EXEC tr1; SELECT @@ROWCOUNT, @@ERROR, COUNT(*) FROM tgt
+GO
+~~START~~
+int#!#int#!#int
+0#!#0#!#0
+~~END~~
+
+BEGIN TRAN; INSERT lg VALUES('before'); INSERT tgt EXEC tr2
+GO
+~~ERROR (Code: 8152)~~
+
+~~ERROR (Message: value too long for type character varying(20))~~
+
+SELECT @@TRANCOUNT, XACT_STATE(), COUNT(*) FROM tgt; SELECT t FROM lg ORDER BY n; COMMIT
+GO
+~~START~~
+int#!#smallint#!#int
+1#!#1#!#0
+~~END~~
+
+~~START~~
+varchar
+before
+tr2
+~~END~~
+
+INSERT tgt EXEC tr3; SELECT @@ROWCOUNT, COUNT(*) FROM tgt
+GO
+~~START~~
+int#!#int
+0#!#0
+~~END~~
+
+INSERT tgt EXEC tr4; SELECT @@ROWCOUNT; SELECT i, s FROM tgt ORDER BY i; TRUNCATE TABLE tgt
+GO
+~~START~~
+int
+3
+~~END~~
+
+~~START~~
+int#!#varchar
+1#!#x
+3#!#y
+8134#!#caught
 ~~END~~
 
 

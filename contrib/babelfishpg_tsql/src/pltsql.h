@@ -1644,6 +1644,7 @@ typedef struct PLtsql_execstate
 	 * INSERT on every way out.
 	 */
 	struct PLtsql_execstate *insert_root;
+	bool		insert_truncated;	/* of insert_root: see insert_exec_receive() */
 
 	/* running an INSERT ... EXECUTE, its triggers included */
 	bool		in_insert_exec;
