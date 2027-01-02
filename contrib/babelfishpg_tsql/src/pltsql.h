@@ -1359,6 +1359,7 @@ typedef struct InlineCodeBlockArgs
 	unsigned long options;
 	int			handle;
 	char	   *param_text;		/* the declaration of the parameters, or NULL */
+	char	   *db_name;		/* EXEC db..sp_executesql runs there, or NULL */
 } InlineCodeBlockArgs;
 
 #define OPTION_ENABLED(args, option) \
@@ -2559,6 +2560,8 @@ typedef struct InsertExecIdentity
 } InsertExecIdentity;
 
 extern InsertExecIdentity insert_exec_identity;
+
+extern void enter_database(const char *db_name);
 
 /* Takes a result set: for the client, or for the INSERT ... EXEC being run */
 extern DestReceiver *pltsql_result_receiver(Portal portal);

@@ -8475,6 +8475,8 @@ insert_exec_block(InlineCodeBlock *insert, FunctionCallInfo fcinfo)
 
 	PG_TRY();
 	{
+		if (call->nargs > 1 && ((InlineCodeBlockArgs *) DatumGetPointer(call->args[1].value))->db_name)
+			enter_database(((InlineCodeBlockArgs *) DatumGetPointer(call->args[1].value))->db_name);
 		retval = pltsql_inline_handler(call);
 		if (call->isnull)
 			elog(ERROR, "pltsql_inline_handler failed");
@@ -8494,7 +8496,7 @@ insert_exec_block(InlineCodeBlock *insert, FunctionCallInfo fcinfo)
 		pltsql_remove_current_query_env();
 		pltsql_revert_guc(save_nestlevel);
 		pltsql_revert_last_scope_identity(scope_level);
-		if (get_cur_db_id() != save_dbid)	/* USE in the string */
+		if (get_cur_db_id() != save_dbid)	/* USE in the string, db..sp_executesql */
 			set_cur_user_db_and_path(get_db_name(save_dbid), false, false);
 		sql_dialect = save_dialect;
 	}

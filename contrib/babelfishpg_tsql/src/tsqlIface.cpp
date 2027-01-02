@@ -48,8 +48,10 @@ extern "C" {
 #include "catalog/namespace.h"
 #include "catalog/pg_proc.h"
 #include "nodes/makefuncs.h"
+#include "parser/parse_coerce.h"
 #include "parser/scansup.h"
 #include "utils/builtins.h"
+#include "utils/lsyscache.h"
 
 #include "guc.h"
 
@@ -7496,7 +7498,11 @@ makeExecuteProcedure(ParserRuleContext *ctx, std::string call_type)
 	if (is_sp_proc(name))
 	{
 		// If this is one of the special stored procs, exit here
-		return makeSpStatement(name, func_proc_args, lineno, return_code_dno);
+		PLtsql_stmt *sp = makeSpStatement(name, func_proc_args, lineno, return_code_dno);
+
+		if (!db_name.empty())
+			((PLtsql_stmt_exec_sp *) sp)->db_name = pstrdup(downcase_truncate_identifier(db_name.c_str(), db_name.length(), true));
+		return sp;
 	}
 	
 	// Build the statement
@@ -11568,7 +11574,15 @@ makeSpExecutesqlAlternative(TSqlParser::Execute_bodyContext *body, int lineno, i
 	if (body->return_status)
 		return_code_dno = getVarno(body->LOCAL_ID()[0]);
 
-	return makeSpStatement(called, body->execute_statement_arg(), lineno, return_code_dno);
+	PLtsql_stmt *sp = makeSpStatement(called, body->execute_statement_arg(), lineno, return_code_dno);
+
+	if (name && name->database)
+	{
+		std::string db = stripQuoteFromId(name->database);
+
+		((PLtsql_stmt_exec_sp *) sp)->db_name = pstrdup(downcase_truncate_identifier(db.c_str(), db.length(), true));
+	}
+	return sp;
 }
 
 static PLtsql_stmt *

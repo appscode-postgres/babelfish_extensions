@@ -4908,10 +4908,15 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 				(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
 				 errmsg("%s", stmt->refused)));
 
-	if (stmt->exec_sp &&
-		(stmt->exec_sp_name_dno < 0 ||
-		 names_sp_executesql(estate, stmt->exec_sp_name_dno)))
-		return exec_insert_exec_sp(estate, stmt);
+	if (stmt->exec_sp && stmt->exec_sp_name_dno < 0)
+		return exec_insert_exec_sp(estate, stmt, stmt->exec_sp);
+	if (stmt->exec_sp)
+	{
+		PLtsql_stmt_exec_sp call = *(PLtsql_stmt_exec_sp *) stmt->exec_sp;
+
+		if (names_sp_executesql(estate, stmt->exec_sp_name_dno, &call.db_name))
+			return exec_insert_exec_sp(estate, stmt, (PLtsql_stmt *) &call);
+	}
 
 	if (stmt->insert_exec && stmt->exec_sp_name_dno >= 0)
 		return exec_insert_exec_named(estate, stmt);

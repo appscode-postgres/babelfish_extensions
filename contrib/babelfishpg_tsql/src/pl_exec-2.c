@@ -58,8 +58,8 @@ static int	exec_stmt_query_set(PLtsql_execstate *estate, PLtsql_stmt_query_set *
 static int	exec_stmt_try_catch(PLtsql_execstate *estate, PLtsql_stmt_try_catch *stmt);
 static int	exec_stmt_push_result(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt);
 static int	exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt);
-static bool names_sp_executesql(PLtsql_execstate *estate, int dno);
-static int	exec_insert_exec_sp(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt);
+static bool names_sp_executesql(PLtsql_execstate *estate, int dno, char **db_name);
+static int	exec_insert_exec_sp(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt, PLtsql_stmt *source);
 static int	exec_stmt_exec_named(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt);
 static int	exec_stmt_decl_table(PLtsql_execstate *estate, PLtsql_stmt_decl_table *stmt);
 static int	exec_stmt_return_table(PLtsql_execstate *estate, PLtsql_stmt_return_query *stmt);
@@ -1212,8 +1212,13 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 	/* whether procedure was created WITH RECOMPILE */
 	bool created_with_recompile = false;		
 
-	if (stmt->exec_sp && names_sp_executesql(estate, stmt->exec_sp_name_dno))
-		return exec_stmt_exec_sp(estate, (PLtsql_stmt_exec_sp *) stmt->exec_sp);
+	if (stmt->exec_sp)
+	{
+		PLtsql_stmt_exec_sp call = *(PLtsql_stmt_exec_sp *) stmt->exec_sp;
+
+		if (names_sp_executesql(estate, stmt->exec_sp_name_dno, &call.db_name))
+			return exec_stmt_exec_sp(estate, &call);
+	}
 
 	if (stmt->exec_sp_name_dno >= 0)
 		return exec_stmt_exec_named(estate, stmt);
@@ -1890,6 +1895,21 @@ exec_stmt_exec_batch(PLtsql_execstate *estate, PLtsql_stmt_exec_batch *stmt)
 }
 
 /*
+ * EXEC db..sp_executesql: the string runs in that database.  The caller goes
+ * back to its own afterwards.
+ */
+void
+enter_database(const char *db_name)
+{
+	if (!DbidIsValid(get_db_id(db_name)))
+		ereport(ERROR,
+				(errcode(ERRCODE_UNDEFINED_DATABASE),
+				 errmsg("database \"%s\" does not exist", db_name)));
+	check_session_db_access(db_name);
+	set_cur_user_db_and_path(db_name, false, false);
+}
+
+/*
  * Run estate->pending_insert, whose source is the call fcinfo of the inline
  * handler.  Returns the OUTPUT values of the call.
  */
@@ -2116,24 +2136,27 @@ execute_batch(PLtsql_execstate *estate, char *batch, InlineCodeBlockArgs *args, 
 		retval = run_pending_insert(estate, fcinfo);
 	else
 	{
+		int16		save_dbid = get_cur_db_id();
+
 		PG_TRY();
 		{
 			create_queryEnv2(CacheMemoryContext, false);
+			if (args && args->db_name)
+				enter_database(args->db_name);
 			retval = pltsql_inline_handler(fcinfo);
 			if (fcinfo->isnull)
 				elog(ERROR, "pltsql_inline_handler failed");
 		}
-		PG_CATCH();
+		PG_FINALLY();
 		{
 			/* Delete temporary tables as ENR */
 			pltsql_remove_current_query_env();
 
-			PG_RE_THROW();
+			/* also after USE in the string, but not in one that the client runs itself */
+			if (estate && get_cur_db_id() != save_dbid)
+				set_cur_user_db_and_path(get_db_name(save_dbid), false, false);
 		}
 		PG_END_TRY();
-
-		/* Delete temporary tables as ENR */
-		pltsql_remove_current_query_env();
 	}
 
 	after_lxid = MyProc->vxid.lxid;
@@ -2687,6 +2710,7 @@ run_exec_sp(PLtsql_execstate *estate, PLtsql_stmt *pstmt)
 				batchstr = convert_value_to_string(estate, batch, restype1);
 
 				args = create_args(0);
+				args->db_name = stmt->db_name;
 				if (stmt->param_def)
 				{
 					Datum		paramdef;
@@ -3570,7 +3594,10 @@ exec_stmt_usedb(PLtsql_execstate *estate, PLtsql_stmt_usedb *stmt)
 		 * avoid sending env token and message to user.
 		 */
 		if (top_es_entry->estate && top_es_entry->estate->err_stmt &&
-			(top_es_entry->estate->err_stmt->cmd_type == PLTSQL_STMT_EXEC_BATCH))
+			(top_es_entry->estate->err_stmt->cmd_type == PLTSQL_STMT_EXEC_BATCH ||
+			 top_es_entry->estate->err_stmt->cmd_type == PLTSQL_STMT_EXEC_SP ||
+			 (top_es_entry->estate->err_stmt->cmd_type == PLTSQL_STMT_EXECSQL &&
+			  ((PLtsql_stmt_execsql *) top_es_entry->estate->err_stmt)->insert_exec)))
 			return PLTSQL_RC_OK;
 		else
 			top_es_entry = top_es_entry->next;
@@ -5469,7 +5496,7 @@ exec_stmt_alterindex(PLtsql_execstate *estate, PLtsql_stmt_alterindex *stmt)
 
 /* Whether the variable of an EXEC @name holds the name of sp_executesql. */
 static bool
-names_sp_executesql(PLtsql_execstate *estate, int dno)
+names_sp_executesql(PLtsql_execstate *estate, int dno, char **db_name)
 {
 	Oid			typeid;
 	int32		typmod;
@@ -5500,6 +5527,24 @@ names_sp_executesql(PLtsql_execstate *estate, int dno)
 		end--;
 	result = (end - rest == strlen("sp_executesql") &&
 			  pg_strncasecmp(rest, "sp_executesql", end - rest) == 0);
+
+	*db_name = NULL;
+	if (result && strchr(name, '.'))
+	{
+		char	   *server;
+		char	   *schema;
+		char	   *proc;
+
+		while (isspace((unsigned char) *name))
+			name++;
+		downcase_truncate_split_object_name(name, &server, db_name, &schema, &proc);
+		if (*server)
+			ereport(ERROR,
+					(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+					 errmsg("EXEC of a procedure of a linked server is not supported")));
+		if (**db_name == '\0')
+			*db_name = NULL;
+	}
 
 	MemoryContextSwitchTo(oldcontext);
 	return result;
@@ -5690,17 +5735,17 @@ exec_insert_exec_named(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt)
 
 /* INSERT ... EXEC sp_executesql and INSERT ... EXEC (string) */
 static int
-exec_insert_exec_sp(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt)
+exec_insert_exec_sp(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt, PLtsql_stmt *source)
 {
 	volatile int rc = PLTSQL_RC_OK;
 
 	estate->pending_insert = stmt->exec_sp_insert;
 	PG_TRY();
 	{
-		if (stmt->exec_sp->cmd_type == PLTSQL_STMT_EXEC_BATCH)
-			rc = exec_stmt_exec_batch(estate, (PLtsql_stmt_exec_batch *) stmt->exec_sp);
+		if (source->cmd_type == PLTSQL_STMT_EXEC_BATCH)
+			rc = exec_stmt_exec_batch(estate, (PLtsql_stmt_exec_batch *) source);
 		else
-			rc = exec_stmt_exec_sp(estate, (PLtsql_stmt_exec_sp *) stmt->exec_sp);
+			rc = exec_stmt_exec_sp(estate, (PLtsql_stmt_exec_sp *) source);
 	}
 	PG_FINALLY();
 	{

@@ -137,6 +137,7 @@ typedef struct PLtsql_stmt_exec_sp
 	int			lineno;
 
 	PLtsql_sp_type_code sp_type_code;
+	char	   *db_name;		/* EXEC db..sp_executesql, or NULL */
 	int			prepared_handleno;
 	int			cursor_handleno;
 	int			return_code_dno;
