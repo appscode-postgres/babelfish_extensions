@@ -2942,6 +2942,35 @@ public:
 	}
 
 	// NB: similar code is in tsqlMutator
+	void exitExecute_var_string(TSqlParser::Execute_var_stringContext *ctx) override
+	{
+		/* EXEC ('...' + @n) concatenates strings, so a number or date is made one; the operator + would add */
+		auto	   *body = dynamic_cast<TSqlParser::Execute_bodyContext *>(ctx->parent);
+
+		if (!ctx->local_id() || !body || body->execute_var_string().size() < 2)
+			return;
+
+		std::string name = ::getFullText(ctx);
+		const char *lookup = downcase_truncate_identifier(name.c_str(), name.length(), true);
+		PLtsql_nsitem *nse = pltsql_ns_lookup(pltsql_ns_top(), false, lookup, nullptr, nullptr, nullptr);
+
+		if (!nse || nse->itemtype != PLTSQL_NSTYPE_VAR)
+			return;
+
+		PLtsql_var *var = (PLtsql_var *) pltsql_Datums[nse->itemno];
+
+		if (var->dtype != PLTSQL_DTYPE_VAR)
+			return;
+
+		char		category = TypeCategory(getBaseType(var->datatype->typoid));
+
+		/* NULL adds nothing */
+		if (category == TYPCATEGORY_NUMERIC || category == TYPCATEGORY_DATETIME)
+			rewritten_query_fragment.emplace(std::make_pair(ctx->start->getStartIndex(), std::make_pair(name, "COALESCE(CAST(" + name + " AS varchar(60)), '')")));
+		else if (category == TYPCATEGORY_STRING)
+			rewritten_query_fragment.emplace(std::make_pair(ctx->start->getStartIndex(), std::make_pair(name, "COALESCE(" + name + ", '')")));
+	}
+
 	void exitChar_string(TSqlParser::Char_stringContext *ctx) override
 	{
 		std::string str = getFullText(ctx);			

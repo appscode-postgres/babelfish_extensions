@@ -16,6 +16,12 @@ GO
 CREATE PROCEDURE p_spx AS EXEC sp_executesql N'SELECT i, s FROM src WHERE i>=@m', N'@m int', @m=2;
 GO
 
+-- number variables in EXEC (string + @n)
+DECLARE @n int=5, @d decimal(9,3)=1.5, @f float=2.5, @m money=3.456, @b bit=1, @t tinyint=7, @g bigint=9000000000, @z int; EXEC('SELECT '+@n+', '+@d+', '+@f+', '+@m+', '+@b+', '+@t+', '+@g); EXEC(@n+'0+1'); EXEC('SELECT 1'+@n+@t); EXEC('SELECT 1'+@z)
+GO
+DECLARE @n int=5; INSERT tgt EXEC('SELECT '+@n+', ''n''; SELECT i, s FROM src WHERE i<'+@n); SELECT * FROM tgt ORDER BY i, s; TRUNCATE TABLE tgt
+GO
+
 -- the database of sp_executesql
 EXEC master..sp_executesql N'SELECT 1, DB_NAME()'; EXEC tempdb.sys.sp_executesql N'SELECT @p, DB_NAME(); EXEC(''SELECT 2, DB_NAME()'')', N'@p int', 3; SELECT COUNT(*) FROM src; DECLARE @s sysname=N'[tempdb].sys.[sp_executesql]'; EXEC @s N'SELECT 4, DB_NAME()'; INSERT tgt EXEC @s N'SELECT 5, DB_NAME()'; INSERT tgt EXEC master.dbo.sp_executesql N'SELECT @p, DB_NAME()', N'@p int', 6; SELECT * FROM tgt ORDER BY i; TRUNCATE TABLE tgt; SELECT CASE WHEN DB_NAME() IN ('master','tempdb') THEN 'moved' ELSE 'back' END;
 GO
