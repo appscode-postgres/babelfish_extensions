@@ -627,13 +627,6 @@ TdsAttentionDisarm(void)
 	return seen;
 }
 
-/* true if an attention arrived during the request that is executing */
-bool
-TdsAttentionReceived(void)
-{
-	return TdsAttentionSeen;
-}
-
 /* --------------------------------
  * TdsCommInit - Setup TDS comm context
  * --------------------------------

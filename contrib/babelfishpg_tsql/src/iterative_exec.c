@@ -1085,6 +1085,9 @@ is_set_tran_isolation(PLtsql_stmt *stmt)
  */
 bool		pltsql_string_not_compiled = false;
 
+/* the innermost T-SQL statement has judged the cancel by its XACT_ABORT */
+static bool pltsql_cancel_decided = false;
+
 static
 void
 record_error_state(PLtsql_execstate *estate)
@@ -1098,6 +1101,8 @@ record_error_state(PLtsql_execstate *estate)
 		exec_state_call_stack->error_data.error_estate = in_string ? &string_estate : estate;
 		if (pltsql_xact_abort)
 			exec_state_call_stack->error_data.xact_abort_on = true;
+		if (geterrcode() == ERRCODE_QUERY_CANCELED)
+			pltsql_cancel_decided = true;
 		if (estate->trigdata != NULL || estate->evtrigdata != NULL)
 			exec_state_call_stack->error_data.trigger_error = true;
 		exec_state_call_stack->error_data.error_procedure = get_proc_name(estate);
@@ -1314,8 +1319,10 @@ handle_error(PLtsql_execstate *estate,
 		HOLD_INTERRUPTS();
 		elog(DEBUG1, "TSQL TXN Mark transaction for rollback error mapping failed : %d", last_error_mapping_failed);
 		RESUME_INTERRUPTS();
+		/* the client is told once, not by every caller the error passes */
+		if (!AbortCurTransaction)
+			send_env_change_token_on_txn_abort();
 		AbortCurTransaction = true;
-		send_env_change_token_on_txn_abort();
 	}
 
 	/* Recreate evaluation context in case needed */
@@ -1461,6 +1468,17 @@ dispatch_stmt_handle_error(PLtsql_execstate *estate,
 		pltsql_reset_statement_flags();
 		pltsql_forget_updated_columns();
 
+		/*
+		 * The procedure that was cancelled, WAITFOR for one, is left now.  The
+		 * cancel belongs to this T-SQL statement and follows the rules for
+		 * T-SQL, as if the statement itself had been running.
+		 */
+		if (geterrcode() == ERRCODE_QUERY_CANCELED)
+		{
+			pltsql_non_tsql_proc_entry_count = active_non_tsql_procs;
+			pltsql_sys_func_entry_count = active_sys_functions;
+		}
+
 		support_tsql_trans = pltsql_support_tsql_transactions();
 
 		/* Close trigger nesting in engine */
@@ -1510,17 +1528,6 @@ dispatch_stmt_handle_error(PLtsql_execstate *estate,
 				estate->simple_eval_estate = NULL;
 			if (simple_econtext_stack == NULL || topEntry != simple_econtext_stack)
 				pltsql_create_econtext(estate);
-
-			/*
-			 * The procedure that was cancelled, WAITFOR for one, is left now.
-			 * The callers of this statement are T-SQL again, and must not take
-			 * the cancel for an error that ends the transaction.
-			 */
-			if (geterrcode() == ERRCODE_QUERY_CANCELED)
-			{
-				pltsql_non_tsql_proc_entry_count = active_non_tsql_procs;
-				pltsql_sys_func_entry_count = active_sys_functions;
-			}
 			PG_RE_THROW();
 		}
 
@@ -1554,6 +1561,7 @@ dispatch_stmt_handle_error(PLtsql_execstate *estate,
 			elog(DEBUG1, "TSQL TXN TSQL semantics : Rollback internal savepoint");
 			/* Rollback internal savepoint if it is current savepoint */
 			RollbackAndReleaseCurrentSubTransaction();
+			pltsql_drop_failed_cursors();
 			MemoryContextSwitchTo(cur_ctxt);
 			RESUME_INTERRUPTS();
 			CurrentResourceOwner = oldowner;
@@ -2377,6 +2385,22 @@ is_seterror_on(PLtsql_stmt *stmt)
 	if (!((PLtsql_stmt_raiserror *) stmt)->seterror)
 		return false;
 	return true;
+}
+
+/*
+ * A cancel that no T-SQL statement has seen, for example one of a fetch from
+ * a cursor of the API or of a bulk load: XACT_ABORT decides here whether the
+ * open transaction goes, as handle_error() does for a statement.
+ */
+void
+pltsql_cancel_outside_statement(void)
+{
+	if (!pltsql_cancel_decided && pltsql_xact_abort && IsTransactionBlockActive())
+	{
+		send_env_change_token_on_txn_abort();
+		pltsql_rollback_txn();
+	}
+	pltsql_cancel_decided = false;
 }
 
 static

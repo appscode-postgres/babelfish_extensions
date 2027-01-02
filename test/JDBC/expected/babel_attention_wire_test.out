@@ -21,5 +21,17 @@ bulk load ended with IGNORE only: status 2, usable, rows: 0
 bulk load with an error, then given up: 1 acknowledged, prompt, usable, rows: 0
 bulk load in a transaction: 1 acknowledged, prompt, usable, rows: 1
 bulk load in a transaction, XACT_ABORT ON: 1 acknowledged, prompt, usable, rows: 0
+transaction, batch, XACT_ABORT ON: 1 acknowledged, prompt, told of 1 rollback, @@TRANCOUNT 0, rows: 0, usable
+transaction, batch, XACT_ABORT OFF: 1 acknowledged, prompt, told of 0 rollback, @@TRANCOUNT 1, rows: 1, usable
+transaction, string in a string, XACT_ABORT ON: 1 acknowledged, prompt, told of 1 rollback, @@TRANCOUNT 0, rows: 0, usable
+transaction, string in a string, XACT_ABORT OFF: 1 acknowledged, prompt, told of 0 rollback, @@TRANCOUNT 1, rows: 1, usable
+transaction, RPC, XACT_ABORT ON: 1 acknowledged, prompt, told of 1 rollback, @@TRANCOUNT 0, rows: 0, usable
+transaction, RPC, XACT_ABORT OFF: 1 acknowledged, prompt, told of 0 rollback, @@TRANCOUNT 1, rows: 1, usable
+transaction, bulk load, XACT_ABORT ON: 1 acknowledged, prompt, told of 1 rollback, @@TRANCOUNT 0, rows: 0, usable
+transaction, bulk load, XACT_ABORT OFF: 1 acknowledged, prompt, told of 0 rollback, @@TRANCOUNT 1, rows: 1, usable
+transaction, fetch from a cursor, XACT_ABORT ON: 1 acknowledged, prompt, told of 1 rollback, @@TRANCOUNT 0, rows: 0, usable
+transaction, fetch from a cursor, XACT_ABORT OFF: 1 acknowledged, prompt, told of 0 rollback, @@TRANCOUNT 1, rows: 1, usable
+transaction, nothing runs, XACT_ABORT ON: 1 acknowledged, prompt, told of 0 rollback, @@TRANCOUNT 1, rows: 1, usable
+transaction, nothing runs, XACT_ABORT OFF: 1 acknowledged, prompt, told of 0 rollback, @@TRANCOUNT 1, rows: 1, usable
 bulk load that waits for a lock: 1 acknowledged, prompt, usable
 Test finished

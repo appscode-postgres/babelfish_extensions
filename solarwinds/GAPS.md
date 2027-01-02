@@ -8,6 +8,7 @@ The rest of this file describes the unmodified 6.1 build. This branch adds:
 * `ALTER DATABASE ... SET` options (`escape_hatch_database_alter_options`) and
   `sp_configure` / `RECONFIGURE` (`escape_hatch_sp_configure`)
 * T-SQL loops no longer grow per statement; client timeouts and cancels stop the statement
+* a client timeout or cancel with XACT_ABORT ON rolls the transaction back, whatever was running
 * nor do loops that catch errors with TRY/CATCH, call `sp_executesql`, `EXEC('...')` or the
   `sp_cursor*` procedures, or return a result set per iteration
 * the image reports SQL Server 2022 and turns on the three escape hatches above

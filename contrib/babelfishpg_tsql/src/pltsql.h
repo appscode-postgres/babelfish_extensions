@@ -1891,6 +1891,8 @@ typedef struct PLtsql_protocol_plugin
 
 	void 		(*pltsql_rollback_txn_callback) (void);
 
+	void 		(*pltsql_cancel_outside_statement_callback) (void);
+
 	void		(*pltsql_abort_any_transaction_callback) (void);
 
 	int			(*pltsql_get_generic_typmod) (Oid funcid, int nargs, Oid declared_oid);
@@ -2366,6 +2368,7 @@ extern void pltsql_forget_savepoint(SubTransactionId subid);
 extern void pltsql_start_txn(bool internal);
 extern void pltsql_commit_txn(void);
 extern void pltsql_rollback_txn(void);
+extern void pltsql_cancel_outside_statement(void);
 extern void pltsql_abort_any_transaction(void);
 extern bool pltsql_get_errdata(int *tsql_error_code, int *tsql_error_severity, int *tsql_error_state);
 extern void pltsql_eval_txn_data(PLtsql_execstate *estate, PLtsql_stmt_execsql *stmt, CachedPlanSource *cachedPlanSource);
@@ -2475,6 +2478,10 @@ int			execute_sp_cursorfetch(int cursor_handle, int *fetchtype, int *rownum, int
 int			execute_sp_cursoroption(int cursor_handle, int code, int value);
 int			execute_sp_cursoroption2(int cursor_handle, int code, const char *value);
 int			execute_sp_cursorclose(int cursor_handle);
+int			api_sp_cursoropen(int *cursor_handle, const char *stmt, int *pscrollopt, int *pccopt, int *row_count, int nparams, Datum *values, const char *nulls);
+int			api_sp_cursorexecute(int stmt_handle, int *cursor_handle, int *pscrollopt, int *pccopt, int *rowcount, int nparams, Datum *values, const char *nulls);
+int			api_sp_cursorprepexec(int *stmt_handle, int *cursor_handle, const char *stmt, int options, int *pscrollopt, int *pccopt, int *row_count, int nparams, int nBindParams, Oid *boundParamsOidList, Datum *values, const char *nulls);
+int			api_sp_cursorfetch(int cursor_handle, int *pfetchtype, int *prownum, int *pnrows);
 void		reset_cached_cursor(void);
 void		reset_cached_xml_handle(void);
 

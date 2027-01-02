@@ -19,7 +19,7 @@ import static com.sqlsamples.Config.*;
 import static com.sqlsamples.Statistics.curr_exec_time;
 
 public class BabelAttentionWireTest {
-    private static final int BATCH = 1, RPC = 3, ATTENTION = 6, BULK = 7, LOGIN7 = 16, PRELOGIN = 18;
+    private static final int BATCH = 1, RPC = 3, ATTENTION = 6, BULK = 7, TRANSACTION = 14, LOGIN7 = 16, PRELOGIN = 18;
     private static final int EOM = 1, IGNORE = 2, RESET = 8, RESET_SKIP_TRAN = 16;
     private static final int DONE_ERROR = 2, DONE_COUNT = 16, DONE_ATTN = 32;
     private static final int PACKET = 4096;
@@ -159,6 +159,7 @@ public class BabelAttentionWireTest {
      * the answer to the request.
      */
     private static String answers(Wire w, int attentions) throws IOException {
+        rollbacks = 0;
         StringBuilder r = new StringBuilder();
         long t0 = System.nanoTime();
         int got = 0;
@@ -167,6 +168,7 @@ public class BabelAttentionWireTest {
             while (got < attentions) {
                 byte[] m = w.read(2500);
                 if (m == null) return r + "NO ACKNOWLEDGEMENT";
+                rollbacks += rollbacks(m);
                 boolean ack = (done(m) & DONE_ATTN) != 0;
                 if (ack) got++;
                 /* a reset is announced in front of it, 6 bytes */
@@ -177,6 +179,51 @@ public class BabelAttentionWireTest {
         } catch (EOFException e) { return r + e.getMessage(); }
         return r + (got + " acknowledged") + (ms < 2000 ? ", prompt" : ", SLOW");
     }
+
+    /* how often the client was told that its transaction is rolled back: ENVCHANGE 10 with the 8 byte descriptor */
+    private static int rollbacks;
+
+    private static int rollbacks(byte[] m) {
+        int n = 0;
+        for (int i = 0; i + 14 <= m.length; i++)
+            if ((m[i] & 255) == 0xe3 && m[i + 1] == 11 && m[i + 2] == 0 && m[i + 3] == 10 && m[i + 4] == 0 && m[i + 5] == 8) n++;
+        return n;
+    }
+
+    /* a transaction that the driver starts by the transaction manager request, then something that is cancelled */
+    private static void transaction(String name, int value, Case c) throws Exception {
+        for (String setting : new String[]{"ON", "OFF"})
+            run(name + ", XACT_ABORT " + setting, 0, w -> {
+                w.send(message(BATCH, 0, sql("SET XACT_ABORT " + setting))); w.read(5000);
+                w.send(message(TRANSACTION, 0, headers().le(5, 2).le(0, 2).toByteArray())); w.read(5000);
+                w.send(message(BATCH, 0, sql("INSERT INTO babel_attnw_t2 VALUES (" + value + ")"))); w.read(5000);
+                c.run(w);
+                String r = answers(w, 1) + ", told of " + rollbacks + " rollback";
+                w.send(message(BATCH, 0, sql("SELECT @@TRANCOUNT")));
+                byte[] m = w.read(5000);
+                r += ", @@TRANCOUNT " + m[m.length - 17];
+                w.send(message(BATCH, 0, sql("IF @@TRANCOUNT > 0 COMMIT"))); w.read(5000);
+                r += ", rows: " + scalar("SELECT COUNT(*) FROM babel_attnw_t2 WHERE a = " + value);
+                w.send(message(BATCH, 0, sql("DELETE babel_attnw_t2 WHERE a = " + value))); w.read(5000);
+                return r;
+            });
+    }
+
+    /* open a cursor of the API, answer with its handle */
+    private static int open(Wire w, String q) throws IOException {
+        w.send(message(RPC, 0, headers().le(0xffff, 2).le(2, 2).le(0, 2).le(0, 1).le(1, 1).le(0x26, 1).le(4, 1).le(0, 1)
+                .le(0, 2).le(0xe7, 1).le(8000, 2).le(0x3400d00409L, 5).le(2 * q.length(), 2).text(q)
+                .add(number(0x10)).add(number(1)).le(0, 1).le(1, 1).le(0x26, 1).le(4, 1).le(0, 1).toByteArray()));
+        byte[] m = w.read(5000);
+        for (int i = 0; i + 4 < m.length; i++)     /* the first RETURNVALUE: int of 4 bytes */
+            if ((m[i] & 255) == 0xac)
+                for (i++; i + 6 < m.length; i++)
+                    if (m[i] == 0x26 && m[i + 1] == 4 && m[i + 2] == 4)
+                        return (m[i + 3] & 255) | (m[i + 4] & 255) << 8 | (m[i + 5] & 255) << 16 | (m[i + 6] & 255) << 24;
+        throw new IOException("no cursor");
+    }
+
+    private static byte[] number(int v) { return new Bytes().le(0, 2).le(0x26, 1).le(4, 1).le(4, 1).le(v, 4).toByteArray(); }
 
     private interface Case { String run(Wire w) throws Exception; }
 
@@ -259,6 +306,18 @@ public class BabelAttentionWireTest {
                 w.send(message(BATCH, 0, sql("SET XACT_ABORT ON; BEGIN TRAN; INSERT INTO babel_attnw_t VALUES (12)"))); w.read(5000);
                 String r = bulk(w, 12, p -> { w.send(join(p, 0, 3)); Thread.sleep(200); w.send(att); return answers(w, 1); });
                 w.send(message(BATCH, 0, sql("IF @@TRANCOUNT > 0 COMMIT"))); w.read(5000); return r; });
+            /* the client has to know whether its transaction is still there */
+            try (Statement s = c.createStatement()) { s.execute("CREATE TABLE babel_attnw_t2 (a INT)"); }
+            transaction("transaction, batch", 1, w -> { w.send(message(BATCH, 0, sql(WAIT))); Thread.sleep(300); w.send(att); return ""; });
+            transaction("transaction, string in a string", 2, w -> { w.send(message(BATCH, 0, sql("EXEC('EXEC(''" + WAIT.replace("'", "''''") + "'')')"))); Thread.sleep(300); w.send(att); return ""; });
+            transaction("transaction, RPC", 3, w -> { w.send(message(RPC, 0, rpc(WAIT))); Thread.sleep(300); w.send(att); return ""; });
+            transaction("transaction, bulk load", 4, w -> bulk(w, 14, p -> { w.send(join(p, 0, 3)); Thread.sleep(200); w.send(att); return ""; }));
+            transaction("transaction, fetch from a cursor", 5, w -> {
+                int h = open(w, "SELECT COUNT(*) FROM sys.columns a, sys.columns b, sys.columns c, sys.columns d");
+                w.send(message(RPC, 0, headers().le(0xffff, 2).le(7, 2).le(0, 2).add(number(h)).add(number(2)).add(number(0)).add(number(5)).toByteArray()));
+                Thread.sleep(300); w.send(att); return ""; });
+            transaction("transaction, nothing runs", 6, w -> { w.send(att); return ""; });
+            try (Statement s = c.createStatement()) { s.execute("DROP TABLE babel_attnw_t2"); }
             /* all packets are read, the insert waits for a lock */
             c.setAutoCommit(false);
             scalar("SELECT COUNT(*) FROM babel_attnw_t WITH (TABLOCKX)");

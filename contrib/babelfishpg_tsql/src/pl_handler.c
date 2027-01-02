@@ -7727,6 +7727,7 @@ _PG_init(void)
 		(*pltsql_protocol_plugin_ptr)->reset_session_properties = &reset_session_properties;
 		(*pltsql_protocol_plugin_ptr)->bulk_load_callback = &execute_bulk_load_insert;
 		(*pltsql_protocol_plugin_ptr)->pltsql_rollback_txn_callback = &pltsql_rollback_txn;
+		(*pltsql_protocol_plugin_ptr)->pltsql_cancel_outside_statement_callback = &pltsql_cancel_outside_statement;
 		(*pltsql_protocol_plugin_ptr)->pltsql_abort_any_transaction_callback = &pltsql_abort_any_transaction;
 		(*pltsql_protocol_plugin_ptr)->pltsql_declare_var_callback = &pltsql_declare_variable;
 		(*pltsql_protocol_plugin_ptr)->pltsql_read_out_param_callback = &pltsql_read_composite_out_param;
@@ -7736,11 +7737,11 @@ _PG_init(void)
 		(*pltsql_protocol_plugin_ptr)->sqlvariant_get_pg_base_type = common_utility_plugin_ptr->TdsGetPGbaseType;
 		(*pltsql_protocol_plugin_ptr)->sqlvariant_get_variant_base_type = common_utility_plugin_ptr->TdsGetVariantBaseType;
 		(*pltsql_protocol_plugin_ptr)->pltsql_read_proc_return_status = &pltsql_proc_return_code;
-		(*pltsql_protocol_plugin_ptr)->sp_cursoropen_callback = &execute_sp_cursoropen_old;
+		(*pltsql_protocol_plugin_ptr)->sp_cursoropen_callback = &api_sp_cursoropen;
 		(*pltsql_protocol_plugin_ptr)->sp_cursorclose_callback = &execute_sp_cursorclose;
-		(*pltsql_protocol_plugin_ptr)->sp_cursorfetch_callback = &execute_sp_cursorfetch;
-		(*pltsql_protocol_plugin_ptr)->sp_cursorexecute_callback = &execute_sp_cursorexecute;
-		(*pltsql_protocol_plugin_ptr)->sp_cursorprepexec_callback = &execute_sp_cursorprepexec;
+		(*pltsql_protocol_plugin_ptr)->sp_cursorfetch_callback = &api_sp_cursorfetch;
+		(*pltsql_protocol_plugin_ptr)->sp_cursorexecute_callback = &api_sp_cursorexecute;
+		(*pltsql_protocol_plugin_ptr)->sp_cursorprepexec_callback = &api_sp_cursorprepexec;
 		(*pltsql_protocol_plugin_ptr)->sp_cursorunprepare_callback = &execute_sp_cursorunprepare;
 		(*pltsql_protocol_plugin_ptr)->sp_cursorprepare_callback = &execute_sp_cursorprepare;
 		(*pltsql_protocol_plugin_ptr)->sp_cursoroption_callback = &execute_sp_cursoroption;
@@ -8202,6 +8203,16 @@ pltsql_call_handler(PG_FUNCTION_ARGS)
 				else
 				{
 					pltsql_trigger_depth++;
+
+					/*
+					 * XACT_ABORT is ON in a trigger until the trigger itself
+					 * sets it OFF; pltsql_revert_guc() gives the caller its
+					 * own setting back.
+					 */
+					if (!pltsql_xact_abort)
+						(void) set_config_option("babelfishpg_tsql.xact_abort", "on",
+												 PGC_USERSET, PGC_S_SESSION,
+												 GUC_ACTION_SET, true, 0, false);
 					retval = PointerGetDatum(pltsql_exec_trigger(func,
 																 (TriggerData *) fcinfo->context));
 					pltsql_trigger_depth = save_pltsql_trigger_depth;

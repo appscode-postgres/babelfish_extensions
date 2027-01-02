@@ -13,6 +13,8 @@ package com.sqlsamples;
 import org.apache.logging.log4j.Logger;
 import java.io.*;
 import java.sql.*;
+import java.util.*;
+import java.util.concurrent.*;
 
 import static com.sqlsamples.Config.*;
 import static com.sqlsamples.Statistics.curr_exec_time;
@@ -60,6 +62,81 @@ public class BabelAttentionTest {
     private static void line(BufferedWriter bw, String s) throws IOException {
         bw.write(s);
         bw.newLine();
+    }
+
+    private static void run(Connection c, String... sql) throws SQLException {
+        try (Statement s = c.createStatement()) {
+            for (String q : sql) s.execute(q);
+        }
+    }
+
+    private static final String W = "WAITFOR DELAY '00:00:10'";
+    private static final String BEGIN = "BEGIN TRAN; INSERT INTO %t VALUES (1, 'tran')";
+
+    /* what is cancelled, and optionally how the transaction starts; %t is a table of the case's own */
+    private static final String[][] XACT_ABORT_CASES = {
+        {W}, {LONGQ}, {"BEGIN TRY " + W + " END TRY BEGIN CATCH INSERT INTO %t VALUES (3, 'caught') END CATCH"},
+        {"BEGIN TRY SELECT 1/0 END TRY BEGIN CATCH " + W + " END CATCH"},
+        {"EXEC babel_attn_try"}, {"EXEC babel_attn_on"}, {"EXEC babel_attn_off"}, {"EXEC babel_attn_on_only; " + W},
+        {"EXEC('EXEC(''" + W.replace("'", "''''") + "'')')"},
+        {"EXEC sp_executesql N'INSERT INTO %t VALUES (2, ''text''); WAITFOR DELAY ''00:00:10'''"},
+        {"INSERT INTO %t EXEC babel_attn_rows"},
+        {"UPDATE babel_attn_lock SET id = 2"}, {"SELECT * FROM babel_attn_lock WITH (UPDLOCK)"},
+        {"DECLARE c CURSOR GLOBAL FOR SELECT 1; OPEN c; FETCH c; " + W},
+        {"DECLARE c CURSOR GLOBAL STATIC FOR " + LONGQ + "; OPEN c; FETCH c"},
+        {"INSERT INTO %t_trg VALUES (1)"}, {"INSERT INTO %t_trg_off VALUES (1)"},
+        {W, "BEGIN TRAN; INSERT INTO %t VALUES (1, 'tran'); BEGIN TRAN; INSERT INTO %t VALUES (2, 'tran')"},
+        {W, "BEGIN TRAN; INSERT INTO %t VALUES (1, 'tran'); SAVE TRAN s; INSERT INTO %t VALUES (2, 'tran')"},
+        {W, "SET IMPLICIT_TRANSACTIONS ON; INSERT INTO %t VALUES (1, 'tran')"},
+        {W, "INSERT INTO %t VALUES (1, 'none')"},
+    };
+
+    private static String xactAbort(int n, boolean on) throws Exception {
+        String t = "babel_attn_x" + n + (on ? "_on" : "_off"), r;
+        String sql = XACT_ABORT_CASES[n][0].replace("%t", t);
+        String begin = (XACT_ABORT_CASES[n].length > 1 ? XACT_ABORT_CASES[n][1] : BEGIN).replace("%t", t);
+        try (Connection c = connect(); Connection other = connect()) {
+            run(c, "CREATE TABLE " + t + " (id INT, note VARCHAR(20))");
+            if (sql.contains("_trg"))
+                run(c, "CREATE TABLE " + t + "_trg (id INT)", "CREATE TABLE " + t + "_trg_off (id INT)",
+                        "CREATE TRIGGER " + t + "_a ON " + t + "_trg AFTER INSERT AS " + W,
+                        "CREATE TRIGGER " + t + "_b ON " + t + "_trg_off AFTER INSERT AS SET XACT_ABORT OFF; " + W);
+            run(c, "CREATE TABLE #before (id INT); INSERT INTO #before VALUES (1)", "SET XACT_ABORT " + (on ? "ON" : "OFF"),
+                    begin, "INSERT INTO #before VALUES (2)", "CREATE TABLE #during (id INT)");
+            r = timed(c, sql);
+            r += ", @@TRANCOUNT " + scalar(c, "SELECT @@TRANCOUNT") + ", rows " + scalar(c, "SELECT COUNT(*) FROM " + t)
+                    + ", #before " + scalar(c, "SELECT COUNT(*) FROM #before")
+                    + ", #during " + scalar(c, "SELECT CASE WHEN OBJECT_ID('tempdb..#during') IS NULL THEN 0 ELSE 1 END")
+                    + ", setting " + scalar(c, "SELECT CASE WHEN @@OPTIONS & 16384 = 0 THEN 0 ELSE 1 END");
+            run(c, "WHILE @@TRANCOUNT > 0 COMMIT", "SET IMPLICIT_TRANSACTIONS OFF");
+            r += ", committed " + scalar(other, "SELECT COUNT(*) FROM " + t);
+            if (sql.contains("_trg")) run(c, "DROP TABLE " + t + "_trg", "DROP TABLE " + t + "_trg_off");
+            run(c, "DROP TABLE " + t);
+        }
+        return (on ? "ON  " : "OFF ") + XACT_ABORT_CASES[n][0] + (XACT_ABORT_CASES[n].length > 1 ? " after " + begin : "") + ": " + r;
+    }
+
+    /* with XACT_ABORT ON at the moment of the cancel the whole transaction goes, and with OFF it stays */
+    private static void xactAbortCases(Connection c, BufferedWriter bw) throws Exception {
+        run(c, "CREATE TABLE babel_attn_lock (id INT)", "INSERT INTO babel_attn_lock VALUES (1)",
+                "CREATE PROCEDURE babel_attn_try AS BEGIN TRY " + W + " END TRY BEGIN CATCH SELECT 'caught' END CATCH",
+                "CREATE PROCEDURE babel_attn_on AS SET XACT_ABORT ON; EXEC babel_attn_try",
+                "CREATE PROCEDURE babel_attn_off AS SET XACT_ABORT OFF; " + W,
+                "CREATE PROCEDURE babel_attn_on_only AS SET XACT_ABORT ON",
+                "CREATE PROCEDURE babel_attn_rows AS SELECT 1, 'row'; " + W);
+        ExecutorService pool = Executors.newFixedThreadPool(6);
+        try (Connection locker = connect()) {
+            run(locker, "BEGIN TRAN; UPDATE babel_attn_lock SET id = 3");
+            List<Future<String>> lines = new ArrayList<>();
+            for (int i = 0; i < XACT_ABORT_CASES.length; i++) {
+                final int n = i;
+                lines.add(pool.submit(() -> xactAbort(n, true)));
+                lines.add(pool.submit(() -> xactAbort(n, false)));
+            }
+            for (Future<String> l : lines) line(bw, l.get());
+            run(locker, "ROLLBACK");
+        } finally { pool.shutdownNow(); }
+        run(c, "DROP PROCEDURE babel_attn_try, babel_attn_on, babel_attn_off, babel_attn_on_only, babel_attn_rows", "DROP TABLE babel_attn_lock");
     }
 
     public static void runTest(BufferedWriter bw, Logger logger) {
@@ -142,6 +219,7 @@ public class BabelAttentionTest {
             try (Statement s = c.createStatement()) {
                 s.execute("DROP TABLE babel_attn_t");
             }
+            xactAbortCases(c, bw);
             line(bw, "Test passed");
         } catch (Exception e) {
             try {

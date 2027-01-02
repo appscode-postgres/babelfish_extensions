@@ -1,6 +1,7 @@
 #include "postgres.h"
 
 #include "access/printtup.h"
+#include "access/xact.h"
 #include "catalog/namespace.h"
 #include "catalog/pg_proc.h"
 #include "catalog/pg_type.h"
@@ -12,6 +13,7 @@
 #include "utils/builtins.h"
 #include "utils/lsyscache.h"
 #include "utils/memutils.h"
+#include "utils/resowner.h"
 #include "utils/snapmgr.h"
 #include "utils/syscache.h"
 #include "utils/tuplestore.h"
@@ -268,6 +270,24 @@ pltsql_find_cursor_portal(const char *curname)
 		return NULL;
 	}
 	return portal;
+}
+
+/*
+ * After a savepoint is rolled back because of an error: a cursor that was
+ * fetching then is of no use, and as it is still pinned the next COMMIT or
+ * ROLLBACK would try to hold it.
+ */
+void
+pltsql_drop_failed_cursors(void)
+{
+	HASH_SEQ_STATUS hash_seq;
+	CursorHashEnt *hentry;
+
+	if (CursorHashTable == NULL)
+		return;
+	hash_seq_init(&hash_seq, CursorHashTable);
+	while ((hentry = hash_seq_search(&hash_seq)) != NULL)
+		(void) pltsql_find_cursor_portal(hentry->curname);
 }
 
 /*
@@ -851,6 +871,87 @@ is_cursor_returned(PLtsql_execstate *estate, const char *curname)
 }
 
 /*
+ * The query of a cursor can run where no T-SQL statement is around it: in the
+ * cursor calls of the API, and at the end of a batch that leaves a cursor
+ * open.  What the executor holds after an error or a cancel must then be
+ * undone here as dispatch_stmt_handle_error() does for a statement.  Without
+ * that the next statement found it and ended the session.
+ */
+typedef struct CursorCall
+{
+	bool		savepoint;
+	MemoryContext cxt;
+	ResourceOwner owner;
+} CursorCall;
+
+static CursorCall
+begin_cursor_call(void)
+{
+	CursorCall call = {IsTransactionBlockActive(), CurrentMemoryContext, CurrentResourceOwner};
+
+	if (call.savepoint)
+	{
+		BeginInternalSubTransaction(NULL);
+		MemoryContextSwitchTo(call.cxt);
+	}
+	return call;
+}
+
+static void
+end_cursor_call(const CursorCall *call, bool failed)
+{
+	HOLD_INTERRUPTS();
+	if (!call->savepoint)
+	{
+		if (failed)
+		{
+			pltsql_hold_cursors_after_error();
+			AbortCurrentTransaction();
+			StartTransactionCommand();
+		}
+	}
+	else
+	{
+		if (failed)
+			RollbackAndReleaseCurrentSubTransaction();
+		else
+			ReleaseCurrentSubTransaction();
+		CurrentResourceOwner = call->owner;
+	}
+	if (failed)
+		pltsql_drop_failed_cursors();
+	MemoryContextSwitchTo(call->cxt);
+	RESUME_INTERRUPTS();
+}
+
+/* Run the queries of the open cursors to the end and keep their rows */
+static void
+hold_cursors(void)
+{
+	CursorCall	cursor_call;
+
+	/* without a transaction the error takes everything with it */
+	if (!IsTransactionBlockActive())
+	{
+		HoldPinnedPortals();
+		return;
+	}
+
+	cursor_call = begin_cursor_call();
+	PG_TRY();
+	{
+		HoldPinnedPortals();
+	}
+	PG_CATCH();
+	{
+		end_cursor_call(&cursor_call, true);
+		PG_RE_THROW();
+	}
+	PG_END_TRY();
+	end_cursor_call(&cursor_call, false);
+}
+
+/*
  * The portal of a cursor that stays open must not need anything of the
  * procedure that opened it, nor of the transaction.
  */
@@ -879,7 +980,7 @@ detach_cursor_portal(CursorHashEnt *hentry, bool failed)
 		}
 		if (!portal->portalPinned)
 			PinPortal(portal);
-		HoldPinnedPortals();
+		hold_cursors();
 
 		/*
 		 * The portal has given up its resource owner, for the end of the
@@ -1912,6 +2013,47 @@ execute_sp_cursorfetch(int cursor_handle, int *pfetchtype, int *prownum, int *pn
 		elog(ERROR, "SPI_finish failed: %s", SPI_result_code_string(rc));
 
 	return 0;
+}
+
+/* the struct is not changed after PG_TRY(), so it need not be volatile */
+#define API_CURSOR_CALL(function_call) \
+	CursorCall	cursor_call = begin_cursor_call(); \
+	volatile int rc = 0; \
+	PG_TRY(); \
+	{ \
+		rc = function_call; \
+	} \
+	PG_CATCH(); \
+	{ \
+		end_cursor_call(&cursor_call, true); \
+		PG_RE_THROW(); \
+	} \
+	PG_END_TRY(); \
+	end_cursor_call(&cursor_call, false); \
+	return rc
+
+int
+api_sp_cursoropen(int *cursor_handle, const char *stmt, int *pscrollopt, int *pccopt, int *row_count, int nparams, Datum *values, const char *nulls)
+{
+	API_CURSOR_CALL(execute_sp_cursoropen_old(cursor_handle, stmt, pscrollopt, pccopt, row_count, nparams, values, nulls));
+}
+
+int
+api_sp_cursorexecute(int stmt_handle, int *cursor_handle, int *pscrollopt, int *pccopt, int *rowcount, int nparams, Datum *values, const char *nulls)
+{
+	API_CURSOR_CALL(execute_sp_cursorexecute(stmt_handle, cursor_handle, pscrollopt, pccopt, rowcount, nparams, values, nulls));
+}
+
+int
+api_sp_cursorprepexec(int *stmt_handle, int *cursor_handle, const char *stmt, int options, int *pscrollopt, int *pccopt, int *row_count, int nparams, int nBindParams, Oid *boundParamsOidList, Datum *values, const char *nulls)
+{
+	API_CURSOR_CALL(execute_sp_cursorprepexec(stmt_handle, cursor_handle, stmt, options, pscrollopt, pccopt, row_count, nparams, nBindParams, boundParamsOidList, values, nulls));
+}
+
+int
+api_sp_cursorfetch(int cursor_handle, int *pfetchtype, int *prownum, int *pnrows)
+{
+	API_CURSOR_CALL(execute_sp_cursorfetch(cursor_handle, pfetchtype, prownum, pnrows));
 }
 
 #define BITMAPSIZE(natts) (((natts-1)/8)+1)

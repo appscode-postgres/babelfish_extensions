@@ -643,6 +643,7 @@ ProcessTDSRequest(TDSRequest request)
 		int			token_type;
 		int			command_type = TDS_CMD_UNKNOWN;
 		bool		attention;
+		bool		cancelled;
 		ErrorData  *edata;
 
 		attention = TdsAttentionDisarm();
@@ -665,7 +666,8 @@ ProcessTDSRequest(TDSRequest request)
 		 * before.
 		 */
 		edata = CopyErrorData();
-		if (attention && edata->sqlerrcode == ERRCODE_QUERY_CANCELED)
+		cancelled = (edata->sqlerrcode == ERRCODE_QUERY_CANCELED);
+		if (attention && cancelled)
 		{
 			FreeErrorData(edata);
 			FlushErrorState();
@@ -675,6 +677,15 @@ ProcessTDSRequest(TDSRequest request)
 			FreeErrorData(edata);
 			EmitErrorReport();
 			FlushErrorState();
+		}
+
+		/* with XACT_ABORT ON the transaction goes, whatever was cancelled */
+		if (cancelled)
+		{
+			StartTransactionCommand();
+			pltsql_plugin_handler_ptr->pltsql_cancel_outside_statement_callback();
+			CommitTransactionCommand();
+			MemoryContextSwitchTo(MessageContext);
 		}
 
 		if (request->reqType == TDS_REQUEST_SP_NUMBER)

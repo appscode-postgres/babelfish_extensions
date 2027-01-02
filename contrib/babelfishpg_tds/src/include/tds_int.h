@@ -302,7 +302,6 @@ extern bool TdsGetRecvPacketEomStatus(void);
 extern void TdsAttentionInit(void);
 extern void TdsAttentionArm(void);
 extern bool TdsAttentionDisarm(void);
-extern bool TdsAttentionReceived(void);
 extern bool TdsTlsHasPendingData(void);
 
 /* Functions in backend/tds/tdslogin.c */

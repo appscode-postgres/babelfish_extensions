@@ -254,6 +254,7 @@ extern char *pltsql_find_cursor(PLtsql_execstate *estate, PLtsql_var *var, bool 
 extern Portal pltsql_open_cursor(PLtsql_execstate *estate, char *curname);
 extern Portal pltsql_find_cursor_portal(const char *curname);
 extern void pltsql_hold_cursors_after_error(void);
+extern void pltsql_drop_failed_cursors(void);
 extern void pltsql_deallocate_cursor(PLtsql_execstate *estate, PLtsql_var *var, bool global);
 extern void pltsql_init_cursor_owner(PLtsql_execstate *estate);
 extern void pltsql_cleanup_local_cursors(PLtsql_execstate *estate, bool failed);

@@ -968,14 +968,8 @@ CleanupBCPDuringError(bool internal_sp_started,
 	if (ret < 0)
 		TdsErrorContext->err_text = "EOF on TDS socket while fetching For Bulk Load Request";
 
-	/*
-	 * A cancel by the client ends the transaction if XACT_ABORT is ON, as it
-	 * does for any other statement.
-	 */
-	if (internal_sp_started && TdsAttentionReceived() &&
-		strcmp(GetConfigOption("babelfishpg_tsql.xact_abort", false, false), "on") == 0)
-		pltsql_plugin_handler_ptr->pltsql_rollback_txn_callback();
-	else if (internal_sp_started && before_lxid == MyProc->vxid.lxid && before_subtxn_id == GetCurrentSubTransactionId())
+	/* Only the load goes here; for a cancel see ProcessTDSRequest(). */
+	if (internal_sp_started && before_lxid == MyProc->vxid.lxid && before_subtxn_id == GetCurrentSubTransactionId())
 	{
 		if (TDS_DEBUG_ENABLED(TDS_DEBUG2))
 			elog(LOG, "TSQL TXN PG semantics : Rollback internal savepoint");

@@ -20,4 +20,46 @@ INSERT INTO babel_attn_t EXEC babel_attn_q: timeout, prompt
 @@TRANCOUNT afterwards: 1, rows: 1, of before: 1
 DECLARE @q varchar(99) = 'EXEC babel_attn_p'; INSERT INTO babel_attn_t EXEC (@q): timeout, prompt
 @@TRANCOUNT afterwards: 1, rows: 1, of before: 1
+ON  WAITFOR DELAY '00:00:10': timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 1, committed 0
+OFF WAITFOR DELAY '00:00:10': timeout, prompt, @@TRANCOUNT 1, rows 1, #before 2, #during 1, setting 0, committed 1
+ON  SELECT count(*) FROM sys.columns a, sys.columns b, sys.columns c, sys.columns d: timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 1, committed 0
+OFF SELECT count(*) FROM sys.columns a, sys.columns b, sys.columns c, sys.columns d: timeout, prompt, @@TRANCOUNT 1, rows 1, #before 2, #during 1, setting 0, committed 1
+ON  BEGIN TRY WAITFOR DELAY '00:00:10' END TRY BEGIN CATCH INSERT INTO %t VALUES (3, 'caught') END CATCH: timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 1, committed 0
+OFF BEGIN TRY WAITFOR DELAY '00:00:10' END TRY BEGIN CATCH INSERT INTO %t VALUES (3, 'caught') END CATCH: timeout, prompt, @@TRANCOUNT 1, rows 1, #before 2, #during 1, setting 0, committed 1
+ON  BEGIN TRY SELECT 1/0 END TRY BEGIN CATCH WAITFOR DELAY '00:00:10' END CATCH: timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 1, committed 0
+OFF BEGIN TRY SELECT 1/0 END TRY BEGIN CATCH WAITFOR DELAY '00:00:10' END CATCH: timeout, prompt, @@TRANCOUNT 1, rows 1, #before 2, #during 1, setting 0, committed 1
+ON  EXEC babel_attn_try: timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 1, committed 0
+OFF EXEC babel_attn_try: timeout, prompt, @@TRANCOUNT 1, rows 1, #before 2, #during 1, setting 0, committed 1
+ON  EXEC babel_attn_on: timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 1, committed 0
+OFF EXEC babel_attn_on: timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 0, committed 0
+ON  EXEC babel_attn_off: timeout, prompt, @@TRANCOUNT 1, rows 1, #before 2, #during 1, setting 1, committed 1
+OFF EXEC babel_attn_off: timeout, prompt, @@TRANCOUNT 1, rows 1, #before 2, #during 1, setting 0, committed 1
+ON  EXEC babel_attn_on_only; WAITFOR DELAY '00:00:10': timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 1, committed 0
+OFF EXEC babel_attn_on_only; WAITFOR DELAY '00:00:10': timeout, prompt, @@TRANCOUNT 1, rows 1, #before 2, #during 1, setting 0, committed 1
+ON  EXEC('EXEC(''WAITFOR DELAY ''''00:00:10'''''')'): timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 1, committed 0
+OFF EXEC('EXEC(''WAITFOR DELAY ''''00:00:10'''''')'): timeout, prompt, @@TRANCOUNT 1, rows 1, #before 2, #during 1, setting 0, committed 1
+ON  EXEC sp_executesql N'INSERT INTO %t VALUES (2, ''text''); WAITFOR DELAY ''00:00:10''': timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 1, committed 0
+OFF EXEC sp_executesql N'INSERT INTO %t VALUES (2, ''text''); WAITFOR DELAY ''00:00:10''': timeout, prompt, @@TRANCOUNT 1, rows 2, #before 2, #during 1, setting 0, committed 2
+ON  INSERT INTO %t EXEC babel_attn_rows: timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 1, committed 0
+OFF INSERT INTO %t EXEC babel_attn_rows: timeout, prompt, @@TRANCOUNT 1, rows 1, #before 2, #during 1, setting 0, committed 1
+ON  UPDATE babel_attn_lock SET id = 2: timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 1, committed 0
+OFF UPDATE babel_attn_lock SET id = 2: timeout, prompt, @@TRANCOUNT 1, rows 1, #before 2, #during 1, setting 0, committed 1
+ON  SELECT * FROM babel_attn_lock WITH (UPDLOCK): timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 1, committed 0
+OFF SELECT * FROM babel_attn_lock WITH (UPDLOCK): timeout, prompt, @@TRANCOUNT 1, rows 1, #before 2, #during 1, setting 0, committed 1
+ON  DECLARE c CURSOR GLOBAL FOR SELECT 1; OPEN c; FETCH c; WAITFOR DELAY '00:00:10': timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 1, committed 0
+OFF DECLARE c CURSOR GLOBAL FOR SELECT 1; OPEN c; FETCH c; WAITFOR DELAY '00:00:10': timeout, prompt, @@TRANCOUNT 1, rows 1, #before 2, #during 1, setting 0, committed 1
+ON  DECLARE c CURSOR GLOBAL STATIC FOR SELECT count(*) FROM sys.columns a, sys.columns b, sys.columns c, sys.columns d; OPEN c; FETCH c: timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 1, committed 0
+OFF DECLARE c CURSOR GLOBAL STATIC FOR SELECT count(*) FROM sys.columns a, sys.columns b, sys.columns c, sys.columns d; OPEN c; FETCH c: timeout, prompt, @@TRANCOUNT 1, rows 1, #before 2, #during 1, setting 0, committed 1
+ON  INSERT INTO %t_trg VALUES (1): timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 1, committed 0
+OFF INSERT INTO %t_trg VALUES (1): timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 0, committed 0
+ON  INSERT INTO %t_trg_off VALUES (1): timeout, prompt, @@TRANCOUNT 1, rows 1, #before 2, #during 1, setting 1, committed 1
+OFF INSERT INTO %t_trg_off VALUES (1): timeout, prompt, @@TRANCOUNT 1, rows 1, #before 2, #during 1, setting 0, committed 1
+ON  WAITFOR DELAY '00:00:10' after BEGIN TRAN; INSERT INTO babel_attn_x17_on VALUES (1, 'tran'); BEGIN TRAN; INSERT INTO babel_attn_x17_on VALUES (2, 'tran'): timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 1, committed 0
+OFF WAITFOR DELAY '00:00:10' after BEGIN TRAN; INSERT INTO babel_attn_x17_off VALUES (1, 'tran'); BEGIN TRAN; INSERT INTO babel_attn_x17_off VALUES (2, 'tran'): timeout, prompt, @@TRANCOUNT 2, rows 2, #before 2, #during 1, setting 0, committed 2
+ON  WAITFOR DELAY '00:00:10' after BEGIN TRAN; INSERT INTO babel_attn_x18_on VALUES (1, 'tran'); SAVE TRAN s; INSERT INTO babel_attn_x18_on VALUES (2, 'tran'): timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 1, committed 0
+OFF WAITFOR DELAY '00:00:10' after BEGIN TRAN; INSERT INTO babel_attn_x18_off VALUES (1, 'tran'); SAVE TRAN s; INSERT INTO babel_attn_x18_off VALUES (2, 'tran'): timeout, prompt, @@TRANCOUNT 1, rows 2, #before 2, #during 1, setting 0, committed 2
+ON  WAITFOR DELAY '00:00:10' after SET IMPLICIT_TRANSACTIONS ON; INSERT INTO babel_attn_x19_on VALUES (1, 'tran'): timeout, prompt, @@TRANCOUNT 0, rows 0, #before 1, #during 0, setting 1, committed 0
+OFF WAITFOR DELAY '00:00:10' after SET IMPLICIT_TRANSACTIONS ON; INSERT INTO babel_attn_x19_off VALUES (1, 'tran'): timeout, prompt, @@TRANCOUNT 1, rows 1, #before 2, #during 1, setting 0, committed 1
+ON  WAITFOR DELAY '00:00:10' after INSERT INTO babel_attn_x20_on VALUES (1, 'none'): timeout, prompt, @@TRANCOUNT 0, rows 1, #before 2, #during 1, setting 1, committed 1
+OFF WAITFOR DELAY '00:00:10' after INSERT INTO babel_attn_x20_off VALUES (1, 'none'): timeout, prompt, @@TRANCOUNT 0, rows 1, #before 2, #during 1, setting 0, committed 1
 Test passed
