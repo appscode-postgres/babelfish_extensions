@@ -4655,6 +4655,10 @@ is_impl_txn_required_for_execsql(PLtsql_stmt_execsql *stmt)
 	 */
 	Node	   *node = linitial_node(Query, cachedPlanSource->query_list)->utilityStmt;
 
+	/* an INSERT, though the query of it is a utility command */
+	if (stmt->insert_exec)
+		return true;
+
 	if (node != NULL && !is_start_implicit_txn_utility_command(node))
 		return false;
 

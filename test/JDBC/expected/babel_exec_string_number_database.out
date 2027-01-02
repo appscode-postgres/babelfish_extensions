@@ -103,6 +103,42 @@ GO
 ~~ERROR (Message: database "nosuchdb" does not exist)~~
 
 
+-- implicit transactions
+SET IMPLICIT_TRANSACTIONS ON; INSERT tgt EXEC p_plain; SELECT @@TRANCOUNT; ROLLBACK; SET IMPLICIT_TRANSACTIONS OFF; SELECT COUNT(*) FROM tgt
+GO
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+int
+0
+~~END~~
+
+SET IMPLICIT_TRANSACTIONS ON; INSERT tgt EXEC('SELECT 1,''x'''); SELECT @@TRANCOUNT; ROLLBACK; DECLARE @q varchar(99)='SELECT 1,''y'''; INSERT tgt EXEC(@q); SELECT @@TRANCOUNT; ROLLBACK; INSERT tgt EXEC sp_executesql N'SELECT 1,''z'''; SELECT @@TRANCOUNT; COMMIT; SET IMPLICIT_TRANSACTIONS OFF; SELECT COUNT(*) FROM tgt; TRUNCATE TABLE tgt
+GO
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+~~START~~
+int
+1
+~~END~~
+
+
 -- temp table and proc of another database
 CREATE TABLE #t(i int); INSERT #t VALUES(1); EXEC tempdb..sp_executesql N'SELECT COUNT(*) FROM #t; INSERT #t VALUES(2)'; SELECT COUNT(*) FROM #t; INSERT #t EXEC tempdb..sp_executesql N'SELECT i+10 FROM #t'; SELECT * FROM #t ORDER BY i; DROP TABLE #t
 GO
