@@ -115,6 +115,30 @@ public class BabelAttentionTest {
             }
             line(bw, "connection usable afterwards: " + (scalar(c, "SELECT 1") == 1));
 
+            /* only the statement goes, and not the transaction, however deep the WAITFOR is */
+            try (Statement s = c.createStatement()) {
+                s.execute("CREATE PROCEDURE babel_attn_p AS SELECT 1, 'w'; EXEC('SELECT 2, ''w''; WAITFOR DELAY ''00:00:10''; SELECT 3, ''w''')");
+                s.execute("CREATE PROCEDURE babel_attn_q AS BEGIN TRY EXEC sp_executesql N'SELECT 2, ''w''; WAITFOR DELAY ''00:00:10''' END TRY BEGIN CATCH SELECT 9, 'caught' END CATCH");
+            }
+            String[] nested = {"WAITFOR DELAY '00:00:10'", "EXEC('WAITFOR DELAY ''00:00:10''')",
+                    "INSERT INTO babel_attn_t EXEC babel_attn_p", "INSERT INTO babel_attn_t EXEC babel_attn_q",
+                    "DECLARE @q varchar(99) = 'EXEC babel_attn_p'; INSERT INTO babel_attn_t EXEC (@q)"};
+            for (String sql : nested) {
+                try (Statement s = c.createStatement()) {
+                    s.execute("TRUNCATE TABLE babel_attn_t; BEGIN TRAN; INSERT INTO babel_attn_t VALUES (5, 'tran')");
+                }
+                line(bw, sql + ": " + timed(c, sql));
+                line(bw, "@@TRANCOUNT afterwards: " + scalar(c, "SELECT @@TRANCOUNT") + ", rows: "
+                        + scalar(c, "SELECT count(*) FROM babel_attn_t") + ", of before: "
+                        + scalar(c, "SELECT count(*) FROM babel_attn_t WHERE id = 5"));
+                try (Statement s = c.createStatement()) {
+                    s.execute("IF @@TRANCOUNT > 0 ROLLBACK");
+                }
+            }
+            try (Statement s = c.createStatement()) {
+                s.execute("DROP PROCEDURE babel_attn_p, babel_attn_q");
+            }
+
             try (Statement s = c.createStatement()) {
                 s.execute("DROP TABLE babel_attn_t");
             }

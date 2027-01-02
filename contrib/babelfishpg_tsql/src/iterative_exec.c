@@ -1510,6 +1510,17 @@ dispatch_stmt_handle_error(PLtsql_execstate *estate,
 				estate->simple_eval_estate = NULL;
 			if (simple_econtext_stack == NULL || topEntry != simple_econtext_stack)
 				pltsql_create_econtext(estate);
+
+			/*
+			 * The procedure that was cancelled, WAITFOR for one, is left now.
+			 * The callers of this statement are T-SQL again, and must not take
+			 * the cancel for an error that ends the transaction.
+			 */
+			if (geterrcode() == ERRCODE_QUERY_CANCELED)
+			{
+				pltsql_non_tsql_proc_entry_count = active_non_tsql_procs;
+				pltsql_sys_func_entry_count = active_sys_functions;
+			}
 			PG_RE_THROW();
 		}
 

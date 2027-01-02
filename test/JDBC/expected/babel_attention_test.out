@@ -10,4 +10,14 @@ TRY/CATCH: timeout, prompt
 CATCH ran: 0
 Statement.cancel(): cancelled, prompt
 connection usable afterwards: true
+WAITFOR DELAY '00:00:10': timeout, prompt
+@@TRANCOUNT afterwards: 1, rows: 1, of before: 1
+EXEC('WAITFOR DELAY ''00:00:10'''): timeout, prompt
+@@TRANCOUNT afterwards: 1, rows: 1, of before: 1
+INSERT INTO babel_attn_t EXEC babel_attn_p: timeout, prompt
+@@TRANCOUNT afterwards: 1, rows: 1, of before: 1
+INSERT INTO babel_attn_t EXEC babel_attn_q: timeout, prompt
+@@TRANCOUNT afterwards: 1, rows: 1, of before: 1
+DECLARE @q varchar(99) = 'EXEC babel_attn_p'; INSERT INTO babel_attn_t EXEC (@q): timeout, prompt
+@@TRANCOUNT afterwards: 1, rows: 1, of before: 1
 Test passed
