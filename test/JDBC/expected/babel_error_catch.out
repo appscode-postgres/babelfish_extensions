@@ -1001,7 +1001,7 @@ CREATE TABLE #q(a int); INSERT #q EXEC babel_errcatch_nested; SELECT 'batch went
 GO
 ~~ERROR (Code: 8164)~~
 
-~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+~~ERROR (Message: An INSERT EXEC statement cannot be nested.)~~
 
 ~~START~~
 varchar
@@ -2040,7 +2040,7 @@ CREATE TABLE #q(a int); INSERT #q EXEC babel_errcatch_nested; SELECT 'batch went
 GO
 ~~ERROR (Code: 8164)~~
 
-~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+~~ERROR (Message: An INSERT EXEC statement cannot be nested.)~~
 
 SELECT 'trancount='+CAST(@@TRANCOUNT AS varchar(9))+' xact_state='+CAST(XACT_STATE() AS varchar(9)); IF @@TRANCOUNT>0 ROLLBACK
 GO

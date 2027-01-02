@@ -268,7 +268,7 @@ GO
 
 ~~ERROR (Code: 213)~~
 
-~~ERROR (Message: structure of query does not match function result type)~~
+~~ERROR (Message: Column name or number of supplied values does not match table definition.)~~
 
 CREATE PROCEDURE iet_one AS SELECT 105
 GO

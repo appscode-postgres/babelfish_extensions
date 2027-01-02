@@ -182,7 +182,11 @@ tsql_system_error_state(int tsql_error_code, ErrorData *edata)
 				return 6;
 			return 1;
 		case 3915:
+		case 3916:
 			return 0;
+		case 6819:
+		case 13602:
+			return 5;
 		case 195:
 			return 10;
 		case 2812:

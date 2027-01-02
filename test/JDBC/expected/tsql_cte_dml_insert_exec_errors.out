@@ -39,10 +39,6 @@ INSERT cie_out EXEC cie_p 'ok'
 SELECT * FROM cie_out ORDER BY id, v
 SELECT * FROM cie_log ORDER BY n
 GO
-~~ROW COUNT: 1~~
-
-~~ROW COUNT: 1~~
-
 ~~ROW COUNT: 3~~
 
 ~~START~~
@@ -75,16 +71,10 @@ int#!#nvarchar#!#smallint
 8134#!#division by zero#!#0
 ~~END~~
 
-~~ROW COUNT: 1~~
-
 ~~START~~
 int#!#nvarchar#!#smallint
 50001#!#refused by the trigger#!#0
 ~~END~~
-
-~~ROW COUNT: 1~~
-
-~~ROW COUNT: 1~~
 
 ~~ROW COUNT: 3~~
 
@@ -189,10 +179,6 @@ int#!#smallint
 1#!#1
 ~~END~~
 
-~~ROW COUNT: 1~~
-
-~~ROW COUNT: 1~~
-
 ~~ROW COUNT: 3~~
 
 ~~START~~
@@ -207,15 +193,7 @@ COMMIT
 SELECT COUNT(*) FROM cie_out
 SELECT * FROM cie_t ORDER BY id
 GO
-~~ROW COUNT: 1~~
-
-~~ROW COUNT: 1~~
-
 ~~ROW COUNT: 3~~
-
-~~ROW COUNT: 1~~
-
-~~ROW COUNT: 1~~
 
 ~~ROW COUNT: 3~~
 
@@ -241,10 +219,6 @@ GO
 INSERT cie_out EXEC cie_p 'ok'
 SELECT * FROM cie_out ORDER BY id
 GO
-~~ROW COUNT: 1~~
-
-~~ROW COUNT: 1~~
-
 ~~ROW COUNT: 6~~
 
 ~~ROW COUNT: 3~~
@@ -264,20 +238,12 @@ SELECT * FROM cie_out ORDER BY id
 GO
 ~~ROW COUNT: 1~~
 
-~~ROW COUNT: 1~~
-
-~~ROW COUNT: 1~~
-
 ~~ROW COUNT: 3~~
 
 ~~START~~
 int#!#nvarchar#!#smallint
 8134#!#division by zero#!#0
 ~~END~~
-
-~~ROW COUNT: 1~~
-
-~~ROW COUNT: 1~~
 
 ~~ROW COUNT: 1~~
 

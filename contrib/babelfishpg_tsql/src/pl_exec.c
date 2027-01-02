@@ -486,7 +486,6 @@ extern void pltsql_update_cursor_fetch_status(char *curname, int fetch_status);
 extern void pltsql_update_cursor_row_count(char *curname, int64 row_count);
 extern void pltsql_update_cursor_last_operation(char *curname, int last_operation);
 
-extern bool called_from_tsql_insert_execute;
 
 
 extern void exec_prepare_plan(PLtsql_execstate *estate,
@@ -720,7 +719,7 @@ pltsql_exec_function(PLtsql_function *func, FunctionCallInfo fcinfo,
 
 		fcinfo->isnull = estate.retisnull;
 
-		if (estate.retisset || estate.insert_exec)
+		if (estate.retisset || estate.insert_root == &estate)
 		{
 			int16 typLen;
 			bool typByVal;
@@ -752,7 +751,7 @@ pltsql_exec_function(PLtsql_function *func, FunctionCallInfo fcinfo,
 			 * has that from pltsql_proc_return_code.
 			 */
 			execute_call_insert_exec_retval = (Datum) 0;
-			if (estate.insert_exec && !estate.retisnull &&
+			if (estate.insert_root == &estate && !estate.retisnull &&
 				OidIsValid(estate.rettype) && type_is_rowtype(estate.rettype))
 			{
 				/*
@@ -4262,6 +4261,7 @@ pltsql_estate_setup(PLtsql_execstate *estate,
 {
 	HASHCTL		ctl;
 	PLExecStateCallStack *es_cs_entry;
+	bool		is_proc;
 
 	/* this link will be restored at exit from pltsql_call_handler */
 	func->cur_estate = estate;
@@ -4382,11 +4382,20 @@ pltsql_estate_setup(PLtsql_execstate *estate,
 
 	/*
 	 * When executing a procedure or inline code block, if a ReturnSetInfo is
-	 * passed in, then it's invoked by INSERT ... EXECUTE.
+	 * passed in, then it's invoked by INSERT ... EXECUTE.  Otherwise it belongs
+	 * to one if its caller does.  The triggers of the INSERT's own table run
+	 * after the source has returned and their caller is the INSERT, so they
+	 * do not.
 	 */
-	estate->insert_exec = (func->fn_prokind == PROKIND_PROCEDURE ||
-						   strcmp(func->fn_signature, "inline_code_block") == 0)
-		&& rsi;
+	is_proc = func->fn_prokind == PROKIND_PROCEDURE ||
+		strcmp(func->fn_signature, "inline_code_block") == 0;
+	if (is_proc && rsi)
+		estate->insert_root = estate;
+	else
+		estate->insert_root = exec_state_call_stack ?
+			exec_state_call_stack->estate->insert_root : NULL;
+	estate->insert_exec = estate->insert_root &&
+		(is_proc || func->fn_is_trigger != PLTSQL_NOT_TRIGGER);
 	estate->in_insert_exec = false;
 	estate->pending_insert = NULL;
 	pltsql_init_cursor_owner(estate);
@@ -4922,18 +4931,10 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 
 	PG_TRY();
 	{
-		/* Handle naked SELECT stmt differently for INSERT ... EXECUTE */
-		if (stmt->need_to_push_result && estate->insert_exec)
-		{
-			int			ret = exec_stmt_insert_execute_select(estate, expr);
-
-			if (is_cross_db)
-			{
-				if (stmt->schema_name != NULL && (strcmp(stmt->schema_name, "sys") == 0 || strcmp(stmt->schema_name, "information_schema") == 0))
-					set_cur_user_db_and_path(cur_dbname, true, false);
-			}
-			return ret;
-		}
+		if (stmt->for_clause && estate->insert_exec)
+			ereport(ERROR,
+					(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+					 errmsg("The %s clause is not allowed in a INSERT statement.", stmt->for_clause)));
 
 		if (expr->plan && expr->plan->oneshot)
 		{
@@ -4990,7 +4991,7 @@ exec_stmt_execsql(PLtsql_execstate *estate,
 				{
 					ereport(ERROR,
 						(errcode(ERRCODE_PROGRAM_LIMIT_EXCEEDED),
-						errmsg("nested INSERT ... EXECUTE statements are not allowed")));
+						errmsg("An INSERT EXEC statement cannot be nested.")));
 				}
 				cur = cur->next;
 			}
@@ -6480,8 +6481,7 @@ exec_stmt_fetch(PLtsql_execstate *estate, PLtsql_stmt_fetch *stmt)
 		{
 			DestReceiver *receiver;
 
-			receiver = CreateDestReceiver(DestRemote);
-			SetRemoteDestReceiverParams(receiver, portal);
+			receiver = pltsql_result_receiver(portal);
 
 			SPI_scroll_cursor_fetch_dest(portal, stmt->direction, how_many, receiver);
 			tuptab = SPI_tuptable;
@@ -10193,7 +10193,6 @@ void
 pltsql_reset_statement_flags(void)
 {
 	suppress_string_truncation_error = false;
-	called_from_tsql_insert_execute = false;
 	called_for_tsql_itvf_function = false;
 	sp_describe_first_result_set_inprogress = false;
 	current_query_is_create_tbl_check_constraint = false;
@@ -10316,7 +10315,6 @@ pltsql_subxact_cb(SubXactEvent event, SubTransactionId mySubid,
 	if (event == SUBXACT_EVENT_ABORT_SUB)
 	{
 		suppress_string_truncation_error = false;
-		called_from_tsql_insert_execute = false;
 	}
 
 	if (event == SUBXACT_EVENT_COMMIT_SUB || event == SUBXACT_EVENT_ABORT_SUB)

@@ -260,8 +260,10 @@ is_batch_txn_aborting_error(int pg_error_code, uint8_t override_flag)
 		case SQL_ERROR_3916:
 		case SQL_ERROR_241:
 		case SQL_ERROR_245:
+		case SQL_ERROR_6819:
 		case SQL_ERROR_8114:
 		case SQL_ERROR_8169:
+		case SQL_ERROR_13602:
 		case SQL_ERROR_9400:
 		case SQL_ERROR_628:
 		case SQL_ERROR_3723:

@@ -136,7 +136,7 @@ INSERT babel_ies_log EXEC sp_executesql N'INSERT babel_ies_log EXEC sp_executesq
 GO
 ~~ERROR (Code: 8164)~~
 
-~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+~~ERROR (Message: An INSERT EXEC statement cannot be nested.)~~
 
 
 -- inside a procedure and a transaction
@@ -561,7 +561,7 @@ INSERT babel_ies_log EXEC('SELECT 1, 2')
 GO
 ~~ERROR (Code: 213)~~
 
-~~ERROR (Message: structure of query does not match function result type)~~
+~~ERROR (Message: Column name or number of supplied values does not match table definition.)~~
 
 INSERT babel_ies_log EXEC sp_executesql N'SELECT 99999999999'
 GO

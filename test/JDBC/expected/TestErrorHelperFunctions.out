@@ -258,7 +258,7 @@ P0001#!#%s#!#Conversion failed when converting date and/or time from character s
 42703#!#column "%s" does not exist#!##!#207
 42703#!#column %s.%s does not exist#!##!#207
 42703#!#column "%s" of relation "%s" does not exist#!##!#207
-54000#!#nested INSERT ... EXECUTE statements are not allowed#!##!#8164
+54000#!#An INSERT EXEC statement cannot be nested.#!##!#8164
 42P01#!#relation "%s.%s" does not exist#!##!#208
 40000#!#Uncommittable transaction is detected at the end of the batch. The transaction is rolled back.#!##!#3998
 22003#!#numeric field overflow#!##!#8115
@@ -276,6 +276,9 @@ P0001#!#%s#!#Conversion failed when converting date and/or time from character s
 42601#!#INSERT has more expressions than target columns#!##!#213
 42601#!#INSERT has more target columns than expressions#!##!#109
 42804#!#%s#!#structure of query does not match function result type#!#213
+42804#!#Column name or number of supplied values does not match table definition.#!##!#213
+0A000#!#The %s clause is not allowed in a INSERT statement.#!#FOR XML#!#6819
+0A000#!#The %s clause is not allowed in a INSERT statement.#!#FOR JSON#!#13602
 2D000#!#Cannot use the ROLLBACK statement within an INSERT-EXEC statement.#!##!#3915
 40000#!#Cannot use the ROLLBACK statement within an INSERT-EXEC statement.#!##!#3915
 40000#!#Cannot use the COMMIT statement within an INSERT-EXEC statement unless BEGIN TRANSACTION is used first.#!##!#3916

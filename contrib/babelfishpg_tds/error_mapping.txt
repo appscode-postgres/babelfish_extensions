@@ -237,7 +237,7 @@ P0001 ERRCODE_RAISE_EXCEPTION	"%s"	SQL_ERROR_241	16	"Conversion failed when conv
 42703 ERRCODE_UNDEFINED_COLUMN	"column \"%s\" does not exist"	SQL_ERROR_207	16
 42703 ERRCODE_UNDEFINED_COLUMN	"column %s.%s does not exist"	SQL_ERROR_207	16
 42703 ERRCODE_UNDEFINED_COLUMN	"column \"%s\" of relation \"%s\" does not exist"	SQL_ERROR_207	16
-54000 ERRCODE_PROGRAM_LIMIT_EXCEEDED	"nested INSERT ... EXECUTE statements are not allowed"	SQL_ERROR_8164	16
+54000 ERRCODE_PROGRAM_LIMIT_EXCEEDED	"An INSERT EXEC statement cannot be nested."	SQL_ERROR_8164	16
 42P01 ERRCODE_UNDEFINED_TABLE	"relation \"%s.%s\" does not exist"	SQL_ERROR_208	16
 40000 ERRCODE_TRANSACTION_ROLLBACK	"Uncommittable transaction is detected at the end of the batch. The transaction is rolled back."	SQL_ERROR_3998	16
 22003 ERRCODE_NUMERIC_VALUE_OUT_OF_RANGE	"numeric field overflow"	SQL_ERROR_8115	16
@@ -255,6 +255,9 @@ P0001 ERRCODE_RAISE_EXCEPTION	"%s"	SQL_ERROR_241	16	"Conversion failed when conv
 42601 ERRCODE_SYNTAX_ERROR	"INSERT has more expressions than target columns"	SQL_ERROR_213	16
 42601 ERRCODE_SYNTAX_ERROR	"INSERT has more target columns than expressions"	SQL_ERROR_109	15
 42804 ERRCODE_DATATYPE_MISMATCH	"%s"	SQL_ERROR_213	16	"structure of query does not match function result type"
+42804 ERRCODE_DATATYPE_MISMATCH	"Column name or number of supplied values does not match table definition."	SQL_ERROR_213	16
+0A000 ERRCODE_FEATURE_NOT_SUPPORTED	"The %s clause is not allowed in a INSERT statement."	SQL_ERROR_6819	16	"FOR XML"
+0A000 ERRCODE_FEATURE_NOT_SUPPORTED	"The %s clause is not allowed in a INSERT statement."	SQL_ERROR_13602	16	"FOR JSON"
 2D000 ERRCODE_INVALID_TRANSACTION_TERMINATION	"Cannot use the ROLLBACK statement within an INSERT-EXEC statement."	SQL_ERROR_3915	16
 40000 ERRCODE_TRANSACTION_ROLLBACK	"Cannot use the ROLLBACK statement within an INSERT-EXEC statement."	SQL_ERROR_3915	16
 40000 ERRCODE_TRANSACTION_ROLLBACK	"Cannot use the COMMIT statement within an INSERT-EXEC statement unless BEGIN TRANSACTION is used first."	SQL_ERROR_3916	16

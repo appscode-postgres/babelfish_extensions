@@ -17,32 +17,32 @@ SELECT 'not here'
 GO
 ~~ERROR (Code: 8164)~~
 
-~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+~~ERROR (Message: An INSERT EXEC statement cannot be nested.)~~
 
 INSERT ient EXEC ient_q
 GO
 ~~ERROR (Code: 8164)~~
 
-~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+~~ERROR (Message: An INSERT EXEC statement cannot be nested.)~~
 
 INSERT ient EXEC('SELECT 1')
 GO
 ~~ERROR (Code: 8164)~~
 
-~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+~~ERROR (Message: An INSERT EXEC statement cannot be nested.)~~
 
 INSERT ient EXEC sp_executesql N'SELECT 1'
 GO
 ~~ERROR (Code: 8164)~~
 
-~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+~~ERROR (Message: An INSERT EXEC statement cannot be nested.)~~
 
 DECLARE @p sysname = 'ient_q'
 INSERT ient EXEC @p
 GO
 ~~ERROR (Code: 8164)~~
 
-~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+~~ERROR (Message: An INSERT EXEC statement cannot be nested.)~~
 
 BEGIN TRAN
 INSERT ient_log VALUES(5)
@@ -53,7 +53,7 @@ GO
 
 ~~ERROR (Code: 8164)~~
 
-~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+~~ERROR (Message: An INSERT EXEC statement cannot be nested.)~~
 
 SELECT @@TRANCOUNT, (SELECT COUNT(*) FROM ient), (SELECT COUNT(*) FROM ient_log)
 GO
@@ -126,7 +126,7 @@ INSERT ient EXEC ient_p 1
 GO
 ~~ERROR (Code: 8164)~~
 
-~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+~~ERROR (Message: An INSERT EXEC statement cannot be nested.)~~
 
 INSERT ient VALUES(1)
 GO
@@ -154,7 +154,7 @@ INSERT ient_3 EXEC ient_p 1
 GO
 ~~ERROR (Code: 8164)~~
 
-~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+~~ERROR (Message: An INSERT EXEC statement cannot be nested.)~~
 
 INSERT ient_3 VALUES(1)
 GO

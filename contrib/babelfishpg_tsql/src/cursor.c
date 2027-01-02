@@ -1685,8 +1685,7 @@ execute_sp_cursor(int cursor_handle, int opttype, int rownum, const char *tablen
 
 		portal = pltsql_find_cursor_portal(hentry->curname);
 
-		receiver = CreateDestReceiver(DestRemote);
-		SetRemoteDestReceiverParams(receiver, portal);
+		receiver = pltsql_result_receiver(portal);
 
 		tuplestore_rescan(hentry->fetch_buffer);
 		slot = MakeSingleTupleTableSlot(hentry->tupdesc, &TTSOpsMinimalTuple);
@@ -1694,6 +1693,7 @@ execute_sp_cursor(int cursor_handle, int opttype, int rownum, const char *tablen
 		while (tuplestore_gettupleslot(hentry->fetch_buffer, true, false, slot))
 			receiver->receiveSlot(slot, receiver);
 		receiver->rShutdown(receiver);
+		receiver->rDestroy(receiver);
 	}
 
 	if ((rc = SPI_finish()) != SPI_OK_FINISH)
@@ -1885,15 +1885,15 @@ execute_sp_cursorfetch(int cursor_handle, int *pfetchtype, int *prownum, int *pn
 
 		tuplestore_rescan(hentry->fetch_buffer);
 
-		/* send result to DestRemote */
-		receiver = CreateDestReceiver(DestRemote);
-		SetRemoteDestReceiverParams(receiver, portal);
+		/* send the result */
+		receiver = pltsql_result_receiver(portal);
 
 		slot = MakeSingleTupleTableSlot(hentry->tupdesc, &TTSOpsMinimalTuple);
 		receiver->rStartup(receiver, (int) CMD_SELECT, hentry->tupdesc);
 		while (tuplestore_gettupleslot(hentry->fetch_buffer, true, false, slot))
 			receiver->receiveSlot(slot, receiver);
 		receiver->rShutdown(receiver);
+		receiver->rDestroy(receiver);
 	}
 
 	/* update cursor status */

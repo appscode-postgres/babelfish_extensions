@@ -433,7 +433,7 @@ BEGIN TRAN; INSERT q1 EXEC('INSERT ql EXEC(''SAVE TRAN z'')'); SELECT '2', @@TRA
 GO
 ~~ERROR (Code: 8164)~~
 
-~~ERROR (Message: nested INSERT ... EXECUTE statements are not allowed)~~
+~~ERROR (Message: An INSERT EXEC statement cannot be nested.)~~
 
 ~~START~~
 varchar#!#int

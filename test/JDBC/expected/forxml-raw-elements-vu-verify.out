@@ -1339,14 +1339,15 @@ ntext
 INSERT INTO forxml_raw_elements_results (xml_data)
 EXEC forxml_raw_elements_proc_insert;
 GO
-~~ROW COUNT: 1~~
+~~ERROR (Code: 6819)~~
+
+~~ERROR (Message: The FOR XML clause is not allowed in a INSERT statement.)~~
 
 
 SELECT * FROM forxml_raw_elements_results;
 GO
 ~~START~~
 varchar
-<row><a>1</a><b>2</b></row>
 ~~END~~
 
 
@@ -1356,14 +1357,15 @@ GO
 INSERT INTO forxml_raw_elements_results (xml_data)
 EXEC forxml_raw_elements_proc_insert2;
 GO
-~~ROW COUNT: 1~~
+~~ERROR (Code: 6819)~~
+
+~~ERROR (Message: The FOR XML clause is not allowed in a INSERT statement.)~~
 
 
 SELECT * FROM forxml_raw_elements_results;
 GO
 ~~START~~
 varchar
-<row xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><a>1</a><b xsi:nil="true"/></row>
 ~~END~~
 
 
@@ -1373,14 +1375,15 @@ GO
 INSERT INTO forxml_raw_elements_results (xml_data)
 EXEC forxml_raw_elements_proc_insert3;
 GO
-~~ROW COUNT: 1~~
+~~ERROR (Code: 6819)~~
+
+~~ERROR (Message: The FOR XML clause is not allowed in a INSERT statement.)~~
 
 
 SELECT * FROM forxml_raw_elements_results;
 GO
 ~~START~~
 varchar
-<data><row><id>1</id><name>John</name><salary>50000</salary><department>IT</department></row><row><id>2</id><name>Jane</name><salary>60000</salary><department>HR</department></row><row><id>3</id><name>Bob</name><department>Finance</department></row><row><id>4</id><name>Alice</name><salary>70000</salary></row><row><id>5</id></row></data>
 ~~END~~
 
 

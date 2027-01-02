@@ -8440,6 +8440,7 @@ insert_exec_block(InlineCodeBlock *insert, FunctionCallInfo fcinfo)
 	int			save_nestlevel;
 	int			scope_level;
 	int			save_dialect = sql_dialect;
+	int16		save_dbid = get_cur_db_id();
 	Tuplestorestate *rows;
 	TupleDesc	rowdesc;
 	TupleTableSlot *slot;
@@ -8493,6 +8494,8 @@ insert_exec_block(InlineCodeBlock *insert, FunctionCallInfo fcinfo)
 		pltsql_remove_current_query_env();
 		pltsql_revert_guc(save_nestlevel);
 		pltsql_revert_last_scope_identity(scope_level);
+		if (get_cur_db_id() != save_dbid)	/* USE in the string */
+			set_cur_user_db_and_path(get_db_name(save_dbid), false, false);
 		sql_dialect = save_dialect;
 	}
 	PG_END_TRY();
@@ -8686,7 +8689,8 @@ pltsql_inline_handler(PG_FUNCTION_ARGS)
 
 		fake_fcinfo->resultinfo = (Node *) &rsinfo;
 		rsinfo.type = T_ReturnSetInfo;
-		rsinfo.econtext = CreateExprContext(simple_eval_estate);
+		rsinfo.econtext = simple_eval_estate ? CreateExprContext(simple_eval_estate) :
+			CreateStandaloneExprContext();
 		rsinfo.expectedDesc = retdesc;
 		rsinfo.allowedModes = (int) (SFRM_ValuePerCall | SFRM_Materialize);
 		/* note we do not set SFRM_Materialize_Random or _Preferred */

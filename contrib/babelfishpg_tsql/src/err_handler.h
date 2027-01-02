@@ -199,7 +199,9 @@ uint8_t		override_txn_behaviour(PLtsql_stmt *stmt);
 #define SQL_ERROR_248 248
 #define SQL_ERROR_2628 2628
 #define SQL_ERROR_2812 2812
+#define SQL_ERROR_6819 6819
 #define SQL_ERROR_8114 8114
 #define SQL_ERROR_8164 8164
 #define SQL_ERROR_8169 8169
+#define SQL_ERROR_13602 13602
 #define SQL_ERROR_15225 15225

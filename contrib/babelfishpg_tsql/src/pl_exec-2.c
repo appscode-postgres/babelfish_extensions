@@ -87,7 +87,9 @@ static int	exec_stmt_alterindex(PLtsql_execstate *estate, PLtsql_stmt_alterindex
 static int	exec_stmt_grantschema(PLtsql_execstate *estate, PLtsql_stmt_grantschema *stmt);
 static int	exec_stmt_partition_function(PLtsql_execstate *estate, PLtsql_stmt_partition_function *stmt);
 static int	exec_stmt_partition_scheme(PLtsql_execstate *estate, PLtsql_stmt_partition_scheme *stmt);
-static int	exec_stmt_insert_execute_select(PLtsql_execstate *estate, PLtsql_expr *expr);
+static pltsql_CastHashEntry *get_cast_hashentry(PLtsql_execstate *estate,
+								   Oid srctype, int32 srctypmod,
+								   Oid dsttype, int32 dsttypmod);
 static int	exec_stmt_insert_bulk(PLtsql_execstate *estate, PLtsql_stmt_insert_bulk *expr);
 static int	exec_stmt_dbcc(PLtsql_execstate *estate, PLtsql_stmt_dbcc *stmt);
 extern Datum pltsql_inline_handler(PG_FUNCTION_ARGS);
@@ -100,7 +102,6 @@ static bool is_char_identpart(char c);
 
 void		read_param_def(InlineCodeBlockArgs *args, const char *paramdefstr);
 static int32 tsql_param_typmod(Oid typid, int32 typmod);
-bool  		called_from_tsql_insert_exec(void);
 void		cache_inline_args(PLtsql_function *func, InlineCodeBlockArgs *args);
 InlineCodeBlockArgs *create_args(int numargs);
 InlineCodeBlockArgs *clone_inline_args(InlineCodeBlockArgs *args);
@@ -138,7 +139,6 @@ extern SPIPlanPtr prepare_stmt_exec(PLtsql_execstate *estate, PLtsql_function *f
 extern int	sp_prepare_count;
 
 BulkCopyStmt *cstmt = NULL;
-bool		called_from_tsql_insert_execute = false;
 
 int			insert_bulk_rows_per_batch = DEFAULT_INSERT_BULK_ROWS_PER_BATCH;
 int			insert_bulk_kilobytes_per_batch = DEFAULT_INSERT_BULK_PACKET_SIZE;
@@ -760,14 +760,9 @@ exec_stmt_push_result(PLtsql_execstate *estate,
 
 	Assert(stmt->query != NULL);
 
-	/* Handle naked SELECT stmt differently for INSERT ... EXECUTE */
-	if (estate->insert_exec)
-		return exec_stmt_insert_execute_select(estate, stmt->query);
-
 	exec_run_select(estate, stmt->query, &portal);
 
-	receiver = CreateDestReceiver(DestRemote);
-	SetRemoteDestReceiverParams(receiver, portal);
+	receiver = pltsql_result_receiver(portal);
 
 	if (PortalRun(portal,
 				  FETCH_ALL,
@@ -813,8 +808,7 @@ exec_run_dml_with_output(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt
 		elog(ERROR, "could not open implicit cursor for query \"%s\": %s",
 			 expr->query, SPI_result_code_string(SPI_result));
 
-	receiver = CreateDestReceiver(DestRemote);
-	SetRemoteDestReceiverParams(receiver, portal);
+	receiver = pltsql_result_receiver(portal);
 
 	success = PortalRun(portal,
 						FETCH_ALL,
@@ -1110,11 +1104,10 @@ exec_merge_holdlock(PLtsql_execstate *estate, PLtsql_stmt_push_result *stmt,
 				if (PortalRun(portal, FETCH_ALL, true, collect, collect, &qc))
 				{
 					uint64		processed = portal->portalPos;
-					DestReceiver *receiver = CreateDestReceiver(DestRemote);
+					DestReceiver *receiver = pltsql_result_receiver(portal);
 					TupleTableSlot *slot = MakeSingleTupleTableSlot(portal->tupDesc, &TTSOpsMinimalTuple);
 
 					/* the statement has succeeded: the rows go to the client now */
-					SetRemoteDestReceiverParams(receiver, portal);
 					receiver->rStartup(receiver, CMD_SELECT, portal->tupDesc);
 					while (tuplestore_gettupleslot(tupstore, true, false, slot))
 						receiver->receiveSlot(slot, receiver);
@@ -1214,7 +1207,6 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 	SPIExecuteOptions options;
 	char 	*save_db_name = get_cur_db_name();
 	volatile SPIPlanPtr temp_plan = NULL;	/* plan to drop when the call ends */
-	volatile SPIPlanPtr callers_plan = NULL;	/* plan to put back then */
 	volatile ResourceOwner plan_owner = NULL;
 
 	/* whether procedure was created WITH RECOMPILE */
@@ -1249,10 +1241,6 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 		int32		rettypmod;	/* used for scalar function */
 		bool		is_scalar_func;
 
-		/* for EXEC as part of inline code under INSERT ... EXECUTE */
-		Tuplestorestate *tss;
-		DestReceiver *dest;
-
 		if (IS_TDS_CONN())
 		{
 			if (strncmp(stmt->proc_name, "sp_", 3) == 0 &&
@@ -1275,19 +1263,8 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 			}
 		}
 
-		/*
-		 * Under INSERT ... EXECUTE the destination of this call is written
-		 * into the plan, so the plan must not be one that a caller is
-		 * running, nor stay for a later call.
-		 */
-		if (plan != NULL && estate->insert_exec)
-		{
-			callers_plan = plan;
-			expr->plan = plan = NULL;
-		}
-
 		if (plan == NULL)
-			plan = prepare_stmt_exec(estate, estate->func, stmt, estate->atomic && !estate->insert_exec);
+			plan = prepare_stmt_exec(estate, estate->func, stmt, estate->atomic);
 
 		/*
 		 * A plan that is only used for this call must still have its
@@ -1297,12 +1274,8 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 		 * CachedPlan behind until the batch ended.  Do what PL/pgSQL does for
 		 * CALL: save the plan and track the reference in an owner of our own,
 		 * which the procedure's COMMIT or ROLLBACK does not touch.
-		 *
-		 * Not for INSERT ... EXECUTE, which writes the destination into the
-		 * plan's query tree; a saved plan could be invalidated and rebuilt
-		 * before it is used.
 		 */
-		if (!plan->saved && !estate->insert_exec)
+		if (!plan->saved)
 		{
 			SPI_keepplan(plan);
 			temp_plan = plan;
@@ -1589,37 +1562,6 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 			stmt->target = (PLtsql_variable *) row;
 		}
 
-		if (estate->insert_exec)
-		{
-			/*
-			 * For EXEC under INSERT ... EXECUTE, get the expected TupleDesc,
-			 * create a DestReceiver and pass both to the CallStmt so that it
-			 * will know to accumulate result rows and send them back here.
-			 */
-
-			Node	   *node;
-			CallStmt   *callstmt;
-
-			/*
-			 * Get the parsed CallStmt
-			 */
-			node = linitial_node(Query,
-								 ((CachedPlanSource *) linitial(plan->plancache_list))->query_list)->utilityStmt;
-			if (node == NULL || !IsA(node, CallStmt))
-				elog(ERROR, "query for CALL statement is not a CallStmt");
-
-			tss = tuplestore_begin_heap(false, false, work_mem);
-			dest = CreateTuplestoreDestReceiver();
-			SetTuplestoreDestReceiverParams(dest, tss, CurrentMemoryContext, false, NULL, NULL);
-			dest->rStartup(dest, -1, estate->rsi->expectedDesc);
-
-			callstmt = (CallStmt *) node;
-			callstmt->relation = InvalidOid;
-			callstmt->attrnos = NULL;
-			callstmt->retdesc = (void *) estate->rsi->expectedDesc;
-			callstmt->dest = (void *) dest;
-		}
-
 		paramLI = setup_param_list(estate, expr);
 
 		before_lxid = MyProc->vxid.lxid;
@@ -1680,34 +1622,6 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 				exec_assign_value(estate, (PLtsql_datum *) return_code, Int32GetDatum(pltsql_proc_return_code), false, INT4OID, 0);
 			}
 		}
-
-		if (estate->insert_exec)
-		{
-			/*
-			 * For EXEC under INSERT ... EXECUTE, get the rows sent back by
-			 * the CallStmt, and store them into estate->tuple_store so that
-			 * at the end of function execution they will be sent to the right
-			 * place.
-			 */
-			TupleTableSlot *slot = MakeSingleTupleTableSlot(estate->rsi->expectedDesc,
-															&TTSOpsMinimalTuple);
-
-			if (estate->tuple_store == NULL)
-				exec_init_tuple_store(estate);
-
-			for (;;)
-			{
-				if (!tuplestore_gettupleslot(tss, true, false, slot))
-					break;
-				tuplestore_puttupleslot(estate->tuple_store, slot);
-				ExecClearTuple(slot);
-			}
-			ExecDropSingleTupleTableSlot(slot);
-
-			dest->rShutdown(dest);
-			dest->rDestroy(dest);
-			tuplestore_end(tss);
-		}
 	}
 	PG_FINALLY();
 	{
@@ -1733,8 +1647,6 @@ exec_stmt_exec(PLtsql_execstate *estate, PLtsql_stmt_exec *stmt)
 			expr->plan = NULL;
 			SPI_freeplan(plan);
 		}
-		if (callers_plan)
-			expr->plan = callers_plan;
 		if (plan_owner)
 		{
 			ReleaseAllPlanCacheRefsInOwner(plan_owner);
@@ -3776,13 +3688,6 @@ exec_stmt_grantdb(PLtsql_execstate *estate, PLtsql_stmt_grantdb *stmt)
 	return PLTSQL_RC_OK;
 }
 
-bool called_from_tsql_insert_exec()
-{
-	if (sql_dialect != SQL_DIALECT_TSQL)
-		return false;
-	return called_from_tsql_insert_execute;
-}
-
 /*
  * A row of an INSERT ... EXEC did not fit the types of the table.  SQL Server
  * has one error for that, 8114, whatever the types are, and the older 8152 for
@@ -3813,82 +3718,225 @@ rethrow_insert_exec_conversion(MemoryContext cxt)
 }
 
 /*
- * For naked SELECT stmt in INSERT ... EXECUTE, instead of pushing the result to
- * the client, we accumulate the result in estate->tuple_store (similar to
- * exec_stmt_return_query). Finally the EXECUTE stmt will return the result to
- * the INSERT stmt as rows to insert.
+ * Under INSERT ... EXEC every result set goes to the INSERT and not to the
+ * client, whatever statement makes it and however deep that statement is
+ * nested.  This receiver puts the rows into the tuple_store of the procedure
+ * or string that the INSERT names, where they stay when a later row, or a
+ * later statement, fails.  The engine inserts them when that has returned.
  */
-static int
-exec_stmt_insert_execute_select(PLtsql_execstate *estate, PLtsql_expr *query)
+typedef struct InsertExecReceiver
 {
-	Portal		portal;
-	uint64		processed = 0;
-	TupleConversionMap *tupmap;
+	DestReceiver pub;
+	PLtsql_execstate *root;		/* of the procedure or string the INSERT names */
+	MemoryContext portalcxt;
+	MemoryContext cxt;			/* from startup to shutdown, for what follows */
+	Tuplestorestate *store;
+	TupleDesc	desc;			/* what the INSERT wants */
+	bool		as_is;			/* and the rows have that */
+	int		   *attnums;		/* column of the row - 1 */
+	pltsql_CastHashEntry **casts;	/* NULL: none */
+	ExprState **caststates;
+	ExprContext *econtext;
+	Datum	   *values;
+	bool	   *isnull;
+} InsertExecReceiver;
+
+static void insert_exec_shutdown(DestReceiver *self);
+
+static void
+insert_exec_startup(DestReceiver *self, int operation, TupleDesc typeinfo)
+{
+	InsertExecReceiver *rec = (InsertExecReceiver *) self;
+	PLtsql_execstate *root = rec->root;
 	MemoryContext oldcontext;
+	int			in = 0;
+	int			natts;
+	int			i;
 
-	if (estate->tuple_store == NULL)
-		exec_init_tuple_store(estate);
+	/*
+	 * Not before now: PortalRunMulti() deletes the children of the portal's
+	 * context before the rows of a DML with OUTPUT come here.
+	 */
+	insert_exec_shutdown(self);
+	rec->cxt = AllocSetContextCreate(rec->portalcxt, "INSERT EXEC rows",
+									 ALLOCSET_SMALL_SIZES);
+	oldcontext = MemoryContextSwitchTo(rec->cxt);
 
-	Assert(query != NULL);
-	exec_run_select(estate, query, &portal);
+	if (root->tuple_store == NULL)
+		exec_init_tuple_store(root);
+	rec->store = root->tuple_store;
+	rec->desc = root->tuple_store_desc;
 
-	/* Use eval_mcontext for tuple conversion work */
-	oldcontext = MemoryContextSwitchTo(get_eval_mcontext(estate));
+	natts = rec->desc->natts;
+	rec->as_is = (natts == typeinfo->natts);
+	rec->attnums = (int *) palloc(sizeof(int) * natts);
+	rec->casts = (pltsql_CastHashEntry **) palloc0(sizeof(pltsql_CastHashEntry *) * natts);
+	rec->caststates = (ExprState **) palloc0(sizeof(ExprState *) * natts);
+	rec->values = (Datum *) palloc(sizeof(Datum) * natts);
+	rec->isnull = (bool *) palloc(sizeof(bool) * natts);
 
-	called_from_tsql_insert_execute = true;
-	tupmap = convert_tuples_by_position(portal->tupDesc,
-										estate->tuple_store_desc,
-										gettext_noop("structure of query does not match function result type"));
-	called_from_tsql_insert_execute = false;
+	for (i = 0; i <= natts; i++)
+	{
+		while (in < typeinfo->natts && TupleDescAttr(typeinfo, in)->attisdropped)
+			in++;
+		if ((i < natts) != (in < typeinfo->natts))
+			ereport(ERROR,
+					(errcode(ERRCODE_DATATYPE_MISMATCH),
+					 errmsg("Column name or number of supplied values does not match table definition.")));
+		if (i < natts)
+			rec->attnums[i] = in++;
+	}
+
+	for (i = 0; i < natts; i++)
+	{
+		Form_pg_attribute inatt = TupleDescAttr(typeinfo, rec->attnums[i]);
+		Form_pg_attribute outatt = TupleDescAttr(rec->desc, i);
+
+		if (inatt->atttypid != outatt->atttypid ||
+			(inatt->atttypmod != outatt->atttypmod && outatt->atttypmod != -1))
+		{
+			/* of root, as every string has a cache of its own that it leaves behind */
+			rec->casts[i] = get_cast_hashentry(root,
+											   inatt->atttypid, inatt->atttypmod,
+											   outatt->atttypid, outatt->atttypmod);
+			if (rec->casts[i])
+				rec->caststates[i] = rec->casts[i]->cast_exprstate;
+			rec->as_is = false;
+		}
+
+		/* a value in the TOAST table may be gone when the INSERT runs */
+		if (outatt->attlen == -1)
+			rec->as_is = false;
+	}
+
+	if (!rec->as_is)
+		rec->econtext = CreateStandaloneExprContext();
+	MemoryContextSwitchTo(oldcontext);
+}
+
+static bool
+insert_exec_receive(TupleTableSlot *slot, DestReceiver *self)
+{
+	InsertExecReceiver *rec = (InsertExecReceiver *) self;
+	int			natts = rec->desc->natts;
+	MemoryContext oldcontext;
+	int volatile i;
+
+	if (rec->as_is)
+	{
+		tuplestore_puttupleslot(rec->store, slot);
+		return true;
+	}
+
+	slot_getallattrs(slot);
+	ResetExprContext(rec->econtext);
+	oldcontext = MemoryContextSwitchTo(rec->econtext->ecxt_per_tuple_memory);
 
 	PG_TRY();
 	{
-		while (true)
+		for (i = 0; i < natts; i++)
 		{
-			uint64		i;
+			Datum		value = slot->tts_values[rec->attnums[i]];
+			bool		isnull = slot->tts_isnull[rec->attnums[i]];
+			pltsql_CastHashEntry *cast = rec->casts[i];
 
-			SPI_cursor_fetch(portal, true, 50);
-
-			/* SPI will have changed CurrentMemoryContext */
-			MemoryContextSwitchTo(get_eval_mcontext(estate));
-
-			if (SPI_processed == 0)
-				break;
-
-			for (i = 0; i < SPI_processed; i++)
+			if (cast)
 			{
-				HeapTuple	tuple = SPI_tuptable->vals[i];
+				/* see exec_cast_value() */
+				bool		mine = (cast->cast_exprstate == rec->caststates[i]);
 
-				if (tupmap)
-				{
-					called_from_tsql_insert_execute = true;
-					tuple = execute_attr_map_tuple(tuple, tupmap);
-					called_from_tsql_insert_execute = false;
-				}
-				tuplestore_puttuple(estate->tuple_store, tuple);
-				if (tupmap)
-					heap_freetuple(tuple);
-				processed++;
+				rec->econtext->caseValue_datum = value;
+				rec->econtext->caseValue_isNull = isnull;
+				if (mine)
+					cast->cast_in_use = true;
+				value = ExecEvalExpr(rec->caststates[i], rec->econtext, &isnull);
+				if (mine)
+					cast->cast_in_use = false;
 			}
 
-			SPI_freetuptable(SPI_tuptable);
+			if (!isnull && TupleDescAttr(rec->desc, i)->attlen == -1 &&
+				VARATT_IS_EXTERNAL(DatumGetPointer(value)))
+				value = PointerGetDatum(detoast_external_attr((struct varlena *) DatumGetPointer(value)));
+
+			rec->values[i] = value;
+			rec->isnull[i] = isnull;
 		}
 	}
 	PG_CATCH();
 	{
-		if (called_from_tsql_insert_execute)
-			rethrow_insert_exec_conversion(get_eval_mcontext(estate));
+		rethrow_insert_exec_conversion(rec->cxt);
 		PG_RE_THROW();
 	}
 	PG_END_TRY();
 
-	SPI_freetuptable(SPI_tuptable);
-	SPI_cursor_close(portal);
-
 	MemoryContextSwitchTo(oldcontext);
-	exec_eval_cleanup(estate);
+	tuplestore_putvalues(rec->store, rec->desc, rec->values, rec->isnull);
+	return true;
+}
 
-	return PLTSQL_RC_OK;
+static void
+insert_exec_shutdown(DestReceiver *self)
+{
+	InsertExecReceiver *rec = (InsertExecReceiver *) self;
+
+	if (rec->econtext)
+		FreeExprContext(rec->econtext, true);
+	rec->econtext = NULL;
+	if (rec->cxt)
+		MemoryContextDelete(rec->cxt);
+	rec->cxt = NULL;
+}
+
+static void
+insert_exec_destroy(DestReceiver *self)
+{
+	insert_exec_shutdown(self);
+	pfree(self);
+}
+
+/*
+ * The receiver for the result set of a portal that a T-SQL statement, or a
+ * procedure written in C, runs.  Nothing else may make one for the client:
+ * under INSERT ... EXEC the client must not get rows.
+ */
+DestReceiver *
+pltsql_result_receiver(Portal portal)
+{
+	PLtsql_execstate *estate = exec_state_call_stack ? exec_state_call_stack->estate : NULL;
+	DestReceiver *receiver;
+	InsertExecReceiver *rec;
+
+	if (estate == NULL || estate->insert_root == NULL)
+	{
+		receiver = CreateDestReceiver(DestRemote);
+		SetRemoteDestReceiverParams(receiver, portal);
+		return receiver;
+	}
+
+	/* It goes with the portal if an error ends that. */
+	rec = (InsertExecReceiver *) MemoryContextAllocZero(portal->portalContext, sizeof(InsertExecReceiver));
+	rec->pub.receiveSlot = insert_exec_receive;
+	rec->pub.rStartup = insert_exec_startup;
+	rec->pub.rShutdown = insert_exec_shutdown;
+	rec->pub.rDestroy = insert_exec_destroy;
+	rec->pub.mydest = DestTuplestore;
+	rec->root = estate->insert_root;
+	rec->portalcxt = portal->portalContext;
+
+	return (DestReceiver *) rec;
+}
+
+/*
+ * For a procedure written in C that returns rows: as the source itself of an
+ * INSERT ... EXEC it has no T-SQL state to put them into.
+ */
+void
+pltsql_refuse_insert_exec(FunctionCallInfo fcinfo, const char *proc)
+{
+	if (fcinfo->resultinfo)
+		ereport(ERROR,
+				(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+				 errmsg("INSERT EXEC of procedure '%s' is not supported", proc)));
 }
 
 /* End of an INSERT BULK: back to the options of the session */
@@ -4435,8 +4483,7 @@ execute_plan_and_push_result(PLtsql_execstate *estate, PLtsql_expr *expr, ParamL
 	}
 	else
 	{
-		receiver = CreateDestReceiver(DestRemote);
-		SetRemoteDestReceiverParams(receiver, portal);
+		receiver = pltsql_result_receiver(portal);
 	}
 
 	success = PortalRun(portal,

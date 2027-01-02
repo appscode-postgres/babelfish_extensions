@@ -699,15 +699,13 @@ SELECT * FROM @o ORDER BY id
 EXEC uc_o
 EXEC uc_r
 GO
+~~ROW COUNT: 3~~
+
 ~~START~~
 int#!#int
 1#!#11
 2#!#31
 3#!#61
-~~END~~
-
-~~START~~
-int#!#int
 ~~END~~
 
 ~~START~~

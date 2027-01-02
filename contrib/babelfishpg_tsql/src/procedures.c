@@ -260,6 +260,8 @@ sp_babelfish_configure(PG_FUNCTION_ARGS)
 	Portal		portal;
 	DestReceiver *receiver;
 
+	pltsql_refuse_insert_exec(fcinfo, "sp_babelfish_configure");
+
 	nargs = PG_NARGS();
 	if (nargs == 0)
 	{
@@ -305,8 +307,7 @@ sp_babelfish_configure(PG_FUNCTION_ARGS)
 	 * client, which is not allowed behavior of PG procedures. To implement
 	 * this behavior, we added a code to push the result.
 	 */
-	receiver = CreateDestReceiver(DestRemote);
-	SetRemoteDestReceiverParams(receiver, portal);
+	receiver = pltsql_result_receiver(portal);
 
 	/* fetch the result and return the result-set */
 	PortalRun(portal, FETCH_ALL, true, receiver, receiver, NULL);
@@ -3366,6 +3367,8 @@ sp_babelfish_volatility(PG_FUNCTION_ARGS)
 	Oid			function_id;
 	Oid			user_id = GetUserId();
 
+	pltsql_refuse_insert_exec(fcinfo, "sp_babelfish_volatility");
+
 	if (function_name != NULL)
 	{
 		/* strip trailing whitespace */
@@ -3573,8 +3576,7 @@ sp_babelfish_volatility(PG_FUNCTION_ARGS)
 			 * procedures. To implement this behavior, we added a code to push
 			 * the result.
 			 */
-			receiver = CreateDestReceiver(DestRemote);
-			SetRemoteDestReceiverParams(receiver, portal);
+			receiver = pltsql_result_receiver(portal);
 
 			/* fetch the result and return the result-set */
 			PortalRun(portal, FETCH_ALL, true, receiver, receiver, NULL);
@@ -4425,6 +4427,8 @@ sp_enum_oledb_providers_internal(PG_FUNCTION_ARGS)
 
 	const char*	provider_name = "tds_fdw";
 
+	pltsql_refuse_insert_exec(fcinfo, "sp_enum_oledb_providers");
+
 	if(!role_is_sa(GetSessionUserId()))
 		ereport(ERROR, (errcode(ERRCODE_INSUFFICIENT_PRIVILEGE),
 						errmsg("Only members of the sysadmin role can execute this stored procedure.")));
@@ -4472,8 +4476,7 @@ sp_enum_oledb_providers_internal(PG_FUNCTION_ARGS)
 
 		pfree(buf.data);
 
-		receiver = CreateDestReceiver(DestRemote);
-		SetRemoteDestReceiverParams(receiver, portal);
+		receiver = pltsql_result_receiver(portal);
 
 		/* fetch the result and return the result-set */
 		PortalRun(portal, FETCH_ALL, true, receiver, receiver, NULL);

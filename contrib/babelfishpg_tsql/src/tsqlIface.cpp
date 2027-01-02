@@ -7899,7 +7899,22 @@ void process_execsql_destination_select(TSqlParser::Select_statement_standaloneC
 		stmt->is_tsql_select_assign_stmt = true;
 	}
 	else
+	{
+		TSqlParser::For_clauseContext *fctx = ctx->select_statement()->for_clause();
+		bool		xml_type = false;
+
 		stmt->need_to_push_result = true;
+		if (fctx)
+		{
+			for (auto *directive : fctx->xml_common_directives())
+				xml_type = xml_type || directive->TYPE();
+		}
+		/* with TYPE the result is a column like any other, also for INSERT ... EXEC */
+		if (fctx && fctx->XML() && !xml_type)
+			stmt->for_clause = "FOR XML";
+		else if (fctx && fctx->JSON())
+			stmt->for_clause = "FOR JSON";
+	}
 }
 
 /* the operator of an assignment_operator, or null */

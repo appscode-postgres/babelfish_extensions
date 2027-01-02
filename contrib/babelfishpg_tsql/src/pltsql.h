@@ -1202,6 +1202,8 @@ typedef struct PLtsql_stmt_execsql
 	bool		need_to_push_result;	/* push result to client */
 	bool		is_tsql_select_assign_stmt; /* T-SQL SELECT-assign (i.e.
 											 * SELECT @a=1) */
+	const char *for_clause;		/* "FOR XML", "FOR JSON" or NULL; only with
+								 * need_to_push_result */
 	bool		insert_exec;	/* INSERT-EXEC stmt? */
 	bool		is_cross_db;	/* cross database reference */
 	bool		is_ddl;			/* DDL statement? */
@@ -1629,9 +1631,18 @@ typedef struct PLtsql_execstate
 
 	/*
 	 * A same procedure can be invoked by either normal EXECUTE or INSERT ...
-	 * EXECUTE, and can behave differently.
+	 * EXECUTE, and can behave differently.  It is set as well in whatever such
+	 * a procedure runs in turn: procedures, dynamic SQL and triggers.
 	 */
 	bool		insert_exec;
+
+	/*
+	 * The state of the procedure or string that the INSERT names, whose
+	 * tuple_store takes the result sets of all of them; NULL if there is none.
+	 * It is taken over from the caller's state, so that it ends with the
+	 * INSERT on every way out.
+	 */
+	struct PLtsql_execstate *insert_root;
 
 	/* running an INSERT ... EXECUTE, its triggers included */
 	bool		in_insert_exec;
@@ -2548,6 +2559,10 @@ typedef struct InsertExecIdentity
 } InsertExecIdentity;
 
 extern InsertExecIdentity insert_exec_identity;
+
+/* Takes a result set: for the client, or for the INSERT ... EXEC being run */
+extern DestReceiver *pltsql_result_receiver(Portal portal);
+extern void pltsql_refuse_insert_exec(FunctionCallInfo fcinfo, const char *proc);
 extern Oid	pltsql_insert_target_table(Relation rel, List **attrnos);
 
 #endif							/* PLTSQL_H */
